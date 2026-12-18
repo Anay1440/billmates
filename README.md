@@ -4,7 +4,7 @@
 
 BillMates is an open-source expense ledger for friends and groups. Record who paid, decide how to split the cost, see who owes whom, and record repayments. Users should be able to do this on their phone or through a connected AI assistant.
 
-**Phase 1** — The React starter includes a local split calculator and a Firebase Emulator Suite setup. Ledger persistence, sign-in screens and MCP tools are planned. See the [MIT license](LICENSE).
+**Phase 1** — [Try the split calculator](https://billmates-1440.web.app). Calculations stay on your device. The Firebase backend is provisioned. Ledger persistence, sign-in screens and MCP tools are planned. See the [MIT license](LICENSE).
 
 ## Run locally
 

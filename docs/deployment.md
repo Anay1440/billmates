@@ -34,7 +34,7 @@ Firestore and Storage deny all direct access initially. Add scoped reads and emu
 | `VITE_FIREBASE_CONFIG` | JSON web app config including apiKey, projectId, appId, authDomain, storageBucket and messagingSenderId |
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Full workload identity provider resource name |
 | `GCP_SERVICE_ACCOUNT` | Deployment service account email |
-| `BILLMATES_RUNTIME_ACCOUNT` | Separate runtime identity for Functions. Grant the deployment account permission to act as this account only. The health endpoint needs no database permissions. |
+| `BILLMATES_RUNTIME_ACCOUNT` | Separate runtime identity for Functions. The health endpoint needs no database permissions. |
 
 4. Set **repository variable** `BILLMATES_DEPLOY` to `true` only when ready for production. Each qualifying push deploys rules, indexes and Functions before Hosting, then checks the homepage and health response. No credentials are stored in this repository.
 5. If deployment fails, inspect the failed job and identify which services changed. Disable the repository switch while investigating. Revert incompatible changes through a reviewed commit, then re-enable deployment for the corrected main push. A Hosting rollback alone leaves backend changes intact. Deploy new indexes ahead of queries that need them.
@@ -44,6 +44,10 @@ Firestore and Storage deny all direct access initially. Add scoped reads and emu
 The production project is `billmates-1440`. The [site](https://billmates-1440.web.app) and [health endpoint](https://billmates-1440.web.app/api/health) are the smoke test targets. Keep the local default project set to `demo-billmates`. GitHub uses short-lived credentials bound to the repository and owner IDs, production environment, main branch and push workflow. The runtime identity has no project-level data roles. Review access per command before implementing the ledger.
 
 Firestore and the default Storage bucket are in Mumbai. A project-scoped monthly INR 100 budget sends alerts at 50%, 90% and 100%. Sign-in screens, Web Push and external MCP client onboarding remain future work.
+
+Google and email/password are enabled in Firebase Authentication. No user accounts are needed to view the calculator. Do not store OAuth credentials in the web build.
+
+For a fresh installation, enable the Cloud Billing API for deployment checks. The Firebase CLI checks the default App Engine identity, and second-generation Functions also checks the build and runtime identities. Scope Service Account User to each required identity individually. In this project the default App Engine account has no Editor grant, the Compute Engine build account uses [Cloud Run Builder](https://docs.cloud.google.com/run/docs/deploy-functions), and the runtime is separate. New public endpoints may require a one-time administrator deployment to set invocation permissions. The workflow can update the existing endpoint without broad project administration.
 
 ## Service constraints
 
