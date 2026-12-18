@@ -1,0 +1,9 @@
+packages:
+  - apps/*
+  - packages/*
+  - functions
+onlyBuiltDependencies:
+  - esbuild
+  - protobufjs
+  - re2
+  - '@firebase/util'

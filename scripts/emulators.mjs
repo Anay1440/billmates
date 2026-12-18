@@ -1,0 +1,45 @@
+import { spawnSync } from "node:child_process";
+import { existsSync, readdirSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join, delimiter } from "node:path";
+import process from "node:process";
+
+const require = createRequire(import.meta.url);
+const cli = join(
+  dirname(require.resolve("firebase-tools/package.json")),
+  "lib/bin/firebase.js",
+);
+const test = process.argv[2] === "test";
+const args = [
+  test ? "emulators:exec" : "emulators:start",
+  "--project",
+  "demo-billmates",
+  "--only",
+  "auth,firestore,storage,functions,hosting",
+];
+if (test) args.push("pnpm exec vitest run tests/emulator");
+const env = { ...process.env };
+if (process.platform === "win32") {
+  // PATH may still point to an older JDK. Prefer an installed JDK 21+ for this child only.
+  const homes = ["Java", "Microsoft", "Eclipse Adoptium"]
+    .map((vendor) => join(env.ProgramFiles || "C:/Program Files", vendor))
+    .filter(existsSync)
+    .flatMap((dir) => readdirSync(dir).map((name) => join(dir, name)));
+  const java = [env.JAVA_HOME, ...homes].find(
+    (home) =>
+      home &&
+      Number(home.match(/jdk-?(\d+)/i)?.[1]) >= 21 &&
+      existsSync(join(home, "bin/java.exe")),
+  );
+  if (java) {
+    const key =
+      Object.keys(env).find((k) => k.toLowerCase() === "path") || "Path";
+    env[key] = join(java, "bin") + delimiter + env[key];
+  }
+}
+const result = spawnSync(process.execPath, [cli, ...args], {
+  env,
+  stdio: "inherit",
+});
+if (result.error) throw result.error;
+process.exitCode = result.status ?? 1;

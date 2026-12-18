@@ -1,0 +1,4 @@
+interface:
+  display_name: "BillMates"
+  short_description: "Build and test BillMates features across web and MCP"
+  default_prompt: "Use $billmates to implement and verify the next BillMates roadmap task."

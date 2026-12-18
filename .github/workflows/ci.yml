@@ -1,0 +1,70 @@
+name: Verify and deploy
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm exec playwright install --with-deps chromium --only-shell
+      - run: pnpm check
+
+  deploy:
+    needs: verify
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.BILLMATES_DEPLOY == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment: production
+    concurrency:
+      group: firebase-production
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      VITE_FIREBASE_CONFIG: ${{ vars.VITE_FIREBASE_CONFIG }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Validate deployment target
+        run: |
+          node -e "const id = process.env.PROJECT_ID; if (!id || id.startsWith('demo-') || JSON.parse(process.env.VITE_FIREBASE_CONFIG).projectId !== id) throw Error('Check production project settings')"
+      - run: pnpm build
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+          project_id: ${{ vars.FIREBASE_PROJECT_ID }}
+      - run: pnpm exec firebase deploy --non-interactive --only firestore,storage,functions --project "$PROJECT_ID"
+      - run: pnpm exec firebase deploy --non-interactive --only hosting --project "$PROJECT_ID"
+      - name: Smoke test deployed site
+        run: |
+          curl -fsS --retry 4 "https://$PROJECT_ID.web.app/" | grep -q BillMates
+          curl -fsS --retry 4 "https://$PROJECT_ID.web.app/api/health" | jq -e '.ok and .service == "billmates"'
+          echo "Released $GITHUB_SHA to $PROJECT_ID" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,58 @@
+# MCP integration
+
+See [confirmed assistant behavior](product.md#assistant-experience). The implementation details and tool names below are proposals.
+
+## Connecting an assistant
+
+1. Open the hosted MCP URL in the assistant's connection settings. Sign in to BillMates with a verified account.
+2. Show the requesting app, requested permissions and group selection. Preselect read/write, allow read-only and require explicit approval before issuing any grant.
+3. Keep the OAuth grant active until revoked. Use short-lived access tokens and renewable credentials. Token expiry does not impose an inactivity timeout on the connection. Exclude personal API tokens from the first release.
+4. In the web app, show the client, permissions, groups and last use. Revocation must stop the next request and token refresh even if a previously issued access token has time remaining.
+
+Use Firebase Auth to sign people into BillMates. For remote access, design a separate [MCP authorization flow](https://modelcontextprotocol.io/specification/latest/basic/authorization) with OAuth discovery, authorization code with PKCE, consent and revocation. Verify token audience and scopes and map the grant to the signed-in Firebase user. Never accept a caller-supplied user ID as proof of identity.
+
+First prove that a personal account can discover the server, sign in, list only its user's groups, save one expense, and lose access after revocation. Choose the OAuth provider and client registration approach during this test. Record the client, plan, region, device and outcome before claiming support. Include a non-US personal account in launch testing. A workplace-only test cannot establish personal-account support.
+
+## Authorization and audit tests
+
+- Keep credential changes, account deletion, security settings and connection management outside the MCP tool surface. Allowlist ordinary preference fields in `set_profile` so generic updates cannot bypass these restrictions.
+- Before deleting an expense, removing a member, archiving a group or performing an equivalent destructive undo, show the exact target and consequences. Proposed fallback for clients without trusted confirmation is a signed-in BillMates approval page. Bind a single-use approval to the user, grant, action, target, version and parameters. Reject stale or altered requests. A model-supplied boolean alone cannot authorize the action.
+- Record the verified actor and originating application on each operation and revision. Derive the source from the authenticated connection, never a free-text tool argument. Use “via MCP” for an unverified client name. Keep token values and grant identifiers out of shared activity.
+
+## Short-term rate limits
+
+There is **no daily expense quota**. Proposed initial configuration interprets “no 20+ in under a minute” as a maximum of 19 new expenses per rolling 60 seconds. The twentieth waits until the oldest counted entry leaves the window. This is a configurable starting point.
+
+- Apply an account-wide window across web and MCP plus a separate window per MCP connection. Creating another connection cannot bypass the account limit. Use server time and count each new expense in a bulk request individually.
+- Resolve duplicate retry keys before counting a new expense. Keep separate request throttles for repeated attempts, reads and expensive operations. A retry returning an existing result cannot consume another expense slot.
+- For a throttled HTTP request return [429 with Retry-After](https://www.rfc-editor.org/rfc/rfc6585.html#section-4). For partially successful batches return item-level outcomes with `retryAfterSeconds` and preserve successful receipts. Never report a throttled expense as saved.
+- Pace offline replay automatically. Proposed handling for large imports and recurring jobs is separate bounded queues with resumable progress and backoff. Do not discard work or exhaust the user's interactive allowance. Public bulk tools must use the interactive limit.
+- Test a burst across two clients at 12:00:59 and 12:01:01. With 19 successful entries still in the window, defer the twentieth even across the minute boundary. Retry when a slot opens. Verify that hundreds of entries spaced throughout the day succeed and that simultaneous requests cannot exceed either limit.
+
+## Proposed MCP behavior and acceptance tests
+
+- **Consent** — Intersect the connection's grant with the user's current permissions on every call. A read-only connection cannot write. A connection limited to Goa trip should see only that group's data, including in searches, receipts, activity and analytics. Deny unrelated standalone and account-wide operations. Test direct requests with a known out-of-scope ID and verify no data leaks.
+- **Name resolution** — If three friends are named Rahul but only one belongs to Goa trip, use that member for a Goa trip expense. If two belong, ask which one using only permitted information. If none match, ask before adding anyone.
+- **Independent entries** — For “I paid ₹500 for breakfast, ₹1,200 for lunch and ₹2,000 for dinner in Goa trip, split each equally among all members,” assign each item a separate retry key. If lunch fails validation, report two saved entries totaling ₹2,500 and explain the lunch error. Retry only lunch. A successful retry brings total expenses to ₹3,700. Replaying the original request with the same keys must never duplicate a saved item.
+- **Undo** — Undo breakfast by operation ID even after dinner was added. Leave lunch and dinner intact. Check authorship, current access and dependent changes in a transaction. If someone revised breakfast, explain the conflict and preserve their edit. Record a reversal in history. Repeating the undo returns the same result.
+- **Conditional spending summary** — For the ₹900 lunch, distinguish ₹900 paid from ₹300 personal share. Exclude repayments from spending, account for revisions and reversals, and return separate totals by currency. Show the applied date range, time zone and authorized scope.
+
+## Candidate MCP tools
+
+These names adapt the Settl reference supplied during discovery. They are a design inventory, not a shipped API.
+
+| User intent | Proposed tools | Behavior |
+| --- | --- | --- |
+| Identify the account | `get_profile`, `set_profile` | Read or update the current user's preferences |
+| Find people | `list_friends`, `add_friend`, `respond_to_friend_request`, `create_ghost` | Send a request, then require recipient acceptance. A ghost is a guest without an account |
+| Manage groups | `list_groups`, `get_group`, `create_group`, `update_group`, `invite_member`, `remove_member`, `leave_group`, `archive_group`, `unarchive_group` | Keep archived groups read-only until unarchived, including for repayments and undo |
+| Review activity | `get_balances`, `list_recent`, `list_expenses` | Return scoped balances by currency and paginated history |
+| Correct an expense | `update_expense`, `delete_expense`, `get_expense_history` | Soft-delete with a reversal. Enforce descriptive-only corrections for expenses involving former members, including on undo |
+| Change the ledger | `create_expense`, `record_settlement`, `undo` | Return operation IDs, amounts and affected balances |
+| Attach receipts | `create_expense` with attachments, `add_attachment` | Accept images and PDFs, report upload status and provide a fallback link when needed |
+| Manage recurring expenses | `list_schedules`, `create_schedule`, `update_schedule`, `pause_schedule`, `resume_schedule`, `end_schedule` | Show next occurrence and distinguish future changes from edits to posted expenses |
+| Discuss an expense | `list_comments`, `add_comment` | Read and post in an authorized expense thread |
+| Optional spending summary | `get_spending_summary` | Enable only after cost testing. Keep ledger balances available independently |
+| Bulk entry | Repeated `create_expense` calls or an optional `log` wrapper | Report a result per item and preserve successful writes on partial failure |
+
+Return structured results and a short human-readable summary. Distinguish ambiguous input, validation errors, denied access and successful writes. Never silently create a person to resolve a name mismatch.
