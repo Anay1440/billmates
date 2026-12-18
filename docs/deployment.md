@@ -24,7 +24,7 @@ Firestore and Storage deny all direct access initially. Add scoped reads and emu
 
 [Verify and deploy](../.github/workflows/ci.yml) runs checks on pull requests and main pushes. Deployment requires a successful main push check and an explicit repository switch. No cloud configuration is needed for testing. There is no staging project.
 
-1. Before release, create or select a dedicated Firebase project, enable billing and alerts, register a web app, provision Firestore and Storage, and enable Authentication providers as required. Keep Functions and Hosting rewrite regions aligned with the SDK helper (currently us-central1). Review the initial deny-all rules before deploying to any existing project.
+1. Before release, create or select a dedicated Firebase project, enable billing and alerts, register a web app, provision Firestore and Storage, and enable Authentication providers as required. The SDK, Functions and Hosting rewrite use Mumbai (`asia-south1`). Keep the region check in the Functions build aligned. Review the initial deny-all rules before deploying to any existing project.
 2. Configure [Google Workload Identity Federation for GitHub](https://github.com/google-github-actions/auth) and a deployment service account. Restrict trust to the intended repository and main branch. Scope deployment access to that project and its runtime service account. Protect the GitHub production environment. Avoid static service account keys.
 3. Set the following GitHub Actions variables in the production environment. Vite receives only public Firebase web configuration.
 
@@ -34,11 +34,16 @@ Firestore and Storage deny all direct access initially. Add scoped reads and emu
 | `VITE_FIREBASE_CONFIG` | JSON web app config including apiKey, projectId, appId, authDomain, storageBucket and messagingSenderId |
 | `GCP_WORKLOAD_IDENTITY_PROVIDER` | Full workload identity provider resource name |
 | `GCP_SERVICE_ACCOUNT` | Deployment service account email |
+| `BILLMATES_RUNTIME_ACCOUNT` | Separate runtime identity for Functions. Grant the deployment account permission to act as this account only. The health endpoint needs no database permissions. |
 
 4. Set **repository variable** `BILLMATES_DEPLOY` to `true` only when ready for production. Each qualifying push deploys rules, indexes and Functions before Hosting, then checks the homepage and health response. No credentials are stored in this repository.
 5. If deployment fails, inspect the failed job and identify which services changed. Disable the repository switch while investigating. Revert incompatible changes through a reviewed commit, then re-enable deployment for the corrected main push. A Hosting rollback alone leaves backend changes intact. Deploy new indexes ahead of queries that need them.
 
-Production deployment and external client onboarding remain unverified. Document provider setup, authorized domains, Web Push and OAuth registration as those features ship.
+## BillMates production
+
+The production project is `billmates-1440`. The [site](https://billmates-1440.web.app) and [health endpoint](https://billmates-1440.web.app/api/health) are the smoke test targets. Keep the local default project set to `demo-billmates`. GitHub uses short-lived credentials bound to the repository and owner IDs, production environment, main branch and push workflow. The runtime identity has no project-level data roles. Review access per command before implementing the ledger.
+
+Firestore and the default Storage bucket are in Mumbai. A project-scoped monthly INR 100 budget sends alerts at 50%, 90% and 100%. Sign-in screens, Web Push and external MCP client onboarding remain future work.
 
 ## Service constraints
 

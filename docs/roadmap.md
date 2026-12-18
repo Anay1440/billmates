@@ -8,7 +8,7 @@ Scaffold the pnpm workspace, TypeScript packages, Vite app, Firebase Functions, 
 
 **Done when** a fresh checkout can start locally without production credentials, run lint, type checks, Vitest and an emulator test, and open the app in Playwright.
 
-**Handoff** — The starter calculator uses the shared equal split and Zod validation without storing data. The sole deployed-code candidate is a public health Function. Local emulators exercise the Hosting rewrite, Auth and deny-by-default rules. The [CI workflow](../.github/workflows/ci.yml) requires a connected repository for a hosted run. Production remains disabled.
+**Handoff** — The starter calculator uses the shared equal split and Zod validation without storing data. The sole backend endpoint is a public health Function. Local emulators exercise the Hosting rewrite, Auth and deny-by-default rules. The [CI workflow](../.github/workflows/ci.yml) verifies main pushes before the [production deployment](deployment.md).
 
 ## 2. Identity and mobile shell
 

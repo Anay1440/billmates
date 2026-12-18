@@ -41,6 +41,7 @@ jobs:
       id-token: write
     env:
       PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+      BILLMATES_RUNTIME_ACCOUNT: ${{ vars.BILLMATES_RUNTIME_ACCOUNT }}
       VITE_FIREBASE_CONFIG: ${{ vars.VITE_FIREBASE_CONFIG }}
     steps:
       - uses: actions/checkout@v4
@@ -54,6 +55,7 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Validate deployment target
         run: |
+          test -n "$BILLMATES_RUNTIME_ACCOUNT"
           node -e "const id = process.env.PROJECT_ID; if (!id || id.startsWith('demo-') || JSON.parse(process.env.VITE_FIREBASE_CONFIG).projectId !== id) throw Error('Check production project settings')"
       - run: pnpm build
       - uses: google-github-actions/auth@v3

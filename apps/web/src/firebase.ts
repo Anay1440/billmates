@@ -25,7 +25,7 @@ function initializeServices() {
   const auth = getAuth(app);
   const db = getFirestore(app);
   const storage = getStorage(app);
-  const functions = getFunctions(app, "us-central1");
+  const functions = getFunctions(app, "asia-south1");
   if (local) {
     connectAuthEmulator(auth, "http://127.0.0.1:9099", {
       disableWarnings: true,

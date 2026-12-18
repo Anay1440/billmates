@@ -25,7 +25,7 @@
         "source": "/api/health",
         "function": {
           "functionId": "health",
-          "region": "us-central1"
+          "region": "asia-south1"
         }
       },
       {
