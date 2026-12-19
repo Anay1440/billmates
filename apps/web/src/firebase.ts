@@ -4,6 +4,7 @@ import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
 import { getStorage, connectStorageEmulator } from "firebase/storage";
+import { emulatorHost } from "./common/emulatorHost";
 
 // Load lazily on routes that need Firebase. Local builds never use live credentials.
 function initializeServices() {
@@ -27,12 +28,13 @@ function initializeServices() {
   const storage = getStorage(app);
   const functions = getFunctions(app, "asia-south1");
   if (local) {
-    connectAuthEmulator(auth, "http://127.0.0.1:9099", {
+    const host = emulatorHost(window.location.hostname);
+    connectAuthEmulator(auth, `http://${host}:9099`, {
       disableWarnings: true,
     });
-    connectFirestoreEmulator(db, "127.0.0.1", 8080);
-    connectStorageEmulator(storage, "127.0.0.1", 9199);
-    connectFunctionsEmulator(functions, "127.0.0.1", 5001);
+    connectFirestoreEmulator(db, host, 8080);
+    connectStorageEmulator(storage, host, 9199);
+    connectFunctionsEmulator(functions, host, 5001);
   }
   return { auth, db, storage, functions };
 }

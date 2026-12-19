@@ -1,17 +1,19 @@
 # MCP integration
 
-See [confirmed assistant behavior](product.md#assistant-experience). The implementation details and tool names below are proposals.
+See [confirmed assistant behavior](product.md#assistant-experience). The implementation details and tool names below are implemented through Phase 5 and verified against local Firebase Emulators; live external ChatGPT/Gemini client compatibility remains to be recorded after production deployment.
 
 ## Connecting an assistant
 
 1. Open the hosted MCP URL in the assistant's connection settings. Sign in to BillMates with a verified account.
 2. Show the requesting app, requested permissions and group selection. Preselect read/write, allow read-only and require explicit approval before issuing any grant.
 3. Keep the OAuth grant active until revoked. Use short-lived access tokens and renewable credentials. Token expiry does not impose an inactivity timeout on the connection. Exclude personal API tokens from the first release.
-4. In the web app, show the client, permissions, groups and last use. Revocation must stop the next request and token refresh even if a previously issued access token has time remaining.
+4. In Settings, Connected apps shows the client, permissions, groups and last use. The web-only `listMcpConnections` callable returns up to 25 grants belonging to the verified account and checks ownership of the pagination cursor. Use Refresh connections to see changes made elsewhere. Revocation must stop the next request and token refresh even if a previously issued access token has time remaining.
 
 Use Firebase Auth to sign people into BillMates. For remote access, design a separate [MCP authorization flow](https://modelcontextprotocol.io/specification/latest/basic/authorization) with OAuth discovery, authorization code with PKCE, consent and revocation. Verify token audience and scopes and map the grant to the signed-in Firebase user. Never accept a caller-supplied user ID as proof of identity.
 
 First prove that a personal account can discover the server, sign in, list only its user's groups, save one expense, and lose access after revocation. Choose the OAuth provider and client registration approach during this test. Record the client, plan, region, device and outcome before claiming support. Include a non-US personal account in launch testing. A workplace-only test cannot establish personal-account support.
+
+Phase 5 adds receipt attachments through `upload_receipt` (accepts base64 bytes or a `data:<mime>;base64,...` URL from chat, validates magic bytes/size, stores in private Storage, and returns a `receiptId`), `create_expense` and `add_attachment` (accept `receiptId`, inline `dataBase64`, or trusted HTTPS file references; otherwise the tool returns a short-lived signed-in upload link), comment threads (`list_comments`, `add_comment`), and recurring schedules (`list_schedules`, `create_schedule`, `update_schedule`, `pause_schedule`, `resume_schedule`, `end_schedule`) with the hourly recurring job posting occurrences and queueing notifications. External ChatGPT and Gemini tests remain pending deployment; emulator tests cover attachment validation/SSRF rejection, staged/inline MCP receipt uploads, comment visibility after departure, and schedule pause/resume authorization.
 
 ## Authorization and audit tests
 
@@ -39,7 +41,7 @@ There is **no daily expense quota**. Proposed initial configuration interprets â
 
 ## Candidate MCP tools
 
-These names adapt the Settl reference supplied during discovery. They are a design inventory, not a shipped API.
+These names adapt the Settl reference supplied during discovery. All tools below except the optional `get_spending_summary` and `log` wrapper are implemented in [server.ts](../functions/src/mcp/server.ts).
 
 | User intent | Proposed tools | Behavior |
 | --- | --- | --- |
@@ -47,9 +49,9 @@ These names adapt the Settl reference supplied during discovery. They are a desi
 | Find people | `list_friends`, `add_friend`, `respond_to_friend_request`, `create_ghost` | Send a request, then require recipient acceptance. A ghost is a guest without an account |
 | Manage groups | `list_groups`, `get_group`, `create_group`, `update_group`, `invite_member`, `remove_member`, `leave_group`, `archive_group`, `unarchive_group` | Keep archived groups read-only until unarchived, including for repayments and undo |
 | Review activity | `get_balances`, `list_recent`, `list_expenses` | Return scoped balances by currency and paginated history |
-| Correct an expense | `update_expense`, `delete_expense`, `get_expense_history` | Soft-delete with a reversal. Enforce descriptive-only corrections for expenses involving former members, including on undo |
+| Correct an expense | `update_expense`, `delete_expense`, `get_expense_history` | History reads 25 rows per page. Pass a non-null `nextAfterVersion` back as `afterVersion` even if filtering hides all rows on a page. Soft-delete with a reversal. Enforce descriptive-only corrections for expenses involving former members, including on undo |
 | Change the ledger | `create_expense`, `record_settlement`, `undo` | Return operation IDs, amounts and affected balances |
-| Attach receipts | `create_expense` with attachments, `add_attachment` | Accept images and PDFs, report upload status and provide a fallback link when needed |
+| Attach receipts | `upload_receipt`, `create_expense` with attachments, `add_attachment` | Upload images/PDFs from chat as base64 (or data URL) to get a `receiptId` for `create_expense`/`add_attachment`, pass `dataBase64` inline in one call, or fall back to a trusted URL / signed-in upload link |
 | Manage recurring expenses | `list_schedules`, `create_schedule`, `update_schedule`, `pause_schedule`, `resume_schedule`, `end_schedule` | Show next occurrence and distinguish future changes from edits to posted expenses |
 | Discuss an expense | `list_comments`, `add_comment` | Read and post in an authorized expense thread |
 | Optional spending summary | `get_spending_summary` | Enable only after cost testing. Keep ledger balances available independently |

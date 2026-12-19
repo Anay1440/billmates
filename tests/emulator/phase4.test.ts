@@ -1,0 +1,1114 @@
+import { createHash, randomBytes } from "node:crypto";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  assertFails,
+  assertSucceeds,
+  initializeTestEnvironment,
+  type RulesTestEnvironment,
+} from "@firebase/rules-unit-testing";
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  limit,
+  orderBy,
+  query,
+  where,
+} from "firebase/firestore";
+import { initializeApp, getApps } from "firebase-admin/app";
+import { getFirestore } from "firebase-admin/firestore";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+const projectId = "demo-billmates";
+const authBase = "http://127.0.0.1:9099";
+const hostingBase = "http://127.0.0.1:5000";
+const functionsBase = `http://127.0.0.1:5001/${projectId}/asia-south1`;
+
+interface SyntheticUser {
+  uid: string;
+  email: string;
+  idToken: string;
+}
+
+async function createUser(
+  email: string,
+  verify = true,
+): Promise<SyntheticUser> {
+  const password = "TestPassword123!";
+  const signUpRes = await fetch(
+    `${authBase}/identitytoolkit.googleapis.com/v1/accounts:signUp?key=demo`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    },
+  );
+  if (!signUpRes.ok) {
+    throw new Error(`signUp failed: ${await signUpRes.text()}`);
+  }
+  const signUpData = (await signUpRes.json()) as {
+    localId: string;
+    idToken: string;
+  };
+  if (!verify) {
+    return {
+      uid: signUpData.localId,
+      email,
+      idToken: signUpData.idToken,
+    };
+  }
+
+  await fetch(
+    `${authBase}/identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=demo`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requestType: "VERIFY_EMAIL",
+        idToken: signUpData.idToken,
+      }),
+    },
+  );
+
+  const oobRes = await fetch(
+    `${authBase}/emulator/v1/projects/${projectId}/oobCodes`,
+  );
+  const oobData = (await oobRes.json()) as {
+    oobCodes: Array<{ email: string; oobCode: string; requestType: string }>;
+  };
+  const match = [...oobData.oobCodes]
+    .reverse()
+    .find(
+      (entry) =>
+        entry.email.toLowerCase() === email.toLowerCase() &&
+        entry.requestType === "VERIFY_EMAIL",
+    );
+  if (!match) throw new Error(`Missing verification code for ${email}`);
+
+  await fetch(
+    `${authBase}/identitytoolkit.googleapis.com/v1/accounts:update?key=demo`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ oobCode: match.oobCode }),
+    },
+  );
+
+  const signInRes = await fetch(
+    `${authBase}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=demo`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email, password, returnSecureToken: true }),
+    },
+  );
+  const signedIn = (await signInRes.json()) as {
+    localId: string;
+    idToken: string;
+  };
+  return {
+    uid: signedIn.localId,
+    email,
+    idToken: signedIn.idToken,
+  };
+}
+
+async function callFunction<TInput, TResult>(
+  name: string,
+  idToken: string,
+  data: TInput,
+): Promise<
+  | { ok: true; result: TResult }
+  | { ok: false; status: number; code: string; message: string }
+> {
+  const response = await fetch(`${functionsBase}/${name}`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({ data }),
+  });
+  const payload = (await response.json()) as {
+    result?: TResult;
+    error?: { status?: string; message?: string };
+  };
+  if (response.ok && payload.result !== undefined) {
+    return { ok: true, result: payload.result };
+  }
+  return {
+    ok: false,
+    status: response.status,
+    code: payload.error?.status ?? "UNKNOWN",
+    message: payload.error?.message ?? "Request failed",
+  };
+}
+
+async function issueMcpTokens(args: {
+  idToken: string;
+  clientName: string;
+  accessMode: "read" | "read_write";
+  groupAccessMode: "all" | "selected";
+  allowedGroupIds?: string[];
+}): Promise<{ accessToken: string }> {
+  const redirectUri = "http://127.0.0.1:4321/callback";
+  const regRes = await fetch(`${hostingBase}/oauth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      client_name: args.clientName,
+      redirect_uris: [redirectUri],
+    }),
+  });
+  const regData = (await regRes.json()) as { client_id: string };
+  const codeVerifier = randomBytes(32).toString("base64url");
+  const codeChallenge = createHash("sha256")
+    .update(codeVerifier)
+    .digest("base64url");
+
+  const consentRes = await callFunction<
+    Record<string, unknown>,
+    { redirectTo: string }
+  >("approveMcpConsent", args.idToken, {
+    clientId: regData.client_id,
+    redirectUri,
+    codeChallenge,
+    codeChallengeMethod: "S256",
+    accessMode: args.accessMode,
+    groupAccessMode: args.groupAccessMode,
+    allowedGroupIds: args.allowedGroupIds ?? [],
+    state: "p4",
+  });
+  if (!consentRes.ok) throw new Error(consentRes.message);
+  const code = new URL(consentRes.result.redirectTo).searchParams.get("code");
+
+  const tokenRes = await fetch(`${hostingBase}/oauth/token`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      grant_type: "authorization_code",
+      code,
+      redirect_uri: redirectUri,
+      client_id: regData.client_id,
+      code_verifier: codeVerifier,
+    }),
+  });
+  const tokenData = (await tokenRes.json()) as { access_token: string };
+  return { accessToken: tokenData.access_token };
+}
+
+async function withMcpClient<T>(
+  accessToken: string,
+  fn: (client: Client) => Promise<T>,
+): Promise<T> {
+  const transport = new StreamableHTTPClientTransport(
+    new URL(`${hostingBase}/mcp`),
+    {
+      requestInit: {
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+        },
+      },
+    },
+  );
+  const client = new Client({ name: "p4-test-client", version: "1.0.0" });
+  await client.connect(transport);
+  try {
+    return await fn(client);
+  } finally {
+    await client.close();
+  }
+}
+
+describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & scale", () => {
+  let env: RulesTestEnvironment;
+  const runId = Date.now().toString(36);
+
+  let anay: SyntheticUser;
+  let priya: SyntheticUser;
+  let dev: SyntheticUser;
+  let wrongEmailUser: SyntheticUser;
+  let unverifiedDev: SyntheticUser;
+
+  beforeAll(async () => {
+    env = await initializeTestEnvironment({
+      projectId,
+      firestore: { host: "127.0.0.1", port: Number(process.env.FIRESTORE_EMULATOR_HOST?.split(":").at(-1) ?? 8080) },
+      storage: { host: "127.0.0.1", port: 9199 },
+    });
+
+    [anay, priya, dev, wrongEmailUser, unverifiedDev] = await Promise.all([
+      createUser(`p4.anay.${runId}@example.com`, true),
+      createUser(`p4.priya.${runId}@example.com`, true),
+      createUser(`p4.dev.${runId}@example.com`, true),
+      createUser(`p4.other.${runId}@example.com`, true),
+      createUser(`p4.dev.unverified.${runId}@example.com`, false),
+    ]);
+
+    await Promise.all([
+      callFunction("completeOnboarding", anay.idToken, {
+        displayName: "Anay",
+        username: `p4anay_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", priya.idToken, {
+        displayName: "Priya",
+        username: `p4priya_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", dev.idToken, {
+        displayName: "Dev",
+        username: `p4dev_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", wrongEmailUser.idToken, {
+        displayName: "Wrong",
+        username: `p4wrong_${runId}`,
+        defaultCurrency: "INR",
+      }),
+    ]);
+  }, 60000);
+
+  afterAll(async () => {
+    await env?.cleanup();
+  });
+
+  it("executes the full walkthrough: friends, standalone, Goa trip, MCP settlements & approval undo, guest claims, multi-currency edits & notifications", async () => {
+    // 1. Friend request: sender cannot accept on behalf of recipient; repeated acceptance is idempotent.
+    const reqRes = await callFunction<
+      Record<string, unknown>,
+      { pairId: string; status: string }
+    >("sendFriendRequest", anay.idToken, {
+      query: `p4priya_${runId}`,
+    });
+    expect(reqRes.ok).toBe(true);
+    if (!reqRes.ok) return;
+    expect(reqRes.result.status).toBe("pending");
+
+    const senderSelfAccept = await callFunction(
+      "respondFriendRequest",
+      anay.idToken,
+      { pairId: reqRes.result.pairId, decision: "accept" },
+    );
+    expect(senderSelfAccept.ok).toBe(false);
+
+    const priyaAccept = await callFunction<
+      Record<string, unknown>,
+      { status: string }
+    >("respondFriendRequest", priya.idToken, {
+      pairId: reqRes.result.pairId,
+      decision: "accept",
+    });
+    expect(priyaAccept.ok).toBe(true);
+    if (priyaAccept.ok) expect(priyaAccept.result.status).toBe("accepted");
+
+    const repeatAccept = await callFunction<
+      Record<string, unknown>,
+      { status: string }
+    >("respondFriendRequest", priya.idToken, {
+      pairId: reqRes.result.pairId,
+      decision: "accept",
+    });
+    expect(repeatAccept.ok).toBe(true);
+
+    // 2. Create Goa trip with Priya and guest Dev, plus a second distinct guest named Dev.
+    const goaRes = await callFunction<
+      Record<string, unknown>,
+      {
+        group: { groupId: string };
+        members: Array<{ personId: string; displayName: string }>;
+      }
+    >("createGroup", anay.idToken, {
+      name: "Goa trip",
+      defaultCurrency: "INR",
+      members: [
+        { kind: "user", uid: priya.uid },
+        { kind: "guest", displayName: "Dev" },
+      ],
+    });
+    expect(goaRes.ok).toBe(true);
+    if (!goaRes.ok) return;
+    const goaGroupId = goaRes.result.group.groupId;
+    const devGuestId = goaRes.result.members.find(
+      (m) => m.displayName === "Dev",
+    )!.personId;
+
+    const secondDevGuest = await callFunction<
+      Record<string, unknown>,
+      { guestId: string }
+    >("createGuest", anay.idToken, { displayName: "Dev" });
+    expect(secondDevGuest.ok).toBe(true);
+    if (!secondDevGuest.ok) return;
+    const secondDevId = secondDevGuest.result.guestId;
+
+    // 3. Standalone ₹400 taxi shared equally with Priya.
+    const taxiRes = await callFunction<
+      Record<string, unknown>,
+      { expense: { expenseId: string; version: number } }
+    >("createExpense", anay.idToken, {
+      scopeType: "standalone",
+      description: "Taxi",
+      amountMinor: 40000,
+      currency: "INR",
+      splitMethod: "equal",
+      payerId: anay.uid,
+      participantIds: [anay.uid, priya.uid],
+      retryKey: "walk-taxi-1",
+    });
+    expect(taxiRes.ok).toBe(true);
+    if (!taxiRes.ok) return;
+    const taxiExpenseId = taxiRes.result.expense.expenseId;
+
+    // 4. Connect MCP assistant (ChatGPT) and record ₹900 lunch in Goa trip.
+    const mcpTokens = await issueMcpTokens({
+      idToken: anay.idToken,
+      clientName: "ChatGPT",
+      accessMode: "read_write",
+      groupAccessMode: "all",
+    });
+
+    await withMcpClient(mcpTokens.accessToken, async (client) => {
+      const lunchOut = await client.callTool({
+        name: "create_expense",
+        arguments: {
+          groupName: "Goa trip",
+          description: "Lunch",
+          amount: "900",
+          participantNames: ["me", "Priya", "Dev"],
+          retryKey: "walk-lunch-1",
+        },
+      });
+      expect(lunchOut.isError).not.toBe(true);
+      expect(
+        (lunchOut.content as Array<{ text: string }>)[0]!.text,
+      ).toContain("Saved Lunch");
+
+      // 5. Dev pays Anay ₹100 toward Goa trip via MCP.
+      const repayOut = await client.callTool({
+        name: "record_settlement",
+        arguments: {
+          groupName: "Goa trip",
+          fromName: "Dev",
+          toName: "me",
+          amount: "100",
+          retryKey: "walk-repay-1",
+        },
+      });
+      expect(repayOut.isError).not.toBe(true);
+      const repayStruct = repayOut.structuredContent as {
+        operationId: string;
+        balances: Array<{ personId: string; netMinor: number }>;
+      };
+      expect(
+        repayStruct.balances.find((b) => b.personId === devGuestId)?.netMinor,
+      ).toBe(-20000);
+
+      // 6. Undo that repayment by operationId: first without approvalId -> returns approvalUrl.
+      const needApproval = await client.callTool({
+        name: "undo",
+        arguments: { operationId: repayStruct.operationId },
+      });
+      expect(needApproval.isError).not.toBe(true);
+      const apprStruct = needApproval.structuredContent as {
+        requiresApproval: boolean;
+        approvalId: string;
+      };
+      expect(apprStruct.requiresApproval).toBe(true);
+
+      // Attempting undo before approval is approved in BillMates must fail.
+      const unapprovedTry = await client.callTool({
+        name: "undo",
+        arguments: {
+          operationId: repayStruct.operationId,
+          approvalId: apprStruct.approvalId,
+        },
+      });
+      expect(unapprovedTry.isError).toBe(true);
+
+      // Approve in BillMates, then execute undo.
+      const approveRes = await callFunction("approveMcpAction", anay.idToken, {
+        approvalId: apprStruct.approvalId,
+        decision: "approve",
+      });
+      expect(approveRes.ok).toBe(true);
+
+      const undoDone = await client.callTool({
+        name: "undo",
+        arguments: {
+          operationId: repayStruct.operationId,
+          approvalId: apprStruct.approvalId,
+        },
+      });
+      expect(undoDone.isError).not.toBe(true);
+
+      // Repeating undo on the same operationId returns idempotent result and NEVER undoes Lunch.
+      const undoRepeat = await client.callTool({
+        name: "undo",
+        arguments: { operationId: repayStruct.operationId },
+      });
+      expect(undoRepeat.isError).not.toBe(true);
+      expect(
+        (undoRepeat.structuredContent as { replayed: boolean }).replayed,
+      ).toBe(true);
+    });
+
+    // 7. Guest claim invitation for Dev (dev.email).
+    const inviteRes = await callFunction<
+      Record<string, unknown>,
+      { inviteId: string }
+    >("createInvitation", anay.idToken, {
+      kind: "guest_claim",
+      guestId: devGuestId,
+      invitedEmail: dev.email,
+      groupId: goaGroupId,
+    });
+    expect(inviteRes.ok).toBe(true);
+    if (!inviteRes.ok) return;
+    const inviteId = inviteRes.result.inviteId;
+
+    // Wrong verified email & unverified account are rejected without consuming invitation.
+    const wrongAttempt = await callFunction(
+      "claimInvitation",
+      wrongEmailUser.idToken,
+      { inviteId },
+    );
+    expect(wrongAttempt.ok).toBe(false);
+    const unverifiedAttempt = await callFunction(
+      "claimInvitation",
+      unverifiedDev.idToken,
+      { inviteId },
+    );
+    expect(unverifiedAttempt.ok).toBe(false);
+
+    // Matching verified Dev claims guest history; second Dev guest stays untouched; zero historical notifications.
+    const devClaim = await callFunction(
+      "claimInvitation",
+      dev.idToken,
+      { inviteId },
+    );
+    expect(devClaim.ok).toBe(true);
+
+    const devDb = env
+      .authenticatedContext(dev.uid, { email_verified: true })
+      .firestore();
+    const devBalSnap = await assertSucceeds(
+      getDocs(
+        query(
+          collection(devDb, "balances"),
+          where("groupId", "==", goaGroupId),
+        ),
+      ),
+    );
+    expect(
+      devBalSnap.docs.find((d) => d.data().personId === devGuestId)?.data()
+        .netMinor,
+    ).toBe(-30000);
+
+    const devNotifsSnap = await assertSucceeds(
+      getDocs(
+        query(
+          collection(devDb, "notifications"),
+          where("recipientUid", "==", dev.uid),
+        ),
+      ),
+    );
+    expect(devNotifsSnap.size).toBe(0);
+
+    // Dev cannot see Priya's standalone taxi!
+    await assertFails(getDoc(doc(devDb, "expenses", taxiExpenseId)));
+
+    // Second guest named Dev is untouched.
+    const adminDb = getFirestore(
+      getApps()[0] ?? initializeApp({ projectId }),
+    );
+    const secondDevDoc = await adminDb.collection("guests").doc(secondDevId).get();
+    expect(secondDevDoc.data()?.claimedByUid).toBeNull();
+
+    // 8. USD 20 booking shared equally with Priya in Goa trip -> Priya owes INR 300 and USD 10.
+    const bookingRes = await callFunction<
+      Record<string, unknown>,
+      { expense: { expenseId: string; version: number } }
+    >("createExpense", anay.idToken, {
+      scopeType: "group",
+      groupId: goaGroupId,
+      description: "Booking",
+      amountMinor: 2000,
+      currency: "USD",
+      splitMethod: "equal",
+      payerId: anay.uid,
+      participantIds: [anay.uid, priya.uid],
+      retryKey: "walk-booking-1",
+    });
+    expect(bookingRes.ok).toBe(true);
+    if (!bookingRes.ok) return;
+    const bookingId = bookingRes.result.expense.expenseId;
+
+    // 9. Dev (no share in booking) edits booking from USD 20 to USD 24.
+    const devEdit = await callFunction<
+      Record<string, unknown>,
+      { expense: { version: number; totalMinor: number } }
+    >("editExpense", dev.idToken, {
+      expenseId: bookingId,
+      expectedVersion: 1,
+      amountMinor: 2400,
+      participantIds: [anay.uid, priya.uid],
+      payerId: anay.uid,
+      retryKey: "walk-booking-edit-1",
+    });
+    expect(devEdit.ok).toBe(true);
+    if (devEdit.ok) {
+      expect(devEdit.result.expense.version).toBe(2);
+      expect(devEdit.result.expense.totalMinor).toBe(2400);
+    }
+
+    // Stale edit (expectedVersion: 1) rejected.
+    const staleEdit = await callFunction("editExpense", anay.idToken, {
+      expenseId: bookingId,
+      expectedVersion: 1,
+      description: "Stale",
+      retryKey: "walk-booking-stale",
+    });
+    expect(staleEdit.ok).toBe(false);
+
+    // 10. MCP multi-currency repayment without currency asks which currency before saving.
+    await withMcpClient(mcpTokens.accessToken, async (client) => {
+      const multiCurr = await client.callTool({
+        name: "record_settlement",
+        arguments: {
+          groupId: goaGroupId,
+          fromName: "Priya",
+          toName: "me",
+          amount: "10",
+        },
+      });
+      expect(multiCurr.isError).toBe(true);
+      expect(
+        (multiCurr.content as Array<{ text: string }>)[0]!.text,
+      ).toContain("Multiple currencies");
+    });
+
+    // 11. Priya records USD 12 repayment -> Anay gets notification, Priya Goa USD balance drops to 0, INR 300 & taxi INR 200 remain.
+    const priyaRepay = await callFunction<Record<string, unknown>, {settlement:{settlementId:string}}>(
+      "recordSettlement",
+      priya.idToken,
+      {
+        scopeType: "group",
+        groupId: goaGroupId,
+        fromPersonId: priya.uid,
+        toPersonId: anay.uid,
+        amountMinor: 1200,
+        currency: "USD",
+        retryKey: "walk-priya-usd-12",
+      },
+    );
+    expect(priyaRepay.ok).toBe(true);
+    if (priyaRepay.ok) {
+      for (const command of ["editSettlement", "deleteSettlement"]) {
+        expect(await callFunction(command, dev.idToken, {
+          settlementId: priyaRepay.result.settlement.settlementId,
+          ...(command === "editSettlement" ? { amountMinor: 200 } : {}),
+          retryKey: "third-party-" + command,
+        })).toMatchObject({ ok: false, code: "PERMISSION_DENIED" });
+      }
+    }
+
+    const anayDb = env
+      .authenticatedContext(anay.uid, { email_verified: true })
+      .firestore();
+    const usdPriyaBal = await assertSucceeds(
+      getDoc(doc(anayDb, "balances", `${goaGroupId}_USD_${priya.uid}`)),
+    );
+    expect(usdPriyaBal.data()?.netMinor).toBe(0);
+
+    const inrPriyaBal = await assertSucceeds(
+      getDoc(doc(anayDb, "balances", `${goaGroupId}_INR_${priya.uid}`)),
+    );
+    expect(inrPriyaBal.data()?.netMinor).toBe(-30000);
+
+    const anayNotifs = await assertSucceeds(
+      getDocs(
+        query(
+          collection(anayDb, "notifications"),
+          where("recipientUid", "==", anay.uid),
+          where("kind", "==", "repayment"),
+        ),
+      ),
+    );
+    expect(anayNotifs.size).toBeGreaterThanOrEqual(1);
+  }, 60000);
+
+  it("enforces personal privacy, split methods, group-restricted MCP scope, archive freeze, departure cutoff, concurrency and 5,000-entry bounded reads", async () => {
+    const adminDb = getFirestore(
+      getApps()[0] ?? initializeApp({ projectId }),
+    );
+
+    // Create a group for departure, archive, concurrency & scale tests.
+    const grpRes = await callFunction<
+      Record<string, unknown>,
+      { group: { groupId: string } }
+    >("createGroup", anay.idToken, {
+      name: "Departure & Archive Group",
+      defaultCurrency: "INR",
+      members: [
+        { kind: "user", uid: priya.uid },
+        { kind: "user", uid: dev.uid },
+      ],
+    });
+    expect(grpRes.ok).toBe(true);
+    if (!grpRes.ok) return;
+    const grpId = grpRes.result.group.groupId;
+
+    // Equal permissions: Priya (non-creator) toggles simplification off & back on.
+    const priyaToggle = await callFunction(
+      "updateGroup",
+      priya.idToken,
+      { groupId: grpId, simplifyDebts: false },
+    );
+    expect(priyaToggle.ok).toBe(true);
+
+    // Personal expense with custom category & tags: invisible to Priya and group-restricted MCP.
+    const personalRes = await callFunction<
+      Record<string, unknown>,
+      { expense: { expenseId: string } }
+    >("createExpense", anay.idToken, {
+      scopeType: "personal",
+      description: "Morning coffee",
+      amountMinor: 15000,
+      currency: "INR",
+      category: "Specialty Coffee",
+      tags: ["morning", "work"],
+      retryKey: "p4-personal-coffee",
+    });
+    expect(personalRes.ok).toBe(true);
+    if (!personalRes.ok) return;
+    const coffeeId = personalRes.result.expense.expenseId;
+
+    const priyaDb = env
+      .authenticatedContext(priya.uid, { email_verified: true })
+      .firestore();
+    await assertFails(getDoc(doc(priyaDb, "expenses", coffeeId)));
+
+    const scopedMcp = await issueMcpTokens({
+      idToken: anay.idToken,
+      clientName: "Scoped Reader",
+      accessMode: "read_write",
+      groupAccessMode: "selected",
+      allowedGroupIds: [grpId],
+    });
+    await withMcpClient(scopedMcp.accessToken, async (client) => {
+      const deniedPersonal = await client.callTool({
+        name: "list_expenses",
+        arguments: { scopeType: "personal" },
+      });
+      expect(deniedPersonal.isError).toBe(true);
+    });
+
+    // Multi-payer weighted 2:1:1 expense (₹1,000 -> Anay 700, Priya 300; shares 500, 250, 250).
+    const dinnerRes = await callFunction<
+      Record<string, unknown>,
+      { expense: { expenseId: string }; operationId: string }
+    >("createExpense", anay.idToken, {
+      scopeType: "group",
+      groupId: grpId,
+      description: "Team dinner",
+      amountMinor: 100000,
+      currency: "INR",
+      splitMethod: "shares",
+      contributions: [
+        { personId: anay.uid, paidMinor: 70000 },
+        { personId: priya.uid, paidMinor: 30000 },
+      ],
+      weightedShares: [
+        { personId: anay.uid, weight: 2 },
+        { personId: priya.uid, weight: 1 },
+        { personId: dev.uid, weight: 1 },
+      ],
+      retryKey: "p4-dinner-1",
+    });
+    expect(dinnerRes.ok).toBe(true);
+    if (!dinnerRes.ok) return;
+    const dinnerId = dinnerRes.result.expense.expenseId;
+    const dinnerOpId = dinnerRes.result.operationId;
+
+    // Third-party repayment attempt by Dev between Anay and Priya is rejected.
+    const thirdPartyRepay = await callFunction("recordSettlement", dev.idToken, {
+      scopeType: "group",
+      groupId: grpId,
+      fromPersonId: priya.uid,
+      toPersonId: anay.uid,
+      amountMinor: 5000,
+      currency: "INR",
+      retryKey: "p4-3rd-party",
+    });
+    expect(thirdPartyRepay.ok).toBe(false);
+
+    // Archive group -> blocks expenses, edits, settlements, undo, membership changes; unarchiving restores.
+    const archRes = await callFunction("archiveGroup", priya.idToken, {
+      groupId: grpId,
+    });
+    expect(archRes.ok).toBe(true);
+
+    expect(
+      (
+        await callFunction("createExpense", anay.idToken, {
+          scopeType: "group",
+          groupId: grpId,
+          description: "Blocked",
+          amountMinor: 1000,
+          participantIds: [anay.uid, priya.uid],
+          retryKey: "p4-arch-exp",
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (
+        await callFunction("recordSettlement", dev.idToken, {
+          scopeType: "group",
+          groupId: grpId,
+          fromPersonId: dev.uid,
+          toPersonId: anay.uid,
+          amountMinor: 5000,
+          currency: "INR",
+          retryKey: "p4-arch-settle",
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (
+        await callFunction("undoOperation", anay.idToken, {
+          operationId: dinnerOpId,
+        })
+      ).ok,
+    ).toBe(false);
+
+    const unarchRes = await callFunction("unarchiveGroup", anay.idToken, {
+      groupId: grpId,
+    });
+    expect(unarchRes.ok).toBe(true);
+
+    // Departure cutoff: Dev leaves owing INR 250.
+    const leaveRes = await callFunction("leaveGroup", dev.idToken, {
+      groupId: grpId,
+    });
+    expect(leaveRes.ok).toBe(true);
+
+    // Priya fixes typo in dinner description (permitted), creates rev_2.
+    const typoEdit = await callFunction("editExpense", priya.idToken, {
+      expenseId: dinnerId,
+      expectedVersion: 1,
+      description: "Team dinner (fixed)",
+      retryKey: "p4-typo-fix",
+    });
+    expect(typoEdit.ok).toBe(true);
+
+    // Priya CANNOT change financial amount or delete dinner (involves former member Dev).
+    expect(
+      (
+        await callFunction("editExpense", priya.idToken, {
+          expenseId: dinnerId,
+          expectedVersion: 2,
+          amountMinor: 120000,
+          retryKey: "p4-blocked-amount",
+        })
+      ).ok,
+    ).toBe(false);
+    expect(
+      (
+        await callFunction("deleteExpense", priya.idToken, {
+          expenseId: dinnerId,
+          expectedVersion: 2,
+          retryKey: "p4-blocked-delete",
+        })
+      ).ok,
+    ).toBe(false);
+
+    // Backdated expense created after Dev left -> Dev CANNOT read it!
+    const postDepartExp = await callFunction<
+      Record<string, unknown>,
+      { expense: { expenseId: string } }
+    >("createExpense", anay.idToken, {
+      scopeType: "group",
+      groupId: grpId,
+      description: "Backdated snacks",
+      amountMinor: 40000,
+      currency: "INR",
+      payerId: anay.uid,
+      participantIds: [anay.uid, priya.uid],
+      expenseDate: "2020-01-01T00:00:00.000Z",
+      retryKey: "p4-backdated",
+    });
+    expect(postDepartExp.ok).toBe(true);
+    if (!postDepartExp.ok) return;
+
+    const devDb = env
+      .authenticatedContext(dev.uid, { email_verified: true })
+      .firestore();
+    // Dev can read pre-departure dinner and rev_1, NOT rev_2, NOT post-departure backdated expense, NOT Anay's balance.
+    await assertSucceeds(getDoc(doc(devDb, "expenses", dinnerId)));
+    await assertSucceeds(
+      getDoc(doc(devDb, "expenses", dinnerId, "revisions", "rev_1")),
+    );
+    await assertFails(
+      getDoc(doc(devDb, "expenses", dinnerId, "revisions", "rev_2")),
+    );
+    await assertFails(
+      getDoc(doc(devDb, "expenses", postDepartExp.result.expense.expenseId)),
+    );
+    await assertFails(
+      getDoc(doc(devDb, "balances", `${grpId}_INR_${anay.uid}`)),
+    );
+    await assertSucceeds(
+      getDoc(doc(devDb, "balances", `${grpId}_INR_${dev.uid}`)),
+    );
+
+    // Concurrent expense creations reconcile net & bilateral balances to zero sum.
+    await Promise.all([
+      callFunction("createExpense", anay.idToken, {
+        scopeType: "group",
+        groupId: grpId,
+        description: "Concurrent 1",
+        amountMinor: 30000,
+        currency: "INR",
+        payerId: anay.uid,
+        participantIds: [anay.uid, priya.uid],
+        retryKey: "p4-conc-1",
+      }),
+      callFunction("createExpense", priya.idToken, {
+        scopeType: "group",
+        groupId: grpId,
+        description: "Concurrent 2",
+        amountMinor: 20000,
+        currency: "INR",
+        payerId: priya.uid,
+        participantIds: [anay.uid, priya.uid],
+        retryKey: "p4-conc-2",
+      }),
+    ]);
+
+    const allGroupBals = await adminDb
+      .collection("balances")
+      .where("groupId", "==", grpId)
+      .where("currency", "==", "INR")
+      .get();
+    const netSum = allGroupBals.docs.reduce(
+      (acc, d) => acc + Number(d.data().netMinor),
+      0,
+    );
+    expect(netSum).toBe(0);
+
+    // 5,000-entry bounded read test: seed 5,000 historical expenses into a group and measure reads when opening it.
+    const scaleGrpRes = await callFunction<
+      Record<string, unknown>,
+      { group: { groupId: string } }
+    >("createGroup", anay.idToken, {
+      name: "5k Scale Group",
+      defaultCurrency: "INR",
+      members: [{ kind: "user", uid: priya.uid }],
+    });
+    expect(scaleGrpRes.ok).toBe(true);
+    if (!scaleGrpRes.ok) return;
+    const scaleGrpId = scaleGrpRes.result.group.groupId;
+
+    const writer = adminDb.bulkWriter();
+    for (let i = 0; i < 5000; i += 1) {
+      const ref = adminDb.collection("expenses").doc();
+      const ts = new Date(1_700_000_000_000 + i * 1000).toISOString();
+      void writer.set(ref, {
+        expenseId: ref.id,
+        scopeId: scaleGrpId,
+        scopeType: "group",
+        groupId: scaleGrpId,
+        groupName: "5k Scale Group",
+        description: `Item ${i}`,
+        currency: "INR",
+        totalMinor: 200,
+        splitMethod: "equal",
+        category: "General",
+        tags: [],
+        participants: [
+          {
+            personId: anay.uid,
+            displayName: "Anay",
+            paidMinor: 200,
+            shareMinor: 100,
+          },
+          {
+            personId: priya.uid,
+            displayName: "Priya",
+            paidMinor: 0,
+            shareMinor: 100,
+          },
+        ],
+        participantIds: [anay.uid, priya.uid],
+        pairAllocations: [],
+        authorizedUids: [anay.uid, priya.uid],
+        status: "active",
+        version: 1,
+        expenseDate: ts,
+        createdBy: anay.uid,
+        createdByName: "Anay",
+        sourceChannel: "web",
+        sourceLabel: "Web",
+        deletedAt: null,
+        deletedBy: null,
+        deletedByName: null,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    }
+    await writer.close();
+
+    const anayScaleDb = env
+      .authenticatedContext(anay.uid, { email_verified: true })
+      .firestore();
+    const [mSnap, bSnap, pSnap, eSnap, sSnap] = await Promise.all([
+      assertSucceeds(
+        getDocs(collection(anayScaleDb, "groups", scaleGrpId, "members")),
+      ),
+      assertSucceeds(
+        getDocs(
+          query(
+            collection(anayScaleDb, "balances"),
+            where("groupId", "==", scaleGrpId),
+          ),
+        ),
+      ),
+      assertSucceeds(
+        getDocs(
+          query(
+            collection(anayScaleDb, "pairBalances"),
+            where("groupId", "==", scaleGrpId),
+          ),
+        ),
+      ),
+      assertSucceeds(
+        getDocs(
+          query(
+            collection(anayScaleDb, "expenses"),
+            where("groupId", "==", scaleGrpId),
+            orderBy("createdAt", "desc"),
+            limit(25),
+          ),
+        ),
+      ),
+      assertSucceeds(
+        getDocs(
+          query(
+            collection(anayScaleDb, "settlements"),
+            where("groupId", "==", scaleGrpId),
+            orderBy("createdAt", "desc"),
+            limit(25),
+          ),
+        ),
+      ),
+    ]);
+
+    const totalDocsRead =
+      mSnap.size + bSnap.size + pSnap.size + eSnap.size + sSnap.size;
+    expect(eSnap.size).toBe(25);
+    expect(totalDocsRead).toBeLessThanOrEqual(60);
+  }, 90000);
+  it("rejects mismatched exact shares and payments before writing, including edits", async () => {
+    const adminDb = getFirestore(getApps()[0] ?? initializeApp({ projectId }));
+    const group = await callFunction<
+      Record<string, unknown>,
+      { group: { groupId: string } }
+    >("createGroup", anay.idToken, {
+      name: "Split validation",
+      defaultCurrency: "INR",
+      members: [{ kind: "user", uid: priya.uid }],
+    });
+    expect(group.ok).toBe(true);
+    if (!group.ok) return;
+    const groupId = group.result.group.groupId;
+    const shares = (other: number) => [
+      { personId: anay.uid, shareMinor: 500 },
+      { personId: priya.uid, shareMinor: other },
+    ];
+    const payload = {
+      scopeType: "group",
+      groupId,
+      description: "Split check",
+      amountMinor: 1000,
+      splitMethod: "exact",
+      exactShares: shares(500),
+      retryKey: "validate-" + runId,
+    };
+    for (const invalid of [
+      { exactShares: shares(499) },
+      { exactShares: shares(501) },
+      { contributions: [{ personId: anay.uid, paidMinor: 999 }] },
+    ]) {
+      expect(
+        await callFunction("createExpense", anay.idToken, {
+          ...payload,
+          ...invalid,
+        }),
+      ).toMatchObject({ ok: false, code: "INVALID_ARGUMENT" });
+    }
+    for (const collection of ["expenses", "balances", "pairBalances"]) {
+      expect(
+        (
+          await adminDb
+            .collection(collection)
+            .where("groupId", "==", groupId)
+            .limit(1)
+            .get()
+        ).empty,
+      ).toBe(true);
+    }
+    const saved = await callFunction<
+      typeof payload,
+      { expense: { expenseId: string } }
+    >("createExpense", anay.idToken, payload);
+    expect(saved.ok).toBe(true);
+    if (!saved.ok) return;
+    const expenseId = saved.result.expense.expenseId;
+    expect(
+      await callFunction("editExpense", anay.idToken, {
+        expenseId,
+        expectedVersion: 1,
+        exactShares: shares(499),
+        retryKey: "invalid-edit-" + runId,
+      }),
+    ).toMatchObject({ ok: false, code: "INVALID_ARGUMENT" });
+    expect(
+      (await adminDb.collection("expenses").doc(expenseId).get()).get(
+        "version",
+      ),
+    ).toBe(1);
+    const ref = adminDb.collection("expenses").doc(expenseId);
+    const before = (await ref.get()).data()!;
+    const edit = await callFunction<Record<string, unknown>, { operationId: string }>(
+      "editExpense", anay.idToken, {
+        expenseId, expectedVersion: 1, currency: "USD", splitMethod: "equal",
+        participantIds: [priya.uid], payerId: anay.uid,
+        expenseDate: "2025-04-02T00:00:00.000Z", retryKey: "currency-" + runId,
+      },
+    );
+    expect(edit.ok).toBe(true);
+    if (!edit.ok) return;
+    const checkBalances = async (currency: string, expected: number) => {
+      const net = await adminDb.collection("balances").doc(groupId+"_"+currency+"_"+anay.uid).get();
+      const pairs = await adminDb.collection("pairBalances").where("groupId","==",groupId).get();
+      const pair = pairs.docs.find(d => d.get("currency") === currency)!;
+      expect(net.get("netMinor")).toBe(expected);
+      expect(Math.abs(pair.get("amountMinor"))).toBe(expected);
+    };
+    await checkBalances("INR", 0);
+    await checkBalances("USD", 1000);
+    for (const replayed of [false, true]) {
+      expect(await callFunction("undoOperation", anay.idToken, {
+        operationId: edit.result.operationId, retryKey: "restore-" + runId,
+      })).toMatchObject({ ok: true, result: { replayed } });
+    }
+    await checkBalances("INR", 500);
+    await checkBalances("USD", 0);
+    expect((await ref.get()).data()).toMatchObject({
+      version: 3, expenseDate: before.expenseDate, currency: "INR",
+      splitDetails: before.splitDetails, pairAllocations: before.pairAllocations,
+    });
+  }, 30000);
+});

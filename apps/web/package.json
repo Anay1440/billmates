@@ -12,18 +12,28 @@
     "@billmates/schemas": "workspace:*",
     "@billmates/themes": "workspace:*",
     "@fontsource-variable/dm-sans": "^5.3.1",
+    "@radix-ui/react-checkbox": "^1.4.6",
+    "@radix-ui/react-popover": "^1.4.1",
+    "@radix-ui/react-radio-group": "^1.5.6",
+    "@radix-ui/react-select": "^2.5.1",
+    "date-fns": "^4.4.0",
+    "dexie": "^4.4.7",
     "firebase": "^12.10.0",
     "lucide-react": "^0.577.0",
+    "qrcode": "^1.5.4",
     "react": "^19.2.4",
+    "react-day-picker": "^9.14.0",
     "react-dom": "^19.2.4",
     "react-router": "^7.13.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.2.1",
+    "@types/qrcode": "^1.5.6",
     "@types/react": "^19.2.14",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^5.1.4",
     "tailwindcss": "^4.2.1",
-    "vite": "^7.3.1"
+    "vite": "^7.3.1",
+    "vite-plugin-pwa": "^2.0.0"
   }
 }

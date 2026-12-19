@@ -19,7 +19,15 @@ The [product decisions](product.md) require precomputed balances updated transac
 | `operations/{operationId}` | Actor, retry key, input digest, outcome and reversal reference |
 | `rateLimits/{bucketId}` | Server-only rolling timestamps per account and per MCP grant for interactive expense creation. Bound stored timestamps to the configured window limit |
 | `recurringExpenses/{id}`, `notifications/{id}` | Schedules and recipient-specific events |
+| `importJobs/{importId}` | Owner-readable bounded import jobs with row plan, result IDs and import and undo cursors |
+| `importActivity/{importId}` | Authorized group members can read counts and progress without downloading row plans or filenames. Only Functions can write summaries. |
 | `mcpConnections/{id}`, `exchangeRates/{id}` | Restricted connection grants and shared informational rates in separate collections |
+
+## Pictures
+
+The web app center-crops JPEG, PNG or WebP files up to 10 MB. The authenticated `setPicture` Function validates and re-encodes 128 × 128 JPEG pixels. It writes a thumbnail data URL or null to the caller’s account and discoverable profile together, or to an active group after a membership check. Retry digests live under `users/{uid}/pictureOperations/{retryKey}` and are removed during account deletion. Original files are never uploaded.
+
+Friend lists and expense views resolve current profile pictures in batches of up to 30 visible account IDs. New friendship records and expense revisions do not copy uploaded pictures.
 
 ## Updating balances
 
@@ -44,3 +52,17 @@ For multiple payers without explicit pair assignments, propose matching debtors 
 - Enforce the departure cutoff using server commit time, never the editable expense date. Filter later revisions, comments, files and activity too. Only subsequent repayments involving the former member remain visible to them.
 - Check archive state at commit time across every entry path. While archived, permit reads and unarchiving only for group users. Block settlements, undo, edits, invitations, attachments, comments, imports and scheduled postings. Preserve history and balances. Account deletion must still anonymize retained records.
 - Test direct Firestore queries under Security Rules and repeat authorization checks in Functions for privileged reads and writes. Confirm that an offline draft created before archiving cannot bypass the archive check.
+
+### Import transactions
+
+Each call handles up to 25 rows in one transaction. The server rechecks the importer and group, batch reads deterministic record IDs, combines net and bilateral changes per currency, and commits records, revisions, balances, job progress and the summary together. Before posting, each batch looks up active source IDs in expenses and settlements using group, status and source indexes. This prevents overlapping jobs from posting the same source twice. A skipped duplicate has no result ID and cannot undo another job’s record. The group view subscribes to summaries. Activity filters imported records before the query limit and merges summaries into the timeline. Older web-channel imports use a bounded summary lookup.
+
+Undo follows the same transaction boundaries. It checks each recorded result against its job and group, skips deleted or subsequently edited records, reverses stored allocations and retains deletion history. It leaves membership unchanged. Interrupted undo resumes from the committed cursor.
+
+## Financial edits and recovery
+
+When currency changes, read all affected net and pair documents for both currencies before issuing balance writes. Reverse the previous amounts and post the new amounts in one transaction with the revision and retry receipt. Undo follows the same ordering. Each currency must balance independently.
+
+New revision snapshots include the expense date, split details and pair allocations. Older snapshots can lack these fields. Undo retains the current date and split details where missing and can reconstruct allocations from participant amounts for ordinary splits. Historical metadata that was never stored cannot be recovered exactly.
+
+Recheck membership when applying an undo. Bulk import undo counts skipped rows involving departed participants and preserves their balances. A receipt upload must still be pending, unexpired and authorized when finalized.

@@ -6,6 +6,11 @@ test("quick split is local and accessible by keyboard", async ({ page }) => {
   );
   const output = page.locator("output");
   await expect(output).toContainText("₹300.00");
+  await expect(page.getByLabel("Bill total")).toBeVisible();
+  const amountFontSize = await page
+    .getByLabel("Bill total")
+    .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+  expect(amountFontSize).toBeGreaterThanOrEqual(30);
   await page.getByLabel("Bill total").fill("1");
   await expect(output).toContainText("₹0.34");
   await expect(output).toContainText("₹0.33");

@@ -7,51 +7,90 @@ Use Node 22, pnpm 10.32.1 and JDK 21+. If necessary, install the pinned package 
 | Command | Purpose |
 | --- | --- |
 | `pnpm install --frozen-lockfile` | Install every workspace package using the committed lockfile |
-| `pnpm exec playwright install chromium --only-shell` | Install Chromium for the E2E suite. On Linux CI include `--with-deps` |
+| `pnpm exec playwright install chromium webkit --only-shell` | Install Chromium and WebKit for the E2E suite. On Linux CI include `--with-deps` |
 | `pnpm dev` | Vite development server, normally http://localhost:5173 |
+| `pnpm dev --host` | Vite development server exposed on the local network for phone testing |
 | `pnpm emulators` | Build the web app and Functions and launch all five local emulators. First use downloads emulator packages |
 | `pnpm build:functions` | Rebuild after editing a Function while the emulators run |
 | `pnpm lint`, `pnpm typecheck`, `pnpm test` | Static checks and pure ledger tests |
 | `pnpm test:emulators` | Start isolated services, run synthetic tests and stop them. Stop existing emulators first |
-| `pnpm build`, then `pnpm test:e2e` | Compile the production bundles and run phone and desktop Chromium checks on port 4173 |
-| `pnpm check` | Run the complete CI verification sequence |
+| `pnpm build`, then `pnpm test:e2e` | Compile the production bundles and run Android Chromium, iPhone WebKit and desktop Chromium profile checks on port 4173 |
+| `pnpm test:e2e:emulators` | Build and run authenticated Android Chromium, iPhone WebKit and desktop Chromium profile checks against the local Firebase Emulators on port 5000 |
+| `pnpm check` | Run the complete CI verification sequence (lint, types, unit tests, build, emulator tests, phone/desktop e2e, and emulator e2e) |
 
-The CLI uses `demo-billmates` explicitly. Use the [Emulator UI](http://127.0.0.1:4000) to inspect synthetic data. Hosting serves the built site on 5000. A GET to [the health endpoint](http://127.0.0.1:5000/api/health) exercises the rewrite to Functions on 5001. Vite proxies /api there via Hosting. Auth uses 9099, Firestore 8080 and Storage 9199. The frontend SDK helper in [firebase.ts](../apps/web/src/firebase.ts) is lazy. Call it on data-backed routes. The calculator works independently.
+The CLI uses `demo-billmates` explicitly. Use the [Emulator UI](http://127.0.0.1:4000) to inspect synthetic data. Hosting serves the built site on 5000. A GET to [the health endpoint](http://127.0.0.1:5000/api/health) exercises the rewrite to Functions on 5001. Vite proxies /api there via Hosting. Auth uses 9099, Firestore 8080 and Storage 9199. The frontend SDK helper in [firebase.ts](../apps/web/src/firebase.ts) is lazy and connects its SDKs to the hostname used to open the page, so LAN testing reaches this computer rather than the phone. Call it on data-backed routes. The calculator works independently.
 
-Firestore and Storage deny all direct access initially. Add scoped reads and emulator tests together. Keep Firebase Functions runtime dependencies in functions/package.json and workspace libraries in devDependencies. The build bundles shared TypeScript into functions/lib and emits a standalone manifest with exact runtime SDK versions. The root SDK dependencies allow Firebase CLI binary discovery under pnpm. Never edit generated files.
+### Testing on a phone over Wi-Fi
 
-## GitHub Actions and self-hosting
+The auth, Firestore, Functions, Storage and Hosting emulators listen on all interfaces (`0.0.0.0`). Use this only on a trusted network because emulators have no authentication; they hold synthetic demo data only. Stop both processes when finished.
 
-[Verify and deploy](../.github/workflows/ci.yml) runs checks on pull requests and main pushes. Deployment requires a successful main push check and an explicit repository switch. No cloud configuration is needed for testing. There is no staging project.
+1. Find this computer's Wi-Fi IPv4 address (for example `192.168.1.20`) with `ipconfig` on Windows. Confirm the phone is on the same Wi-Fi network.
+2. Start the emulators in one terminal: `pnpm emulators`.
+3. Start the hot-reloading web app on the LAN in another terminal: `pnpm dev --host`.
+4. On the phone, open the **Network** URL Vite prints, such as `http://192.168.1.20:5173`. Keep the page on that IP; using `localhost` on the phone will not reach this computer.
+5. If Windows Firewall prompts, allow Node.js and Java on private networks. Set the Wi-Fi network profile to **Private** if the devices still cannot connect.
 
-1. Before release, create or select a dedicated Firebase project, enable billing and alerts, register a web app, provision Firestore and Storage, and enable Authentication providers as required. The SDK, Functions and Hosting rewrite use Mumbai (`asia-south1`). Keep the region check in the Functions build aligned. Review the initial deny-all rules before deploying to any existing project.
-2. Configure [Google Workload Identity Federation for GitHub](https://github.com/google-github-actions/auth) and a deployment service account. Restrict trust to the intended repository and main branch. Scope deployment access to that project and its runtime service account. Protect the GitHub production environment. Avoid static service account keys.
-3. Set the following GitHub Actions variables in the production environment. Vite receives only public Firebase web configuration.
+Plain HTTP on a LAN IP cannot register a service worker or install the PWA; use this setup for browser testing. Use HTTPS or a trusted tunnel when verifying install, offline caching or push behavior.
 
-| Variable | Value |
-| --- | --- |
-| `FIREBASE_PROJECT_ID` | Production project ID |
-| `VITE_FIREBASE_CONFIG` | JSON web app config including apiKey, projectId, appId, authDomain, storageBucket and messagingSenderId |
-| `GCP_WORKLOAD_IDENTITY_PROVIDER` | Full workload identity provider resource name |
-| `GCP_SERVICE_ACCOUNT` | Deployment service account email |
-| `BILLMATES_RUNTIME_ACCOUNT` | Separate runtime identity for Functions. The health endpoint needs no database permissions. |
+Firestore permits scoped reads. Authoritative writes and receipt access go through Functions. Keep Firebase Functions runtime dependencies in functions/package.json and workspace libraries in devDependencies. The build bundles shared TypeScript into functions/lib and emits a standalone manifest with exact runtime SDK versions. The root SDK dependencies allow Firebase CLI binary discovery under pnpm. Never edit generated files.
 
-4. Set **repository variable** `BILLMATES_DEPLOY` to `true` only when ready for production. Each qualifying push deploys rules, indexes and Functions before Hosting, then checks the homepage and health response. No credentials are stored in this repository.
-5. If deployment fails, inspect the failed job and identify which services changed. Disable the repository switch while investigating. Revert incompatible changes through a reviewed commit, then re-enable deployment for the corrected main push. A Hosting rollback alone leaves backend changes intact. Deploy new indexes ahead of queries that need them.
+## Independent installation
 
-## BillMates production
+Use a clean checkout and a new Firebase project owned by the operator. Keep the checked-in default of `demo-billmates`. Leave automatic deployment off. Run the local installation commands above and `pnpm check` **before** setting cloud variables. Use synthetic accounts and data throughout acceptance.
 
-The production project is `billmates-1440`. The [site](https://billmates-1440.web.app) and [health endpoint](https://billmates-1440.web.app/api/health) are the smoke test targets. Keep the local default project set to `demo-billmates`. GitHub uses short-lived credentials bound to the repository and owner IDs, production environment, main branch and push workflow. The runtime identity has no project-level data roles. Review access per command before implementing the ledger.
+1. Register a Firebase web app, enable Blaze billing and set budget alerts. Create the default Firestore database in Native mode and provision the default Storage bucket in Mumbai. The web client, Functions and Hosting rewrites target `asia-south1`. Enable Email/Password and Google sign-in, set a support email and check that your Hosting domain is authorized in Authentication.
+2. Enable Cloud Billing API, Cloud Functions, Cloud Run, Cloud Build, Artifact Registry and Cloud Scheduler. Check the [Functions setup guide](https://firebase.google.com/docs/functions/get-started). Use an authorized administrator for the initial deploy, including public invocation of HTTP and callable endpoints. Keep the scheduled job restricted to its scheduler identity.
+3. Create a dedicated runtime service account in that project. Grant Firestore document read/write access (Datastore User), Storage Object User on the default bucket, Firebase Auth user deletion for account cleanup and FCM send permission for push. Use a separate build identity with [Cloud Run Builder](https://docs.cloud.google.com/run/docs/deploy-functions). Grant the deployer Service Account User on required identities individually. Keep credentials outside the checkout and the web config.
+4. In a fresh Bash shell, replace the examples with your project ID, runtime account and **public** config from Project settings. Use the actual bucket name and matching app and sender IDs. The validator allows the six fields below plus optional `measurementId` and `databaseURL`. It checks configuration consistency locally. Verify ownership and IAM separately.
 
-Firestore and the default Storage bucket are in Mumbai. A project-scoped monthly INR 100 budget sends alerts at 50%, 90% and 100%. Sign-in screens, Web Push and external MCP client onboarding remain future work.
+```sh
+set -eu
+export PROJECT_ID='your-project-id'
+export BILLMATES_RUNTIME_ACCOUNT="billmates-runtime@$PROJECT_ID.iam.gserviceaccount.com"
+export VITE_FIREBASE_CONFIG='{"projectId":"your-project-id","apiKey":"replace","appId":"1:123:web:replace","authDomain":"your-project-id.firebaseapp.com","storageBucket":"your-project-id.firebasestorage.app","messagingSenderId":"123"}'
+pnpm exec firebase login
+pnpm exec firebase projects:list
+pnpm exec firebase hosting:sites:list --project "$PROJECT_ID"
+# Replace the first "$PROJECT_ID" below with the site ID for a secondary site.
+pnpm exec firebase target:apply hosting primary "$PROJECT_ID" --project "$PROJECT_ID"
+pnpm release:validate
+pnpm build
+pnpm exec firebase deploy --only firestore,storage --project "$PROJECT_ID"
+```
 
-Google and email/password are enabled in Firebase Authentication. No user accounts are needed to view the calculator. Do not store OAuth credentials in the web build.
+5. Wait for composite indexes to finish building in Firestore. In the same shell deploy the backend and frontend. Keep the runtime variable set through the Functions predeploy rebuild.
 
-For a fresh installation, enable the Cloud Billing API for deployment checks. The Firebase CLI checks the default App Engine identity, and second-generation Functions also checks the build and runtime identities. Scope Service Account User to each required identity individually. In this project the default App Engine account has no Editor grant, the Compute Engine build account uses [Cloud Run Builder](https://docs.cloud.google.com/run/docs/deploy-functions), and the runtime is separate. New public endpoints may require a one-time administrator deployment to set invocation permissions. The workflow can update the existing endpoint without broad project administration.
+```sh
+pnpm exec firebase deploy --only functions --project "$PROJECT_ID"
+pnpm exec firebase deploy --only hosting:primary --project "$PROJECT_ID"
+pnpm release:smoke
+```
+
+6. Check the site at `https://SITE_ID.web.app`. Commit the project-specific primary mapping in `.firebaserc` for CI. The read-only smoke test checks the HTML, manifest, worker, health JSON, OAuth issuer and resource metadata, and the unauthenticated MCP challenge. Check that the hourly job exists. Follow the [installation guide](install.md), run the [product walkthrough](product.md) and complete the [release record](release.md). Close the release shell and rebuild locally without cloud variables before using emulators again.
+
+### Optional browser notifications
+
+Include `messagingSenderId` in `VITE_FIREBASE_CONFIG`. For a live build set `VITE_FIREBASE_VAPID_KEY` to the **public** Web Push certificate key from Firebase Cloud Messaging. Use the same name for the GitHub Actions repository variable. Keep the private key out of the client and repository. Rebuild after changing these settings.
+
+Verify that Firebase Cloud Messaging API (v1) is enabled in the runtime project. Deploy Functions before Hosting so token refresh respects device opt-out. Check Functions logs for `Web Push rejected` or `Web Push send failed` and the Firebase error code. Test background delivery on separately registered Android and iPhone Home Screen installations using a second account to add a shared expense. A live ledger update only verifies Firestore.
+
+On a secure origin with an active service worker, enable notifications in Settings, grant permission and verify delivery with the app in the background. Check that the lock screen omits private details and that disabling notifications stops delivery. Without configuration the inbox remains available. Emulator results do not establish live delivery.
+
+## GitHub Actions
+
+[Verify and deploy](../.github/workflows/ci.yml) checks pull requests and main pushes without cloud credentials. For continuous deployment configure [Workload Identity Federation](https://github.com/google-github-actions/auth) with a separate deployment account. Bind trust to the repository and owner IDs, main ref, production environment and push workflow. Protect the environment. Restrict deployment rights to the project and required identities. For new endpoints, an administrator may need to configure invocation first.
+
+Set production environment variables `FIREBASE_PROJECT_ID` (mapped to `PROJECT_ID`), `BILLMATES_RUNTIME_ACCOUNT`, `VITE_FIREBASE_CONFIG`, `GCP_WORKLOAD_IDENTITY_PROVIDER` (full provider resource name) and `GCP_SERVICE_ACCOUNT` (deployer email).
+
+Set the repository variable `BILLMATES_DEPLOY=true` to deploy every push to `main` after verification passes. Set it to `false` to pause releases. Pull requests only run verification. The deployer needs `cloudscheduler.jobs.get` and `cloudscheduler.jobs.update` for the existing recurring job. Bootstrap new callable Functions with an administrator before pushing if the deployer cannot grant invocation rights. Each qualifying main push validates, builds, deploys rules, indexes and Functions before Hosting, and retries public checks up to four times. Stage new indexes before rolling out dependent queries. See [recovery](release.md#recovery) for partial failures.
+
+## Existing BillMates project
+
+[billmates.web.app](https://billmates.web.app) is the primary site. The Hosting target `primary` maps to site ID `billmates` in project `billmates-1440`. Keep the project ID, bucket and runtime identity unchanged. Deploy only to `hosting:primary` (`billmates.web.app`). Verify `billmates.web.app` in Auth authorized domains, set `authDomain` in production `VITE_FIREBASE_CONFIG` to `billmates.web.app` (with `https://billmates.web.app/__/auth/handler` in the Google Cloud OAuth 2.0 client's authorized redirect URIs so iOS standalone PWA redirect sign-in shares the origin), and use `https://billmates.web.app/mcp` for assistant connections. Browser storage and installed apps are origin-specific. Sync old drafts before switching and reconnect assistants on the new origin.
+
+Setup uses Mumbai Firestore and Storage, Google and email/password sign-in, a monthly INR 100 alert budget at 50%, 90% and 100%, `cloudscheduler.googleapis.com` enabled, and `billmates-runtime@billmates-1440.iam.gserviceaccount.com` with `roles/datastore.user`, `roles/firebaseauth.admin`, `roles/firebasecloudmessaging.admin` (project) and `roles/storage.objectUser` (default bucket). Recheck permissions, billing, Scheduler and public endpoints before future releases. Independent operators should use their own project throughout.
 
 ## Service constraints
 
 - [Firebase Functions](https://firebase.google.com/docs/functions/quotas) and [Cloud Storage](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024) require the Blaze billing plan. No-cost allowances may cover light usage. Set budget alerts, limit instance counts, paginate reads and cap uploads. Budget alerts alone do not cap spend.
-- [Gemini Apps](https://support.google.com/gemini/answer/17209137?hl=en) currently requires an eligible US adult using a personal Google account with history enabled. Connect on the web, then use on web or mobile. English only.
-- [ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) documents web-only custom MCP connections. Verify plan, workspace permissions and write access for the target users.
-- Recheck client eligibility before launch. The installable BillMates app should work independently of assistant availability.
+- Check [Gemini](https://support.google.com/gemini/answer/17209137?hl=en) and [ChatGPT](https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt) client eligibility and workspace restrictions at release time. The app works independently of assistant availability.

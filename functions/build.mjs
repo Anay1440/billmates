@@ -17,17 +17,22 @@ await build({
   outfile: "lib/index.cjs",
 });
 // Check what the Firebase CLI will discover, including module evaluation order.
-const { health } = createRequire(import.meta.url)("./lib/index.cjs");
+const endpoints = createRequire(import.meta.url)("./lib/index.cjs");
 const { hosting } = JSON.parse(readFileSync("../firebase.json", "utf8"));
 const route = hosting.rewrites.find((rule) => rule.source === "/api/health");
+const health = endpoints.health;
 if (
-  health.__endpoint.region?.[0] !== "asia-south1" ||
-  route?.function?.region !== health.__endpoint.region[0] ||
-  health.__endpoint.serviceAccountEmail !==
-    process.env.BILLMATES_RUNTIME_ACCOUNT
+  route?.function?.region !== "asia-south1" ||
+  Object.values(endpoints).some(
+    (fn) =>
+      fn?.__endpoint?.region?.[0] !== "asia-south1" ||
+      fn?.__endpoint?.serviceAccountEmail !==
+        process.env.BILLMATES_RUNTIME_ACCOUNT,
+  ) ||
+  !health?.__endpoint
 ) {
   throw new Error(
-    "Check the health function region, Hosting rewrite and runtime identity",
+    "Check every function region, Hosting rewrite and runtime identity",
   );
 }
 // Only upload bundled workspace code and the two runtime SDKs.

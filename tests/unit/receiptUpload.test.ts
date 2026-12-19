@@ -1,0 +1,86 @@
+import { describe, expect, it } from "vitest";
+import { decodeBase64Attachment } from "../../functions/src/common/attachmentValidation";
+import {
+  mcpAttachmentInputSchema,
+  stagedReceiptSchema,
+} from "../../packages/schemas/src";
+
+const VALID_PNG_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49,
+  0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06,
+  0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+]);
+
+const VALID_PDF_BYTES = Buffer.from(
+  "%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n",
+  "utf8",
+);
+
+describe("MCP receipt base64 upload validation & schemas", () => {
+  it("decodes raw base64 receipts with explicit contentType and magic byte verification", () => {
+    const res = decodeBase64Attachment(
+      VALID_PNG_BYTES.toString("base64"),
+      "image/png",
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.contentType).toBe("image/png");
+    expect(res.bytes.equals(VALID_PNG_BYTES)).toBe(true);
+  });
+
+  it("decodes base64 data URLs and infers contentType", () => {
+    const dataUrl = `data:application/pdf;base64,${VALID_PDF_BYTES.toString("base64")}`;
+    const res = decodeBase64Attachment(dataUrl);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.contentType).toBe("application/pdf");
+    expect(res.bytes.equals(VALID_PDF_BYTES)).toBe(true);
+  });
+
+  it("rejects MIME mismatches, invalid magic bytes, malformed base64 and unsupported types", () => {
+    const pngDataUrl = `data:image/png;base64,${VALID_PNG_BYTES.toString("base64")}`;
+    expect(decodeBase64Attachment(pngDataUrl, "application/pdf").ok).toBe(false);
+    expect(
+      decodeBase64Attachment(Buffer.from("not a png").toString("base64"), "image/png").ok,
+    ).toBe(false);
+    expect(decodeBase64Attachment("!!!not-base64!!!", "image/png").ok).toBe(false);
+    expect(
+      decodeBase64Attachment("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=").ok,
+    ).toBe(false);
+    expect(
+      decodeBase64Attachment(VALID_PNG_BYTES.toString("base64")).ok,
+    ).toBe(false);
+  });
+
+  it("validates staged receipt and MCP attachment input schemas", () => {
+    expect(
+      mcpAttachmentInputSchema.safeParse({ receiptId: "rcpt_abc123" }).success,
+    ).toBe(true);
+    expect(
+      mcpAttachmentInputSchema.safeParse({
+        fileName: "lunch.png",
+        dataBase64: VALID_PNG_BYTES.toString("base64"),
+        contentType: "image/png",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      stagedReceiptSchema.safeParse({
+        receiptId: "rcpt_abc123",
+        uploadedBy: "u1",
+        grantId: "g1",
+        storagePath: "stagedReceipts/u1/rcpt_abc123",
+        fileName: "lunch.png",
+        contentType: "image/png",
+        sizeBytes: VALID_PNG_BYTES.length,
+        status: "ready",
+        attachedExpenseId: null,
+        attachedAttachmentId: null,
+        uploadId: "up-1",
+        expiresAtMs: Date.now() + 60_000,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      }).success,
+    ).toBe(true);
+  });
+});

@@ -9,15 +9,21 @@ const cli = join(
   dirname(require.resolve("firebase-tools/package.json")),
   "lib/bin/firebase.js",
 );
-const test = process.argv[2] === "test";
+const mode = process.argv[2];
+const isExec = mode === "test" || mode === "e2e";
 const args = [
-  test ? "emulators:exec" : "emulators:start",
+  isExec ? "emulators:exec" : "emulators:start",
   "--project",
   "demo-billmates",
   "--only",
   "auth,firestore,storage,functions,hosting",
 ];
-if (test) args.push("pnpm exec vitest run tests/emulator");
+if (mode === "test") {
+  args.push("pnpm exec vitest run tests/emulator --no-file-parallelism");
+}
+if (mode === "e2e") {
+  args.push("pnpm exec playwright test -c playwright.emulators.config.ts");
+}
 const env = { ...process.env };
 if (process.platform === "win32") {
   // PATH may still point to an older JDK. Prefer an installed JDK 21+ for this child only.

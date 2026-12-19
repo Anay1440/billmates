@@ -1,0 +1,221 @@
+import {
+  friendshipRecordSchema,
+  groupSummarySchema,
+  guestRecordSchema,
+  type ExpenseRecord,
+  type FriendshipRecord,
+  type GroupSummary,
+  type GuestRecord,
+  type ScopeType,
+} from "@billmates/schemas";
+import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useLocation } from "react-router";
+import { useAuth } from "../context/AuthContext";
+import { getServices } from "../firebase";
+import { useOffline } from "../offline/OfflineContext";
+import { loadUserSnapshot, type PendingExpenseDraft } from "../offline/db";
+import type { AddExpenseLaunchOptions } from "./AppShell";
+
+export function useShellSession() {
+  const location = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  const view = location.pathname + location.search;
+  useEffect(() => {
+    mainRef.current?.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }, [view]);
+  const { authLoading, accountLoading, firebaseUser, emailVerified, account, redirectHomeOnSignOut } =
+    useAuth();
+  const [groups, setGroups] = useState<GroupSummary[]>([]);
+  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [friends, setFriends] = useState<FriendshipRecord[]>([]);
+  const [guests, setGuests] = useState<GuestRecord[]>([]);
+
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetGroupId, setSheetGroupId] = useState<string | null>(null);
+  const [sheetScopeType, setSheetScopeType] = useState<ScopeType | null>(null);
+  const [sheetCounterpartyId, setSheetCounterpartyId] = useState<string | null>(null);
+  const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
+  const [editingDraft, setEditingDraft] = useState<PendingExpenseDraft | null>(null);
+  const { isOnline, lastSyncAt, pendingDrafts, syncing, storageWarning, recordSnapshot, syncNow } =
+    useOffline();
+
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const onCancelRef = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!account) {
+      setGroups([]);
+      setFriends([]);
+      setGuests([]);
+      setGroupsLoading(false);
+      return;
+    }
+    setGroupsLoading(true);
+    let cancelled = false;
+    // A delayed IndexedDB read must never replace a newer Firestore snapshot.
+    const received = new Set<string>();
+    void (async () => {
+      const [cachedGroups, cachedFriends, cachedGuests] = await Promise.all([
+        loadUserSnapshot<GroupSummary[]>(account.uid, "groups"),
+        loadUserSnapshot<FriendshipRecord[]>(account.uid, "friends"),
+        loadUserSnapshot<GuestRecord[]>(account.uid, "guests"),
+      ]);
+      if (cancelled) return;
+      if (!received.has("Groups") && cachedGroups?.data) {
+        setGroups(cachedGroups.data);
+        setGroupsLoading(false);
+      }
+      if (!received.has("Friends") && cachedFriends?.data) setFriends(cachedFriends.data);
+      if (!received.has("Guests") && cachedGuests?.data) setGuests(cachedGuests.data);
+    })();
+
+    const { db } = getServices();
+
+    const groupsQuery = query(
+      collection(db, "groups"),
+      where("memberUids", "array-contains", account.uid),
+      orderBy("updatedAt", "desc"),
+      limit(50),
+    );
+    const friendsQuery = query(
+      collection(db, "friendships"),
+      where("pairUids", "array-contains", account.uid),
+      orderBy("updatedAt", "desc"),
+      limit(100),
+    );
+    const guestsQuery = query(
+      collection(db, "guests"),
+      where("createdBy", "==", account.uid),
+      orderBy("createdAt", "desc"),
+      limit(100),
+    );
+
+    const unsubGroups = onSnapshot(
+      groupsQuery,
+      (snapshot) => {
+        if (snapshot.metadata.fromCache && snapshot.empty) {
+          return;
+        }
+        const loaded: GroupSummary[] = [];
+        for (const docSnap of snapshot.docs) {
+          const parsed = groupSummarySchema.safeParse({
+            ...docSnap.data(),
+            groupId: docSnap.id,
+          });
+          if (parsed.success) loaded.push(parsed.data);
+        }
+        received.add("Groups");
+        setGroups(loaded);
+        setGroupsLoading(false);
+        void recordSnapshot("groups", loaded);
+      },
+      () => setGroupsLoading(false),
+    );
+
+    const unsubFriends = onSnapshot(friendsQuery, (snapshot) => {
+      if (snapshot.metadata.fromCache && snapshot.empty) return;
+      const loaded: FriendshipRecord[] = [];
+      for (const docSnap of snapshot.docs) {
+        const parsed = friendshipRecordSchema.safeParse(docSnap.data());
+        if (parsed.success) loaded.push(parsed.data);
+      }
+      received.add("Friends");
+      setFriends(loaded);
+      void recordSnapshot("friends", loaded);
+    });
+
+    const unsubGuests = onSnapshot(guestsQuery, (snapshot) => {
+      if (snapshot.metadata.fromCache && snapshot.empty) return;
+      const loaded: GuestRecord[] = [];
+      for (const docSnap of snapshot.docs) {
+        const parsed = guestRecordSchema.safeParse(docSnap.data());
+        if (parsed.success) loaded.push(parsed.data);
+      }
+      received.add("Guests");
+      setGuests(loaded);
+      void recordSnapshot("guests", loaded);
+    });
+
+    return () => {
+      cancelled = true;
+      unsubGroups();
+      unsubFriends();
+      unsubGuests();
+    };
+  }, [account, recordSnapshot]);
+
+  const openAddExpense = useCallback(
+    (groupIdOrOptions: string | null | AddExpenseLaunchOptions = null, trigger?: HTMLElement | null) => {
+      const opts: AddExpenseLaunchOptions =
+        typeof groupIdOrOptions === "object" && groupIdOrOptions !== null
+          ? groupIdOrOptions
+          : { groupId: groupIdOrOptions, trigger };
+
+      triggerRef.current =
+        opts.trigger ??
+        trigger ??
+        (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      onCancelRef.current = opts.onCancel ?? null;
+      setSheetGroupId(opts.groupId ?? null);
+      setSheetScopeType(opts.scopeType ?? null);
+      setSheetCounterpartyId(opts.counterpartyId ?? null);
+      setEditingExpense(opts.editingExpense ?? null);
+      setEditingDraft(opts.editingDraft ?? null);
+      setSheetOpen(true);
+    },
+    [],
+  );
+
+  const closeAddExpense = useCallback(() => {
+    const onCancel = onCancelRef.current;
+    onCancelRef.current = null;
+    setSheetOpen(false);
+    setEditingExpense(null);
+    setEditingDraft(null);
+    if (onCancel) {
+      triggerRef.current = null;
+      onCancel();
+    }
+  }, []);
+
+  // Restore focus after React has removed the sheet and its focused input.
+  useLayoutEffect(() => {
+    if (sheetOpen) return;
+    const target = triggerRef.current;
+    triggerRef.current = null;
+    if (target?.isConnected) target.focus({ preventScroll: true });
+  }, [sheetOpen]);
+
+  return {
+    location,
+    mainRef,
+    view,
+    authLoading,
+    accountLoading,
+    firebaseUser,
+    emailVerified,
+    account,
+    redirectHomeOnSignOut,
+    groups,
+    groupsLoading,
+    friends,
+    guests,
+    sheetOpen,
+    sheetGroupId,
+    sheetScopeType,
+    sheetCounterpartyId,
+    editingExpense,
+    editingDraft,
+    isOnline,
+    lastSyncAt,
+    pendingDrafts,
+    syncing,
+    storageWarning,
+    syncNow,
+    onCancelRef,
+    openAddExpense,
+    closeAddExpense,
+  };
+}

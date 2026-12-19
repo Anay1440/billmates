@@ -1,6 +1,183 @@
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAccountActive() {
+      return isVerified() && (
+        !exists(/databases/$(database)/documents/users/$(request.auth.uid)) ||
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.accountStatus != "closing"
+      );
+    }
+
+    function isActiveGroupMember(groupId) {
+      let groupData = get(/databases/$(database)/documents/groups/$(groupId)).data;
+      return groupId != null && (
+        ("activeMemberUids" in groupData)
+          ? request.auth.uid in groupData.activeMemberUids
+          : request.auth.uid in groupData.memberUids
+      );
+    }
+
+    match /users/{uid} {
+      allow read: if isVerified() && request.auth.uid == uid;
+      allow write: if false;
+
+      match /devices/{deviceId} {
+        allow read: if isAccountActive() && request.auth.uid == uid;
+        allow write: if false;
+      }
+    }
+
+    match /profiles/{uid} {
+      allow read: if isVerified();
+      allow write: if false;
+    }
+
+    match /usernames/{usernameLower} {
+      allow read, write: if false;
+    }
+
+    match /groups/{groupId} {
+      allow read: if isVerified() && request.auth.uid in resource.data.memberUids;
+      allow write: if false;
+
+      match /members/{personId} {
+        allow read: if isVerified() &&
+          request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.memberUids;
+        allow write: if false;
+      }
+    }
+
+    match /expenses/{expenseId} {
+      allow read: if isVerified() && (
+        request.auth.uid in resource.data.authorizedUids ||
+        ("groupId" in resource.data && resource.data.groupId != null && isActiveGroupMember(resource.data.groupId))
+      );
+      allow write: if false;
+
+      match /revisions/{revisionId} {
+        allow read: if isAccountActive() && (
+          (
+            ("authorizedUids" in resource.data)
+              ? request.auth.uid in resource.data.authorizedUids
+              : request.auth.uid in get(/databases/$(database)/documents/expenses/$(expenseId)).data.authorizedUids
+          ) ||
+          (
+            "groupId" in get(/databases/$(database)/documents/expenses/$(expenseId)).data &&
+            get(/databases/$(database)/documents/expenses/$(expenseId)).data.groupId != null &&
+            isActiveGroupMember(get(/databases/$(database)/documents/expenses/$(expenseId)).data.groupId)
+          )
+        );
+        allow write: if false;
+      }
+
+      match /comments/{commentId} {
+        allow read: if isAccountActive() && (
+          request.auth.uid in resource.data.authorizedUids ||
+          (
+            "groupId" in get(/databases/$(database)/documents/expenses/$(expenseId)).data &&
+            get(/databases/$(database)/documents/expenses/$(expenseId)).data.groupId != null &&
+            isActiveGroupMember(get(/databases/$(database)/documents/expenses/$(expenseId)).data.groupId)
+          )
+        );
+        allow write: if false;
+      }
+
+      match /attachments/{attachmentId} {
+        allow read: if isAccountActive() && (
+          request.auth.uid in resource.data.authorizedUids ||
+          (
+            "groupId" in get(/databases/$(database)/documents/expenses/$(expenseId)).data &&
+            get(/databases/$(database)/documents/expenses/$(expenseId)).data.groupId != null &&
+            isActiveGroupMember(get(/databases/$(database)/documents/expenses/$(expenseId)).data.groupId)
+          )
+        );
+        allow write: if false;
+      }
+    }
+
+    match /recurringExpenses/{scheduleId} {
+      allow read: if isAccountActive() && (
+        request.auth.uid in resource.data.authorizedUids ||
+        ("groupId" in resource.data && resource.data.groupId != null && isActiveGroupMember(resource.data.groupId))
+      );
+      allow write: if false;
+    }
+
+    match /settlements/{settlementId} {
+      allow read: if isVerified() && (
+        request.auth.uid in resource.data.authorizedUids ||
+        ("groupId" in resource.data && resource.data.groupId != null && isActiveGroupMember(resource.data.groupId))
+      );
+      allow write: if false;
+    }
+
+    match /balances/{balanceId} {
+      allow read: if isVerified() && (
+        request.auth.uid in resource.data.authorizedUids ||
+        ("groupId" in resource.data && resource.data.groupId != null && isActiveGroupMember(resource.data.groupId))
+      );
+      allow write: if false;
+    }
+
+    match /pairBalances/{pairId} {
+      allow read: if isVerified() && (
+        request.auth.uid in resource.data.authorizedUids ||
+        ("groupId" in resource.data && resource.data.groupId != null && isActiveGroupMember(resource.data.groupId))
+      );
+      allow write: if false;
+    }
+
+    match /friendships/{pairId} {
+      allow read: if isVerified() && request.auth.uid in resource.data.pairUids;
+      allow write: if false;
+    }
+
+    match /guests/{guestId} {
+      allow read: if isVerified() && (
+        resource.data.createdBy == request.auth.uid ||
+        resource.data.claimedByUid == request.auth.uid
+      );
+      allow write: if false;
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isVerified() && resource.data.recipientUid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /mcpConnections/{grantId} {
+      allow read: if isVerified() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /mcpApprovals/{approvalId} {
+      allow read: if isVerified() && resource.data.uid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /importActivity/{importId} {
+      allow read: if isAccountActive() && (request.auth.uid in resource.data.authorizedUids || request.auth.uid == resource.data.ownerUid);
+      allow write: if false;
+    }
+
+    match /importJobs/{importId} {
+      allow read: if isAccountActive() && resource.data.ownerUid == request.auth.uid;
+      allow write: if false;
+    }
+
+    match /exchangeRates/{baseCurrency} {
+      allow read: if isVerified();
+      allow write: if false;
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

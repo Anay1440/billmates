@@ -1,0 +1,218 @@
+import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@billmates/core";
+import { ChevronRight } from "lucide-react";
+import { Link } from "react-router";
+import { formatMinorInput } from "../common/AddExpenseSheetShared";
+import { ExpenseIcon } from "../common/ExpenseIcon";
+import { Select, SelectItem } from "../common/Controls";
+import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
+
+export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
+  const {
+    accountUid,
+    groups,
+    editingExpense,
+    onClose,
+    previousPanel,
+    showPanel,
+    scopeType,
+    setScopeType,
+    selectedGroupId,
+    setSelectedGroupId,
+    description,
+    setDescription,
+    amount,
+    setAmount,
+    currency,
+    setCurrency,
+    splitMethod,
+    setParticipantIds,
+    standalonePool,
+    isImportedNet,
+    descriptiveOnly,
+    currencyDef,
+    previewResult,
+    effectiveCategory,
+    resetSplit,
+    sections,
+  } = model;
+  return (
+    <>
+      {descriptiveOnly ? (
+        <div className="mt-3 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-subtle)] px-3.5 py-2.5 text-xs text-[var(--bm-text-muted)]">
+          {isImportedNet
+            ? "This imported net entry preserves unknown payer and share details. Only descriptive corrections (description, category, tags, date) are permitted."
+            : "This expense involves a former group member. Only descriptive corrections (description, category, tags, date) are permitted."}
+        </div>
+      ) : null}
+
+      {/* Scope selector (only when creating) */}
+      {!editingExpense ? (
+        <div className="grid grid-cols-3 gap-2">
+          {(
+            [
+              { id: "group", label: "Group" },
+              { id: "standalone", label: "With friends" },
+              { id: "personal", label: "Personal" },
+            ] as const
+          ).map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              aria-pressed={scopeType === item.id}
+              onClick={() => {
+                if (item.id === scopeType) return;
+                resetSplit();
+                setScopeType(item.id);
+                if (item.id === "personal") {
+                  setParticipantIds([accountUid]);
+                } else if (item.id === "standalone") {
+                  setParticipantIds(standalonePool.slice(0, 2).map((p) => p.personId));
+                }
+              }}
+              className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
+                scopeType === item.id
+                  ? "border-[var(--bm-accent)] bg-[var(--bm-accent-soft)] text-[var(--bm-accent)]"
+                  : "border-[var(--bm-border)] bg-[var(--bm-surface)] text-[var(--bm-text-muted)]"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      ) : null}
+
+      {scopeType === "group" && !editingExpense ? (
+        groups.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-[var(--bm-border)] bg-[var(--bm-surface)] p-4 text-center">
+            <p className="text-xs text-[var(--bm-text-muted)]">
+              No groups yet. Create one or switch to With friends / Personal.
+            </p>
+            <Link
+              to="/app/groups?create=1"
+              onClick={onClose}
+              className="mt-2 inline-flex items-center rounded-xl px-3 py-1.5 text-xs font-semibold"
+              style={{
+                backgroundColor: "var(--bm-accent)",
+                color: "var(--bm-on-accent)",
+              }}
+            >
+              Create group
+            </Link>
+          </div>
+        ) : (
+          <div>
+            <label htmlFor="sheet-scope" className="block text-sm font-medium text-[var(--bm-text-muted)]">
+              Group
+            </label>
+            <Select
+              id="sheet-scope"
+              value={selectedGroupId}
+              onValueChange={(next) => {
+                resetSplit();
+                setSelectedGroupId(next);
+              }}
+              className="mt-1.5 w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2.5 text-sm text-[var(--bm-text)]"
+            >
+              {groups.map((group) => (
+                <SelectItem key={group.groupId} value={group.groupId}>
+                  {group.name} ({group.defaultCurrency}){group.archived ? " [Archived]" : ""}
+                </SelectItem>
+              ))}
+            </Select>
+          </div>
+        )
+      ) : null}
+
+      <div>
+        <label htmlFor="sheet-description" className="block text-sm font-medium text-[var(--bm-text-muted)]">
+          Description
+        </label>
+        <div className="relative mt-1.5">
+          <span className="pointer-events-none absolute inset-y-0 left-3 flex items-center">
+            <ExpenseIcon compact description={description} category={effectiveCategory} />
+          </span>
+          <input
+            autoComplete="one-time-code"
+            id="sheet-description"
+            type="text"
+            autoFocus={!previousPanel.current}
+            required
+            maxLength={160}
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            placeholder="Lunch"
+            className="w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] pl-10 pr-3 py-2.5 text-sm text-[var(--bm-text)]"
+          />
+        </div>
+      </div>
+
+      {!descriptiveOnly ? (
+        <div className="grid grid-cols-[1fr_110px] gap-2">
+          <div>
+            <label htmlFor="sheet-amount" className="block text-sm font-medium text-[var(--bm-text-muted)]">
+              {splitMethod === "itemized" ? "Itemized total" : "Amount"}
+            </label>
+            <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2">
+              <span className="text-base font-semibold text-[var(--bm-text-muted)]">
+                {currencyDef?.symbol ?? currency}
+              </span>
+              {splitMethod === "itemized" ? (
+                <span className="text-xl font-bold text-[var(--bm-text)]">
+                  {previewResult.ok ? formatMinorInput(previewResult.totalMinor, currency) : "0"}
+                </span>
+              ) : (
+                <input
+                  autoComplete="nope"
+                  id="sheet-amount"
+                  inputMode="decimal"
+                  required
+                  value={amount}
+                  onChange={(event) => setAmount(event.target.value)}
+                  placeholder="900"
+                  className="w-full bg-transparent text-xl font-bold text-[var(--bm-text)] focus:outline-none"
+                />
+              )}
+            </div>
+          </div>
+
+          <div>
+            <label htmlFor="sheet-currency" className="block text-sm font-medium text-[var(--bm-text-muted)]">
+              Currency
+            </label>
+            <Select
+              id="sheet-currency"
+              value={currency}
+              onValueChange={(next) => setCurrency(next as CurrencyCode)}
+              className="mt-1.5 h-[46px] w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-2.5 text-sm text-[var(--bm-text)]"
+            >
+              {SUPPORTED_CURRENCIES.map((c) => (
+                <SelectItem key={c.code} value={c.code}>
+                  {c.code}
+                </SelectItem>
+              ))}
+            </Select>
+          </div>
+        </div>
+      ) : null}
+
+      <div className="bm-directory">
+        {sections.map(({ name, icon: Icon, label, note }) => (
+          <button
+            type="button"
+            key={name}
+            data-panel={name}
+            onClick={() => showPanel(name)}
+            className="flex w-full items-center gap-3 border-b last:border-b-0 border-[var(--bm-border)] p-3 text-left hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
+          >
+            <Icon size={18} className="text-[var(--bm-accent)]" />
+            <span className="min-w-0 flex-1">
+              <strong className="block text-sm">{label}</strong>
+              <span className="block truncate text-xs text-[var(--bm-text-muted)]">{note}</span>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+      </div>
+    </>
+  );
+}

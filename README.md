@@ -1,10 +1,10 @@
 <img src="CroppedBillMates.png" alt="BillMates logo" width="96">
 
-# BillMates
+# [BillMates](https://billmates.web.app)
 
 BillMates is an open-source expense ledger for friends and groups. Record who paid, decide how to split the cost, see who owes whom, and record repayments. Users should be able to do this on their phone or through a connected AI assistant.
 
-**Phase 1** — [Try the split calculator](https://billmates-1440.web.app). Calculations stay on your device. The Firebase backend is provisioned. Ledger persistence, sign-in screens and MCP tools are planned. See the [MIT license](LICENSE).
+**Phase 7 is in progress.** The local app includes offline drafts, recurring expenses, assistant connections, migration and currency estimates. See the [release record](docs/release.md) for verification gaps, the [installation guide](docs/install.md) for device setup and [deployment](docs/deployment.md) for self-hosting. [MIT license](LICENSE).
 
 ## Run locally
 
@@ -12,7 +12,7 @@ Use Node 22 (see [.node-version](.node-version)), pnpm 10.32.1 and JDK 21 or new
 
 ```sh
 pnpm install --frozen-lockfile
-pnpm exec playwright install chromium --only-shell
+pnpm exec playwright install chromium webkit --only-shell
 pnpm check
 pnpm dev
 ```
@@ -34,5 +34,11 @@ The intended result is one expense visible on the phone and in the assistant. Ea
 - [MCP integration](docs/mcp.md) describes connection permissions, example requests and candidate tools.
 - [Deployment](docs/deployment.md) covers local emulation, automatic production releases, self-hosting and service limits.
 - [Roadmap](docs/roadmap.md) lists implementation phases, acceptance checks and remaining technical choices.
+
+## Coding standards
+
+1. Keep code files around 300 lines max (excluding tests and config). Some exceptions are allowed when splitting would hurt clarity.
+2. Give each code file one main purpose. Small utility collections such as constants files may group closely related items.
+3. Move any functionality or utility used more than twice into a `common/` folder (`packages/core/src/common/`, `functions/src/common/`, or `apps/web/src/common/`) and import it from there.
 
 Contributors and coding agents should start with [AGENTS.md](AGENTS.md). Update the relevant guide when decisions or verified behavior change.

@@ -24,7 +24,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec playwright install --with-deps chromium --only-shell
+      - run: pnpm exec playwright install --with-deps chromium webkit --only-shell
       - run: pnpm check
 
   deploy:
@@ -42,6 +42,7 @@ jobs:
     env:
       PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
       BILLMATES_RUNTIME_ACCOUNT: ${{ vars.BILLMATES_RUNTIME_ACCOUNT }}
+      VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
       VITE_FIREBASE_CONFIG: ${{ vars.VITE_FIREBASE_CONFIG }}
     steps:
       - uses: actions/checkout@v4
@@ -53,10 +54,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Validate deployment target
-        run: |
-          test -n "$BILLMATES_RUNTIME_ACCOUNT"
-          node -e "const id = process.env.PROJECT_ID; if (!id || id.startsWith('demo-') || JSON.parse(process.env.VITE_FIREBASE_CONFIG).projectId !== id) throw Error('Check production project settings')"
+      - run: pnpm release:validate
       - run: pnpm build
       - uses: google-github-actions/auth@v3
         with:
@@ -64,9 +62,12 @@ jobs:
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           project_id: ${{ vars.FIREBASE_PROJECT_ID }}
       - run: pnpm exec firebase deploy --non-interactive --only firestore,storage,functions --project "$PROJECT_ID"
-      - run: pnpm exec firebase deploy --non-interactive --only hosting --project "$PROJECT_ID"
+      - run: pnpm exec firebase deploy --non-interactive --only hosting:primary --project "$PROJECT_ID"
       - name: Smoke test deployed site
         run: |
-          curl -fsS --retry 4 "https://$PROJECT_ID.web.app/" | grep -q BillMates
-          curl -fsS --retry 4 "https://$PROJECT_ID.web.app/api/health" | jq -e '.ok and .service == "billmates"'
+          for attempt in 1 2 3 4; do
+            if pnpm release:smoke; then break; fi
+            if [ "$attempt" = 4 ]; then exit 1; fi
+            sleep 10
+          done
           echo "Released $GITHUB_SHA to $PROJECT_ID" >> "$GITHUB_STEP_SUMMARY"

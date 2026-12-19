@@ -9,11 +9,30 @@ export default ts.config(
       "playwright-report/**",
       "test-results/**",
       ".firebase/**",
+      ".github/modernize/**",
     ],
   },
   {
     files: ["**/*.{ts,tsx,mjs,js}"],
     extends: [js.configs.recommended, ...ts.configs.recommended],
     rules: { "no-undef": "off" },
+  },
+  {
+    files: ["**/*.{ts,tsx,mjs,js}"],
+    ignores: [
+      "tests/**",
+      "**/*.test.*",
+      "**/*.spec.*",
+      "**/*.config.*",
+      "**/vite.config.*",
+      "**/playwright*.config.*",
+      "eslint.config.js",
+    ],
+    rules: {
+      "max-lines": [
+        "warn",
+        { max: 300, skipBlankLines: true, skipComments: true },
+      ],
+    },
   },
 );

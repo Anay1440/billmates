@@ -1,5 +1,13 @@
 {
   "projects": {
     "default": "demo-billmates"
+  },
+  "targets": {
+    "demo-billmates": {
+      "hosting": { "primary": ["demo-billmates"] }
+    },
+    "billmates-1440": {
+      "hosting": { "primary": ["billmates"] }
+    }
   }
 }

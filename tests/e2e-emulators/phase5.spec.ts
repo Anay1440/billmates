@@ -1,0 +1,289 @@
+import { test, expect, type Page } from "@playwright/test";
+
+import { verifyEmailInEmulator } from "./common/verification";
+
+// Minimal 1x1 PNG buffer for browser receipt upload testing.
+const VALID_PNG_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49,
+  0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06,
+  0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
+]);
+
+async function registerAndOnboard(
+  page: Page,
+  email: string,
+  displayName: string,
+  username: string,
+) {
+  await page.goto("/auth?mode=register");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("StrongPass123!");
+  await page
+    .locator("form")
+    .getByRole("button", { name: "Create account" })
+    .click();
+  await expect(page).toHaveURL(/\/verify-email/);
+  await verifyEmailInEmulator(email);
+  await page.getByRole("button", { name: "I’ve verified my email" }).click();
+  await expect(page).toHaveURL(/\/onboarding/);
+  await page.getByLabel("Display name").fill(displayName);
+  await page.getByLabel("Unique username").fill(username);
+  await page.getByLabel("Default currency").click();
+  await page.getByRole("option", { name: /^INR/ }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  await expect(page).toHaveURL(/\/app\/home/);
+}
+
+test("Phase 5 offline queue, dropped-response retry deduplication, schedules, comments, receipts and account deletion", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const isPhone = testInfo.project.use.isMobile;
+  const unique = `${testInfo.project.name}_${Date.now().toString(36)}`;
+  const emailA = `p5a.${unique}@example.com`;
+  const userA = `p5a_${unique}`;
+  const emailB = `p5b.${unique}@example.com`;
+  const userB = `p5b_${unique}`;
+
+  const context = await browser.newContext({
+    locale: "en-IN",
+  });
+  const page = await context.newPage();
+
+  // 1. Register User A & create a group with a guest member.
+  await registerAndOnboard(page, emailA, "Anay P5", userA);
+  await page.goto("/app/groups?create=1");
+  await page.getByLabel("Group name").fill("Offline Trip");
+  await page.getByRole("button", { name: "Add Priya & Dev" }).click();
+  await page.getByRole("button", { name: "Create group", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: /Offline Trip/ }),
+  ).toBeVisible();
+
+  // Wait for the member snapshot before leaving the group and going offline.
+  const group = page.getByRole("region", { name: "Selected group details" });
+  await group.getByRole("button", { name: "Add expense" }).click();
+  const sheet = page.getByRole("dialog", { name: "Add expense" });
+  await sheet.getByRole("button", { name: /Payers & split/ }).click();
+  await sheet.getByRole("button", { name: "Split method" }).click();
+  await expect(
+    sheet.getByRole("button", { name: "Priya", exact: true }),
+  ).toBeVisible();
+  await sheet.getByRole("button", { name: "Close add expense" }).click();
+  await expect(sheet).toBeHidden();
+  await page.waitForFunction(() => !history.state?.__bmOverlayId);
+  // 2. Ensure service worker & Dexie snapshots are ready, then go offline and save an expense.
+  await page.goto("/app/home");
+  await expect(page.getByText("Offline Trip")).toBeVisible();
+  await page.evaluate(async () => {
+    if ("serviceWorker" in navigator) {
+      await navigator.serviceWorker.ready;
+    }
+  });
+  if (
+    !(await page.evaluate(() => Boolean(navigator.serviceWorker?.controller)))
+  ) {
+    await page.reload();
+    await expect(page.getByText("Offline Trip")).toBeVisible();
+  }
+  await context.setOffline(true);
+
+  const addTrigger = isPhone
+    ? page
+        .getByRole("navigation", { name: "Mobile navigation" })
+        .getByRole("button", { name: "Add expense" })
+    : page
+        .getByRole("complementary", { name: "Desktop sidebar" })
+        .getByRole("button", { name: "Add expense" });
+  await addTrigger.click();
+
+  await page.getByLabel("Description").fill("Offline Ferry");
+  await page.getByLabel("Amount").fill("300");
+  await page.getByRole("button", { name: /Metadata/ }).click();
+  await page.getByRole("combobox", { name: "Hour" }).click();
+  await page.getByRole("option", { name: "06", exact: true }).click();
+  await page.getByRole("combobox", { name: "Minute" }).click();
+  await page.getByRole("option", { name: "35", exact: true }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Save expense" }).click();
+
+  await expect(page.getByText(/Pending sync/i).first()).toBeVisible();
+  await expect(page.getByText("Offline Ferry", { exact: true })).toBeVisible();
+
+  // Simulate closing the browser after a worker claimed the draft.
+  await page.evaluate(async () => {
+    const request = indexedDB.open("billmates-offline-v1");
+    await new Promise<void>((resolve, reject) => {
+      request.onerror = () => reject(request.error);
+      request.onsuccess = () => {
+        const db = request.result;
+        const tx = db.transaction("pendingExpenses", "readwrite");
+        tx.oncomplete = () => { db.close(); resolve(); };
+        tx.onabort = () => reject(tx.error);
+        const cursor = tx.objectStore("pendingExpenses").openCursor();
+        cursor.onsuccess = () => {
+          const draft = cursor.result;
+          if (draft) draft.update({ ...draft.value, status: "syncing", nextRetryAtMs: 0 });
+        };
+      };
+    });
+  });
+  // Reload while offline — Dexie draft and cached snapshot stay visible.
+  await page.reload();
+  await expect(page.getByText("Offline Ferry", { exact: true })).toBeVisible();
+  await expect(page.getByText(/Pending sync/i).first()).toBeVisible();
+
+  await expect(page.locator("svg.lucide-ship")).toBeVisible();
+
+  // 3. Reconnect, simulate dropped response on the first createExpense call so client retries
+  //    with the same retryKey, and confirm exactly one expense exists in Activity.
+  let interceptedOnce = false;
+  await page.route("**/createExpense", async (route) => {
+    if (!interceptedOnce) {
+      interceptedOnce = true;
+      await route.fetch(); // Commit first, then lose the response.
+      await route.abort("failed");
+      return;
+    }
+    await route.continue();
+  });
+
+  await context.setOffline(false);
+  const syncBtn = page.getByRole("button", { name: "Sync now" }).first();
+  if (await syncBtn.isVisible().catch(() => false)) {
+    await syncBtn.click();
+  }
+
+  // Wait for automatic retry / backoff sync to clear the pending queue.
+  await expect(page.getByText(/Pending sync \(/i)).toHaveCount(0, {
+    timeout: 20_000,
+  });
+
+  await page.goto("/app/activity");
+  await expect(page.getByText("Offline Ferry", { exact: true })).toHaveCount(1);
+
+  await expect(
+    page.getByRole("button", { name: /Offline Ferry/ }).locator("time"),
+  ).toContainText("06:35");
+  // 4. Open ExpenseDetailModal -> post a comment, then attach a PNG receipt while editing.
+  await page.getByRole("button", { name: /Offline Ferry/ }).click();
+  await page.getByRole("button", { name: /Discussion/ }).click();
+  await page.getByLabel("Add a comment").fill("Paid at the pier");
+  await page.getByRole("button", { name: "Post" }).click();
+  await expect(page.getByText("Paid at the pier")).toBeVisible();
+  await page.getByRole("button", { name: "Back to expense details" }).click();
+
+  await page.getByRole("button", { name: /Receipts/ }).click();
+  await expect(page.getByText("Add receipt")).toHaveCount(0);
+  await page.getByRole("button", { name: "Back to expense details" }).click();
+
+  await page.getByRole("button", { name: "Edit expense" }).click();
+  await page.getByRole("button", { name: /Receipts/ }).click();
+  const fileInput = page.locator('input[type="file"]');
+  await fileInput.setInputFiles({
+    name: "ferry-ticket.png",
+    mimeType: "image/png",
+    buffer: VALID_PNG_BYTES,
+  });
+  await expect(page.getByText("ferry-ticket.png")).toBeVisible({
+    timeout: 10_000,
+  });
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Save changes" }).click();
+
+  // Re-open view modal and verify icon-only receipt controls with no Add button.
+  await page.getByRole("button", { name: /Offline Ferry/ }).click();
+  await page.getByRole("button", { name: /Receipts/ }).click();
+  await expect(page.getByText("ferry-ticket.png")).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(page.getByText("Add receipt")).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Open ferry-ticket.png" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Delete ferry-ticket.png" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open ferry-ticket.png" })).toHaveText("");
+  await expect(page.getByRole("button", { name: "Delete ferry-ticket.png" })).toHaveText("");
+  await page.getByRole("button", { name: "Back to expense details" }).click();
+
+  // Re-open edit sheet and verify previously uploaded receipts are listed above the file input.
+  await page.getByRole("button", { name: "Edit expense" }).click();
+  await page.getByRole("button", { name: /Receipts/ }).click();
+  await expect(page.getByText("ferry-ticket.png")).toBeVisible({
+    timeout: 10_000,
+  });
+  await expect(
+    page.getByRole("button", { name: "Open ferry-ticket.png" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Delete ferry-ticket.png" }),
+  ).toBeVisible();
+  await expect(page.locator('input[type="file"]')).toBeVisible();
+  await page.getByRole("button", { name: "Close add expense" }).click();
+
+  await page.getByRole("button", { name: "Close expense details" }).click();
+
+  // 5. Create a recurring expense in the repeat panel and pause/resume it.
+  await addTrigger.click();
+  await page.getByLabel("Description").fill("Weekly Chai");
+  await page.getByLabel("Amount").fill("150");
+  await page.getByRole("button", { name: /Receipts & repeat/ }).click();
+  await page.getByRole("switch").click();
+  await page.getByLabel("Frequency").click();
+  await page.getByRole("option", { name: /^Weekly/ }).click();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Save expense" }).click();
+
+  await page.goto("/app/activity");
+  await expect(page.getByText("Weekly Chai").first()).toBeVisible();
+  await expect(page.locator("svg.lucide-coffee").first()).toBeVisible();
+  await page.getByRole("button", { name: "Pause" }).first().click();
+  await expect(
+    page.getByRole("button", { name: "Resume" }).first(),
+  ).toBeVisible();
+
+  // 6. Queue an offline draft as User A, switch to User B, verify isolation, then delete User B.
+  await context.setOffline(true);
+  await addTrigger.click();
+  await page.getByLabel("Description").fill("User A Private Draft");
+  await page.getByLabel("Amount").fill("99");
+  await page.getByRole("button", { name: "Save expense" }).click();
+  await expect(
+    page.getByText("User A Private Draft", { exact: true }),
+  ).toBeVisible();
+
+  // Sign out while keeping or discarding — test sign out warning appears.
+  await page.goto("/app/settings");
+  await page.getByRole("link", { name: /^Account/ }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByText("Unsynced offline expenses")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Discard offline drafts & sign out" })
+    .click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await context.setOffline(false);
+  await registerAndOnboard(page, emailB, "User B", userB);
+  await expect(page.getByText("User A Private Draft")).toHaveCount(0);
+
+  await page.goto("/app/settings?section=device");
+  await page.getByRole("button", { name: "Enable Web Push" }).click();
+  await expect(page.getByText(/Web Push is not configured/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enable Web Push" })).toBeEnabled();
+
+  // Delete User B account in Settings.
+  await page.goto("/app/settings");
+  await page.getByRole("link", { name: /^Account/ }).click();
+  await page
+    .getByRole("button", { name: "Delete account", exact: true })
+    .click();
+  await page.getByLabel("Type DELETE to confirm").fill("DELETE");
+  await page
+    .getByRole("button", { name: "Permanently delete account" })
+    .click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await context.close();
+});

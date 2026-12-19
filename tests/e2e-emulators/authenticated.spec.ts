@@ -1,0 +1,664 @@
+import { createHash } from "node:crypto";
+import { test, expect } from "@playwright/test";
+
+import { verifyEmailInEmulator } from "./common/verification";
+
+test("completes verification, uncertain-locale onboarding, group creation, discovery and theme settings", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(60_000);
+  const isPhone = testInfo.project.use.isMobile;
+  const unique = `${testInfo.project.name}_${Date.now().toString(36)}`;
+  const email = `e2e.${unique}@example.com`;
+  const username = `user_${unique}`;
+
+  // Use a language-only locale ("en") with no region so onboarding asks for currency.
+  const context = await browser.newContext({
+    locale: "en",
+  });
+  const page = await context.newPage();
+
+  // 1. Register new account and land on verification gate.
+  await page.goto("/auth?mode=register");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("StrongPass123!");
+  await page
+    .locator("form")
+    .getByRole("button", { name: "Create account" })
+    .click();
+
+  await expect(page).toHaveURL(/\/verify-email/);
+  await expect(
+    page.getByRole("heading", { name: "Verify your email address" }),
+  ).toBeVisible();
+
+  // Attempting to visit /app/home while unverified stays blocked on /verify-email.
+  await page.goto("/app/home");
+  await expect(page).toHaveURL(/\/verify-email/);
+
+  // 2. Verify email via emulator OOB link, then refresh verification in the UI.
+  await verifyEmailInEmulator(email);
+  await page.getByRole("button", { name: "I’ve verified my email" }).click();
+  await expect(page).toHaveURL(/\/onboarding/);
+
+  // 3. Uncertain locale ("en") prompts explicitly for currency with no preselection.
+  const currencySelect = page.getByLabel("Default currency");
+  await expect(currencySelect).toHaveText("Select your currency");
+  await expect(
+    page.getByText(/browser language has no specific currency region/i),
+  ).toBeVisible();
+
+  await expect(page.getByLabel("Display name")).toHaveAttribute(
+    "placeholder",
+    "Your name",
+  );
+  await expect(page.getByLabel("Unique username")).toHaveAttribute(
+    "placeholder",
+    "your_username",
+  );
+  await page.getByLabel("Display name").fill("Anay E2E");
+  await page.getByLabel("Unique username").fill(username);
+  await currencySelect.click();
+  await page.getByRole("option", { name: /^EUR/ }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
+
+  await expect(page).toHaveURL(/\/app\/home/);
+  await expect(page.getByRole("paragraph").filter({ hasText: /^€0$/ })).toBeVisible();
+
+  // Manual EUR selection survives full reload.
+  await page.reload();
+  await expect(page.getByText("Default currency EUR")).toBeVisible();
+
+  // 4. Verify navigation layout and Add expense focus return.
+  if (isPhone) {
+    const mobileNavLinks = await page
+      .getByRole("navigation", { name: "Mobile navigation" })
+      .locator("a, button")
+      .evaluateAll((els) =>
+        els.map(
+          (el) => el.getAttribute("aria-label") || el.textContent?.trim(),
+        ),
+      );
+    expect(mobileNavLinks).toEqual([
+      "Home",
+      "Groups",
+      "Add expense",
+      "Friends",
+      "Activity",
+    ]);
+  } else {
+    await expect(
+      page.getByRole("navigation", { name: "Desktop navigation" }),
+    ).toBeVisible();
+  }
+
+  const addExpenseTrigger = isPhone
+    ? page
+        .getByRole("navigation", { name: "Mobile navigation" })
+        .getByRole("button", { name: "Add expense" })
+    : page
+        .getByRole("complementary", { name: "Desktop sidebar" })
+        .getByRole("button", { name: "Add expense" });
+  await addExpenseTrigger.press("Enter");
+  const addExpenseDialog = page.getByRole("dialog", { name: "Add expense" });
+  await expect(addExpenseDialog).toBeVisible();
+  const descriptionInput = addExpenseDialog.getByLabel("Description");
+  await expect(descriptionInput).toBeFocused();
+  if (testInfo.project.use.hasTouch) {
+    const descriptionFontSize = await descriptionInput.evaluate((el) =>
+      parseFloat(getComputedStyle(el).fontSize),
+    );
+    expect(descriptionFontSize).toBeGreaterThanOrEqual(16);
+  }
+  await page.keyboard.press("Escape");
+  await expect(addExpenseDialog).toBeHidden();
+  await expect(addExpenseTrigger).toBeFocused();
+  await page.waitForFunction(() => !history.state?.__bmOverlayId);
+
+  await page.goto("/app/settings?section=profile");
+  await page
+    .getByLabel("Profile picture", { exact: true })
+    .setInputFiles("CroppedBillMates.png");
+  await expect(page.getByText("Profile picture saved.")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Profile picture options" }),
+  ).toBeVisible();
+
+  // 5. Create a minimal group with sample test members (Priya & Dev).
+  if (isPhone) {
+    await page
+      .getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("link", { name: "Groups" })
+      .click();
+  } else {
+    await page
+      .getByRole("navigation", { name: "Desktop navigation" })
+      .getByRole("link", { name: "Groups" })
+      .click();
+  }
+  await expect(page).toHaveURL(/\/app\/groups/);
+  await page.getByRole("link", { name: "New group" }).click();
+  await page.getByLabel("Group name").fill("Goa trip");
+  const simplify = page.getByRole("checkbox", { name: /Simplify group debts/ });
+  await expect(simplify).toBeChecked();
+  await simplify.press("Space");
+  await expect(simplify).not.toBeChecked();
+  await simplify.click();
+  await page
+    .getByRole("button", { name: "+ Add Priya & Dev (test members)" })
+    .click();
+  await page.getByRole("button", { name: "Create group", exact: true }).click();
+
+  await expect(page.getByRole("heading", { name: "Goa trip" })).toBeVisible();
+  await expect(
+    page.getByRole("navigation", { name: "Group list" }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: "All groups" }).click();
+  await expect(
+    page.getByRole("region", { name: "Selected group details" }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: /Goa trip/ }).click();
+  await page
+    .getByRole("region", { name: "Selected group details" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Who owes whom" }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+  ).toBe(true);
+  await page.getByRole("button", { name: /^Members \(3\)/ }).click();
+  await expect(page.getByText("Priya")).toBeVisible();
+  await expect(page.getByText("Dev")).toBeVisible();
+  await page.getByText("Back to group settings").click();
+  await page
+    .getByLabel("Group picture", { exact: true })
+    .setInputFiles("CroppedBillMates.png");
+  await expect(page.getByText("Group picture saved.")).toBeVisible();
+
+  await page.goBack();
+  await expect(
+    page.getByRole("heading", { name: "Who owes whom" }),
+  ).toBeVisible();
+  await expect(page.getByText("Group settings", { exact: true })).toHaveCount(
+    0,
+  );
+  await expect(
+    page
+      .getByRole("region", { name: "Selected group details" })
+      .locator('img[src^="data:image/jpeg"]'),
+  ).toBeVisible();
+  // 5b. Record the €900 / ₹900 Lunch expense in Goa trip via the mobile/desktop sheet.
+  await page
+    .getByRole("region", { name: "Selected group details" })
+    .getByRole("button", { name: "Add expense" })
+    .click();
+  const expenseDialog = page.getByRole("dialog", { name: "Add expense" });
+  await expect(expenseDialog).toBeVisible();
+  await expenseDialog.getByLabel("Description").fill("Home Wi-Fi");
+  await expect(expenseDialog.locator("svg.lucide-wifi")).toBeVisible();
+  await expenseDialog.getByLabel("Description").fill("Lunch");
+  await expect(expenseDialog.locator("svg.lucide-utensils")).toBeVisible();
+  await expenseDialog.getByLabel("Amount").fill("900");
+  await expenseDialog.getByLabel("Currency").click();
+  await page.getByRole("option", { name: /^INR/ }).click();
+  await expenseDialog.getByRole("button", { name: /Payers & split/ }).click();
+  await expenseDialog.getByRole("button", { name: "Split method" }).click();
+  await expenseDialog
+    .getByRole("button", { name: "Exact", exact: true })
+    .click();
+  await expect(
+    expenseDialog.locator('img[src^="data:image/jpeg"]').first(),
+  ).toBeVisible();
+  const done = expenseDialog.getByRole("button", { name: "Done" });
+  await expenseDialog.getByLabel("Exact share for Anay E2E").fill("300");
+  await expenseDialog.getByLabel("Exact share for Priya").fill("300");
+  const devShare = expenseDialog.getByLabel("Exact share for Dev");
+  await devShare.fill("299.99");
+  await expect(done).toBeDisabled();
+  await expect(expenseDialog.getByRole("alert")).toContainText(
+    "₹0.01 remaining",
+  );
+  await expenseDialog
+    .getByRole("button", { name: "Back to payers & split" })
+    .click();
+  await expenseDialog.getByRole("button", { name: "Back to expense" }).click();
+  await expect(
+    expenseDialog.getByRole("button", { name: "Save expense" }),
+  ).toBeDisabled();
+  await expenseDialog.getByRole("button", { name: /Payers & split/ }).click();
+  await expenseDialog.getByRole("button", { name: "Split method" }).click();
+  await devShare.fill("300.01");
+  await expect(expenseDialog.getByRole("alert")).toContainText("₹0.01 over");
+  await expect(done).toBeDisabled();
+  await devShare.fill("300");
+  await done.click();
+  await expenseDialog.getByRole("combobox", { name: "Paid by" }).click();
+  await page.getByRole("option", { name: "Multiple payers" }).click();
+  await expenseDialog.getByLabel("Paid by Anay E2E").fill("895");
+  await expect(expenseDialog.getByRole("alert")).toContainText(
+    "₹5 remaining",
+  );
+  await expect(done).toBeDisabled();
+  await expenseDialog.getByLabel("Paid by Anay E2E").fill("900");
+  await done.click();
+  await expenseDialog.getByLabel("Amount").fill("901");
+  await expect(
+    expenseDialog.getByRole("button", { name: "Save expense" }),
+  ).toBeDisabled();
+  await expenseDialog.getByLabel("Amount").fill("900");
+  await expenseDialog.getByRole("button", { name: /Metadata/ }).click();
+  await page.getByRole("button", { name: "Date", exact: true }).click();
+  await expect(page.getByRole("grid")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expenseDialog.getByRole("combobox", { name: "Hour" }).click();
+  await page.getByRole("option", { name: "19", exact: true }).click();
+  await expenseDialog.getByRole("combobox", { name: "Minute" }).click();
+  await page.getByRole("option", { name: "42", exact: true }).click();
+  await expenseDialog
+    .getByRole("combobox", { name: "Category", exact: true })
+    .click();
+  await page.getByRole("option", { name: "Food & Dining" }).click();
+  await expenseDialog.getByRole("button", { name: "Done" }).click();
+  await expect(expenseDialog.getByLabel("Description")).toHaveValue("Lunch");
+  await expenseDialog.getByRole("button", { name: "Save expense" }).click();
+
+  await expect(expenseDialog).toBeHidden();
+  await expect(page.getByRole("button", { name: /Lunch ₹900/ })).toBeVisible();
+  const expenses = page.getByRole("region", { name: "Ledger", exact: true });
+  await expect(expenses.getByText(/Added by/)).toHaveCount(0);
+  await expect(expenses.locator("time")).not.toContainText("19:42");
+  await expect(expenses.getByText(/Anay E2E|via Web/)).toHaveCount(0);
+  await expect(expenses.getByText("You lent ₹600")).toBeVisible();
+  await expect(expenses.locator("svg.lucide-utensils")).toBeVisible();
+  await expenses.getByText("Lunch", { exact: true }).click();
+  await expect(
+    page.getByRole("dialog").getByText(/Added by you via Web/),
+  ).toBeVisible();
+  const details = page.getByRole("dialog");
+  await expect(details.locator("svg.lucide-utensils")).toBeVisible();
+  await expect(details.locator('li img[src^="data:image/jpeg"]')).toBeVisible();
+  await expect(details.locator("time")).toContainText("19:42");
+  await expect(
+    details.getByText("Paid ₹900", { exact: true }),
+  ).toBeVisible();
+  await expect(details.getByText("Paid ₹0", { exact: true })).toHaveCount(0);
+  await expect(details.getByText("Share ₹300", { exact: true })).toHaveCount(
+    3,
+  );
+  await page.getByRole("button", { name: "Close expense details" }).click();
+  await expect(
+    page.getByRole("button", { name: "Obligations" }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText("Is owed ₹600")).toHaveCount(0);
+  await expect(
+    page.getByText("Suggested transfers (simplified)"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Balances" }).click();
+  await expect(page.getByText("Is owed ₹600")).toBeVisible();
+  await expect(page.getByText("Anay (You)", { exact: true })).toBeVisible();
+  await expect(expenses.getByRole("searchbox")).toHaveCount(0);
+  await expenses.getByRole("button", { name: "Search ledger" }).click();
+  await page
+    .getByRole("searchbox", { name: "Search group ledger" })
+    .fill("unknown");
+  await expect(page.getByText("No matching entries loaded.")).toBeVisible();
+  await page.getByRole("searchbox").fill("Anay");
+  await page.getByRole("button", { name: "Filter ledger" }).click();
+  await page.getByRole("combobox", { name: "Category" }).click();
+  await page.getByRole("option", { name: "Food & Dining" }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("Lunch", { exact: true })).toBeVisible();
+  // Verify Activity shows the new expense.
+  if (isPhone) {
+    await page
+      .getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("link", { name: "Activity" })
+      .click();
+  } else {
+    await page
+      .getByRole("navigation", { name: "Desktop navigation" })
+      .getByRole("link", { name: "Activity" })
+      .click();
+  }
+  await expect(page.getByText("Lunch", { exact: true })).toBeVisible();
+  await expect(page.getByText(/You are owed ₹600/)).toBeVisible();
+
+  // 5c. Approve an MCP client on /oauth/consent, exchange PKCE code, and revoke it in Settings.
+  const codeVerifier = "e2e_verifier_abcdefghijklmnopqrstuvwxyz_0123456789";
+  const codeChallenge = createHash("sha256")
+    .update(codeVerifier)
+    .digest("base64url");
+  const redirectUri = "http://127.0.0.1:5000/app/settings";
+  const regRes = await page.request.post("/oauth/register", {
+    data: {
+      client_name: "Playwright MCP",
+      redirect_uris: [redirectUri],
+    },
+  });
+  expect(regRes.status()).toBe(201);
+  const { client_id: mcpClientId } = (await regRes.json()) as {
+    client_id: string;
+  };
+  await page.goto(
+    `/oauth/authorize?response_type=code&client_id=${encodeURIComponent(mcpClientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&code_challenge=${encodeURIComponent(codeChallenge)}&code_challenge_method=S256&scope=mcp%3Aread%20mcp%3Awrite&state=e2e`,
+  );
+  await expect(
+    page.getByRole("heading", { name: "Authorize assistant access" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Playwright MCP wants to connect to BillMates"),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Approve access" }).click();
+  await expect(page).toHaveURL(/\/app\/settings\?code=/);
+
+  const authCode = new URL(page.url()).searchParams.get("code");
+  expect(authCode).toBeTruthy();
+  const tokenRes = await page.request.post("/oauth/token", {
+    data: {
+      grant_type: "authorization_code",
+      code: authCode,
+      redirect_uri: redirectUri,
+      client_id: mcpClientId,
+      code_verifier: codeVerifier,
+    },
+  });
+  expect(tokenRes.status()).toBe(200);
+
+  // Settings Connected apps shows the connection and can revoke it.
+  await page.getByRole("link", { name: /Connected apps/ }).click();
+  await expect(page.getByText("Playwright MCP")).toBeVisible();
+  await page.getByRole("button", { name: "Revoke" }).click();
+  await expect(page.getByText("Revoked")).toBeVisible();
+
+  // 6. Test Friends profile discovery (returns public profile without email).
+  if (isPhone) {
+    await page
+      .getByRole("navigation", { name: "Mobile navigation" })
+      .getByRole("link", { name: "Friends" })
+      .click();
+  } else {
+    await page
+      .getByRole("navigation", { name: "Desktop navigation" })
+      .getByRole("link", { name: "Friends" })
+      .click();
+  }
+  await expect(page.getByLabel("Username or exact email")).toHaveCount(0);
+  await page.getByRole("link", { name: "Add friend" }).press("Enter");
+  await expect(page.getByRole("heading", { name: /Your friends/ })).toHaveCount(
+    0,
+  );
+  await page.getByLabel("Username or exact email").fill(email);
+  await page.getByRole("button", { name: "Find profile" }).click();
+  await expect(
+    page
+      .getByRole("region", { name: "Profile discovery" })
+      .getByText(`@${username}`),
+  ).toBeVisible();
+
+  await expect(
+    page
+      .getByRole("region", { name: "Profile discovery" })
+      .locator('img[src^="data:image/jpeg"]'),
+  ).toBeVisible();
+  // 7. Test Settings -> Appearance independent theme & mode switching + reload persistence.
+  if (isPhone) {
+    await page.getByRole("link", { name: "Profile and settings" }).click();
+  } else {
+    await page
+      .getByRole("complementary", { name: "Desktop sidebar" })
+      .getByRole("link", { name: /Anay E2E/ })
+      .click();
+  }
+  await expect(page).toHaveURL(/\/app\/settings/);
+
+  await page.getByRole("link", { name: /Appearance/ }).click();
+  for (const accent of ["Graphite", "Teal", "Indigo"]) {
+    await page.getByRole("radio", { name: new RegExp(accent) }).click();
+    await expect(page.getByText("Appearance saved.")).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-accent", accent);
+    for (const mode of ["Light", "Dark"]) {
+      await page.getByRole("radio", { name: mode, exact: true }).click();
+      await expect(page.getByText("Appearance saved.")).toBeVisible();
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-dark",
+        String(mode === "Dark"),
+      );
+      expect(
+        await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+      ).toBe(true);
+    }
+  }
+
+  // Switching accent preserves appearance mode.
+  await page.getByRole("radio", { name: /Teal/ }).click();
+  await expect(page.getByText("Appearance saved.")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "Teal");
+  await expect(page.locator("html")).toHaveAttribute("data-dark", "true");
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-accent", "Teal");
+  await expect(page.locator("html")).toHaveAttribute("data-dark", "true");
+  await page.getByRole("link", { name: "All settings" }).click();
+  await page
+    .getByRole("link", { name: /Display name and default currency/ })
+    .click();
+  await expect(
+    page.getByLabel("Default currency", { exact: true }),
+  ).toContainText("EUR");
+  // A friend sees the current photo, including removal, without a reload.
+  // Isolate the second device so WebKit does not stall its Firestore stream.
+  const peer = await browser.browserType().launch();
+  try {
+    const friend = await peer.newPage({
+      locale: "en-IN",
+      baseURL: testInfo.project.use.baseURL,
+      viewport: testInfo.project.use.viewport,
+      isMobile: testInfo.project.use.isMobile,
+      hasTouch: testInfo.project.use.hasTouch,
+      userAgent: testInfo.project.use.userAgent,
+    });
+    const friendEmail = "friend." + email;
+    await friend.goto("/auth?mode=register");
+    await friend.getByLabel("Email address").fill(friendEmail);
+    await friend.getByLabel("Password", { exact: true }).fill("StrongPass123!");
+    await friend
+      .locator("form")
+      .getByRole("button", { name: "Create account" })
+      .click();
+    await expect(friend).toHaveURL(/verify-email/);
+    await verifyEmailInEmulator(friendEmail);
+    await friend.getByRole("button", { name: "I’ve verified my email" }).click();
+    await friend.getByLabel("Display name").fill("Priya E2E");
+    await friend.getByLabel("Unique username").fill("pal_" + unique);
+    await friend.getByRole("button", { name: "Finish setup" }).click();
+    await expect(friend).toHaveURL(/app\/home/);
+    await friend.getByRole("navigation").getByRole("link", { name: "Friends" }).click();
+    await expect(friend.getByRole("heading", { name: "Friends", exact: true })).toBeVisible();
+    // Keep one live Firestore connection per person, including on mobile WebKit.
+    await page.bringToFront();
+    await page.getByRole("navigation").getByRole("link", { name: "Friends" }).click();
+    await page.getByRole("link", { name: "Add friend" }).click();
+    await page.getByLabel("Username or exact email").fill(friendEmail);
+    await expect(page.getByLabel("Username or exact email")).toHaveValue(friendEmail);
+    await page.getByRole("button", { name: "Find profile" }).click();
+    await page.getByRole("button", { name: "Send friend request" }).click();
+    await expect(page).toHaveURL(/\/app\/friends$/);
+    await friend.bringToFront();
+    await expect(friend.getByRole("button", { name: "Accept", exact: true })).toBeVisible({ timeout: 10000 });
+    const friendPhoto = friend.locator('li img[src^="data:image/jpeg"]');
+    await expect(friendPhoto).toBeVisible({ timeout: 10000 });
+    await friend.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(friend.getByText("Your friends (1)")).toBeVisible();
+    await expect(friendPhoto).toBeVisible({ timeout: 10000 });
+    await page.bringToFront();
+    await page.goto("/app/settings?section=profile");
+    await page.getByRole("button", { name: "Profile picture options" }).click();
+    await page.getByRole("menuitem", { name: "Remove picture" }).click();
+    await expect(page.getByText("Profile picture removed.")).toBeVisible();
+    await friend.bringToFront();
+    await expect(friendPhoto).toHaveCount(0);
+  } finally {
+    await peer.close();
+  }
+
+  expect(
+    await page.evaluate(() => document.body.scrollWidth <= innerWidth),
+  ).toBe(true);
+
+  await context.close();
+});
+
+test("supports Phase 4 expense panels, personal expense, edits, soft deletion, settlements, undo, archive and QR invites", async ({
+  browser,
+}, testInfo) => {
+  test.setTimeout(60_000);
+
+  const unique = `p4_${testInfo.project.name}_${Date.now().toString(36)}`;
+  const email = `e2e.${unique}@example.com`;
+  const username = `u_${unique}`;
+
+  const context = await browser.newContext({
+    locale: "en-IN",
+  });
+  const page = await context.newPage();
+
+  await page.goto("/auth?mode=register");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("StrongPass123!");
+  await page
+    .locator("form")
+    .getByRole("button", { name: "Create account" })
+    .click();
+
+  await expect(page).toHaveURL(/\/verify-email/);
+  await verifyEmailInEmulator(email);
+  await page.getByRole("button", { name: "I’ve verified my email" }).click();
+  await expect(page).toHaveURL(/\/onboarding/);
+
+  await page.getByLabel("Display name").fill("Anay P4");
+  await page.getByLabel("Unique username").fill(username);
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  await expect(page).toHaveURL(/\/app\/home/);
+
+  // 1. Create a group with Priya & Dev.
+  await page.goto("/app/groups?create=1");
+  await page.getByLabel("Group name").fill("Phase 4 Trip");
+  await page
+    .getByRole("button", { name: "+ Add Priya & Dev (test members)" })
+    .click();
+  await page.getByRole("button", { name: "Create group", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Phase 4 Trip" }),
+  ).toBeVisible();
+
+  // 2. Build an itemized split, return to the expense and save once.
+  await page
+    .getByRole("region", { name: "Selected group details" })
+    .getByRole("button", { name: "Add expense" })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Add expense" });
+  await dialog.getByLabel("Description").fill("Group feast");
+  await dialog.getByRole("button", { name: /Payers & split/ }).click();
+  await dialog.getByRole("button", { name: "Split method" }).click();
+  await dialog.getByRole("button", { name: "Itemized" }).click();
+  await dialog.getByLabel("Item 1 description").fill("Pasta");
+  await dialog.getByLabel("Item 1 amount").fill("600");
+  await dialog.getByLabel("Tax").fill("60");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog.getByText(/itemized split/i)).toBeVisible();
+  await dialog.getByRole("button", { name: "Save expense" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: /Group feast ₹660/ })).toBeVisible();
+
+  // 3. Edit Group feast description via ExpenseDetailModal and verify revision history.
+  await page.getByRole("button", { name: /Group feast/ }).click();
+  const detailDialog = page.getByRole("dialog", { name: /Group feast/ });
+  await expect(detailDialog).toBeVisible();
+  await detailDialog.getByRole("button", { name: "Edit expense" }).click();
+
+  const editDialog = page.getByRole("dialog", { name: "Edit expense" });
+  await editDialog
+    .getByLabel("Description", { exact: true })
+    .fill("Group feast edited");
+  await editDialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(editDialog).toBeHidden();
+  await expect(
+    page.getByText("Group feast edited", { exact: true }),
+  ).toBeVisible();
+
+  // 4. Record a repayment and undo/delete it from the repayment detail modal.
+  await page
+    .getByRole("region", { name: "Selected group details" })
+    .getByRole("button", { name: "Record repayment" })
+    .click();
+  const settleDialog = page.getByRole("dialog", { name: "Record repayment" });
+  await settleDialog.getByLabel("Amount").fill("100");
+  await settleDialog
+    .getByRole("button", { name: "Record repayment", exact: true })
+    .click();
+  await expect(settleDialog).toBeHidden();
+  await expect(page.getByRole("status")).toHaveCount(0);
+  await page.getByRole("button", { name: /paid/i }).first().click();
+  const settleDetail = page.getByRole("dialog", { name: /paid/i });
+  await settleDetail.getByRole("button", { name: "Delete", exact: true }).click();
+  await settleDetail
+    .getByRole("button", { name: "Confirm delete", exact: true })
+    .click();
+  await expect(settleDetail).toBeHidden();
+  await page.getByRole("button", { name: "Filter ledger" }).click();
+  await page.getByRole("checkbox", { name: /Show deleted/ }).click();
+  await page.getByRole("button", { name: "Apply filters" }).click();
+  await expect(page.getByText("[Undone]").first()).toBeVisible();
+
+  // 5. Soft-delete Group feast edited with confirmation dialog.
+  await page.getByRole("button", { name: /Group feast edited/ }).click();
+  await page
+    .getByRole("dialog", { name: /Group feast edited/ })
+    .getByRole("button", { name: "Delete", exact: true })
+    .click();
+  const confirmDel = page.getByRole("alertdialog", {
+    name: /Delete "Group feast edited"\?/,
+  });
+  await expect(confirmDel).toBeVisible();
+  await confirmDel
+    .getByRole("button", { name: "Delete expense", exact: true })
+    .click();
+  await expect(page.getByText(/Group feast edited \[Deleted\]/)).toBeVisible();
+
+  // 6. Archive & unarchive the group with confirmation dialog.
+  await page
+    .getByRole("region", { name: "Selected group details" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await page
+    .getByRole("button", { name: "Archive group", exact: true })
+    .click();
+  const confirmArchive = page.getByRole("alertdialog", {
+    name: /Archive Phase 4 Trip\?/,
+  });
+  await confirmArchive
+    .getByRole("button", { name: "Archive group", exact: true })
+    .click();
+  await expect(page.getByText("Archived (read-only)")).toBeVisible();
+  await page.getByRole("button", { name: "Unarchive group" }).click();
+  await expect(page.getByText("Archived (read-only)")).toBeHidden();
+
+  // 7. Personal expense with custom category & tags + Friend QR invitation.
+  await page.goto("/app/friends");
+  await page.getByRole("link", { name: "Add friend" }).click();
+  await page.getByRole("button", { name: "Guest", exact: true }).click();
+  await expect(page.getByLabel("New guest display name")).toBeVisible();
+  await page.getByRole("button", { name: "QR invite", exact: true }).click();
+  await expect(page.getByLabel("New guest display name")).toHaveCount(0);
+  await page.getByRole("button", { name: "Friend QR invite" }).click();
+  await expect(
+    page.getByRole("region", { name: "Friend QR invitation" }),
+  ).toBeVisible();
+  await expect(page.getByAltText("Friend invite QR code")).toBeVisible();
+
+  await context.close();
+});

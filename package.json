@@ -7,6 +7,8 @@
     "node": "22.x"
   },
   "scripts": {
+    "release:validate": "node scripts/release.mjs",
+    "release:smoke": "node scripts/release.mjs smoke",
     "dev": "pnpm --filter @billmates/web dev",
     "build": "pnpm build:functions && pnpm --filter @billmates/web build",
     "build:functions": "pnpm --filter @billmates/functions build",
@@ -14,13 +16,15 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run tests/unit",
     "test:e2e": "playwright test",
+    "test:e2e:emulators": "pnpm build && node scripts/emulators.mjs e2e",
     "test:emulators": "pnpm build:functions && node scripts/emulators.mjs test",
     "emulators": "pnpm build && node scripts/emulators.mjs start",
-    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:emulators && pnpm test:e2e"
+    "check": "pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm test:emulators && pnpm test:e2e && pnpm test:e2e:emulators"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.1",
     "@firebase/rules-unit-testing": "^5.0.0",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "@playwright/test": "^1.58.2",
     "@types/node": "^22.19.0",
     "eslint": "^9.39.1",

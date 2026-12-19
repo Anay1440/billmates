@@ -1,0 +1,98 @@
+import { Link2Off, RefreshCw } from "lucide-react";
+import { IconButton, Spinner } from "../common/ActionButton";
+import type { SettingsPageModel } from "./useSettingsPageModel";
+
+export function AssistantSettings({ model }: { model: SettingsPageModel }) {
+  const { loadingConnections, connectionError, connections, revokingId, handleRevokeConnection } = model;
+  return (
+    <>
+      <section
+        aria-labelledby="settings-connected-apps-heading"
+        className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6"
+      >
+        <h1 id="settings-connected-apps-heading" className="text-base font-bold">
+          Connected apps (MCP)
+        </h1>
+        <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
+          Inspect connected AI assistants, their permissions and allowed groups, and revoke access at any
+          time.
+        </p>
+
+        {connectionError && <p role="alert">{connectionError}</p>}
+        {loadingConnections && !connections.length ? (
+          <p role="status">Loading connections…</p>
+        ) : connections.length === 0 ? (
+          connectionError ? null : (
+            <p className="mt-4 text-sm text-[var(--bm-text-muted)]">No assistants connected yet.</p>
+          )
+        ) : (
+          <ul className="mt-4 divide-y divide-[var(--bm-border)] rounded-xl border border-[var(--bm-border)]">
+            {connections.map((conn) => (
+              <li key={conn.grantId} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm font-semibold">{conn.clientName}</span>
+                    <span className="rounded-full bg-[var(--bm-surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--bm-text-muted)]">
+                      {conn.scopes.includes("mcp:write") ? "Read & write" : "Read-only"}
+                    </span>
+                    <span
+                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        conn.status === "active"
+                          ? "bg-[var(--bm-accent-soft)] text-[var(--bm-accent)]"
+                          : "bg-[var(--bm-surface-subtle)] text-[var(--bm-text-muted)]"
+                      }`}
+                    >
+                      {conn.status === "active" ? "Active" : "Revoked"}
+                    </span>
+                  </div>
+                  <div className="mt-1 text-xs text-[var(--bm-text-muted)]">
+                    {conn.groupAccessMode === "all"
+                      ? "All groups"
+                      : `Groups: ${conn.allowedGroupNames.join(", ") || conn.allowedGroupIds.join(", ")}`}{" "}
+                    ·{" "}
+                    {conn.lastUsedAt
+                      ? `Last used ${new Date(conn.lastUsedAt).toLocaleDateString()}`
+                      : "Not used yet"}
+                  </div>
+                </div>
+                {conn.status === "active" ? (
+                  <IconButton
+                    label="Revoke"
+                    icon={Link2Off}
+                    size={15}
+                    variant="danger"
+                    disabled={!!revokingId || loadingConnections}
+                    loading={revokingId === conn.grantId}
+                    onClick={() => void handleRevokeConnection(conn.grantId)}
+                  />
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+        <div className="mt-4 flex flex-wrap items-center gap-2">
+          {model.hasMoreConnections && (
+            <button
+              type="button"
+              disabled={loadingConnections || !!revokingId}
+              aria-busy={loadingConnections || undefined}
+              onClick={model.loadMoreConnections}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--bm-border)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--bm-surface-subtle)] disabled:opacity-50 cursor-pointer"
+            >
+              {loadingConnections ? <Spinner size={13} /> : null}
+              <span>Load more connections</span>
+            </button>
+          )}
+          <IconButton
+            label="Refresh connections"
+            icon={RefreshCw}
+            size={15}
+            disabled={loadingConnections || !!revokingId}
+            loading={loadingConnections}
+            onClick={model.refreshConnections}
+          />
+        </div>
+      </section>
+    </>
+  );
+}

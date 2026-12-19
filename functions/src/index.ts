@@ -1,2 +1,69 @@
 import "./options";
+export { setPicture } from "./api/pictures";
 export { health } from "./api/health";
+export {
+  completeOnboarding,
+  deleteAccount,
+  discoverProfile,
+  updateProfile,
+} from "./api/account";
+export {
+  addGroupMember,
+  archiveGroup,
+  createGroup,
+  leaveGroup,
+  removeGroupMember,
+  unarchiveGroup,
+  updateGroup,
+} from "./api/groups";
+export {
+  createExpense,
+  deleteExpense,
+  deleteSettlement,
+  editExpense,
+  editSettlement,
+  recordSettlement,
+  undoOperation,
+} from "./api/expenses";
+export {
+  claimInvitation,
+  createGuest,
+  createInvitation,
+  getInvitationPreview,
+  respondFriendRequest,
+  sendFriendRequest,
+} from "./api/friends";
+export { approveMcpAction, markNotificationRead } from "./api/approvals";
+export {
+  approveMcpConsent,
+  getOAuthClientInfo,
+  listMcpConnections,
+  revokeMcpConnection,
+} from "./api/mcp";
+export {
+  createSchedule,
+  endSchedule,
+  pauseSchedule,
+  resumeSchedule,
+  updateSchedule,
+} from "./api/recurring";
+export { addComment } from "./api/comments";
+export {
+  attachments,
+  createAttachmentUpload,
+  deleteAttachment,
+} from "./api/attachments";
+export { registerPushDevice, unregisterPushDevice } from "./api/notifications";
+export {
+  createImportJob,
+  exportAccountData,
+  getExchangeRates,
+  getImportJob,
+  previewImport,
+  processImportJob,
+  undoImportJob,
+  getLegacyImportActivity,
+} from "./api/migration";
+export { processRecurringExpenses } from "./scheduled/recurring";
+export { mcp } from "./mcp/server";
+export { oauth } from "./mcp/oauth";

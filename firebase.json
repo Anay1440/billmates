@@ -14,6 +14,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
+    "target": "primary",
     "public": "apps/web/dist",
     "ignore": [
       "firebase.json",
@@ -29,6 +30,62 @@
         }
       },
       {
+        "source": "/api/attachments/**",
+        "function": {
+          "functionId": "attachments",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/mcp",
+        "function": {
+          "functionId": "mcp",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/mcp/**",
+        "function": {
+          "functionId": "mcp",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/.well-known/**",
+        "function": {
+          "functionId": "oauth",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/oauth/authorize",
+        "function": {
+          "functionId": "oauth",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/oauth/token",
+        "function": {
+          "functionId": "oauth",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/oauth/register",
+        "function": {
+          "functionId": "oauth",
+          "region": "asia-south1"
+        }
+      },
+      {
+        "source": "/oauth/revoke",
+        "function": {
+          "functionId": "oauth",
+          "region": "asia-south1"
+        }
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
@@ -36,18 +93,23 @@
   },
   "emulators": {
     "auth": {
+      "host": "0.0.0.0",
       "port": 9099
     },
     "firestore": {
+      "host": "0.0.0.0",
       "port": 8080
     },
     "functions": {
+      "host": "0.0.0.0",
       "port": 5001
     },
     "storage": {
+      "host": "0.0.0.0",
       "port": 9199
     },
     "hosting": {
+      "host": "0.0.0.0",
       "port": 5000
     },
     "ui": {
