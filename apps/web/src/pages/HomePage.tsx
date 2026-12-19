@@ -20,7 +20,6 @@ export function HomePage() {
     inspectedExpense,
     setInspectedExpense,
     defaultSummary,
-    hasExtraCurrencies,
     overallNetFormatted,
     overallOweSum,
     overallOwedSum,
@@ -66,14 +65,6 @@ export function HomePage() {
             >
               {overallHeadline}
             </p>
-            {hasExtraCurrencies && (
-              <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
-                {overallNetFormatted?.approxNetMinor != null
-                  ? "Estimated combined total (informational only)."
-                  : "Combined estimate unavailable."}{" "}
-                Actual debts and repayments always remain in their original currencies.
-              </p>
-            )}
             <p className="mt-1 text-sm text-[var(--bm-text-muted)]">
               You owe <span className="font-medium text-[var(--bm-negative)]">{overallOweSum.text}</span>
               {" · "}

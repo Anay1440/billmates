@@ -152,19 +152,19 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   await expect(page.getByText("-$50")).toBeVisible();
   await page.getByRole("button", { name: "Close expense details" }).click();
 
-  // 4. Visit Home and confirm USD balance stays separate while informational estimate is labeled.
+  // 4. Visit Home and confirm USD balance stays separate without cluttered helper text.
   await page.goto("/app/home");
   await expect(page.getByText(/You are owed \$50/).first()).toBeVisible();
   await expect(
     page.getByText(
       /Estimated combined total \(informational only\)|Combined estimate unavailable/,
     ),
-  ).toBeVisible();
+  ).toHaveCount(0);
   await expect(
     page.getByText(
       /Actual debts and repayments always remain in their original currencies/i,
     ),
-  ).toBeVisible();
+  ).toHaveCount(0);
 
   // 5. Visit Settings and verify account CSV export works.
   await page.goto("/app/settings");
