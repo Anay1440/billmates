@@ -12,5 +12,8 @@ if (process.argv[2] === "smoke") {
   await smokeTest(origin);
   console.log("Public release checks passed for", project, origin);
 } else {
+  if (!process.env.VITE_FIREBASE_VAPID_KEY?.trim()) {
+    console.warn("::warning::Web Push disabled. Set VITE_FIREBASE_VAPID_KEY to the public Firebase Web Push certificate key before building.");
+  }
   console.log("Deployment settings validated for", project, origin);
 }

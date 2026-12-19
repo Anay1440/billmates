@@ -22,6 +22,16 @@ const env = {
 it("accepts a matching independent project", () => {
   expect(validateDeployment(env)).toBe(web.projectId);
 });
+it("accepts a public Web Push key or an empty optional Actions variable", () => {
+  for (const key of ["", "  BA" + "a".repeat(84) + "A  "]) {
+    expect(validateDeployment({ ...env, VITE_FIREBASE_VAPID_KEY: key })).toBe(web.projectId);
+  }
+});
+it("rejects a pasted private key or malformed Web Push key before building", () => {
+  for (const key of ["a".repeat(43), "x".repeat(87)]) {
+    expect(() => validateDeployment({ ...env, VITE_FIREBASE_VAPID_KEY: key })).toThrow(/VAPID/);
+  }
+});
 it.each([
   { PROJECT_ID: "demo-billmates" },
   { PROJECT_ID: "other-project" },

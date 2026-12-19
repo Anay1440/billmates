@@ -22,6 +22,11 @@ const settings = z.object({
 });
 
 export function validateDeployment(env: NodeJS.ProcessEnv) {
+  const vapidKey = env.VITE_FIREBASE_VAPID_KEY?.trim();
+  // Uncompressed P-256 public key, encoded as unpadded base64url.
+  if (vapidKey && !/^B[A-P][A-Za-z0-9_-]{85}$/.test(vapidKey)) {
+    throw new Error("Expected VITE_FIREBASE_VAPID_KEY to be a public Firebase Web Push certificate key.");
+  }
   let web: unknown;
   try {
     web = JSON.parse(env.VITE_FIREBASE_CONFIG ?? "");

@@ -1,9 +1,9 @@
 import { getServices } from "../firebase";
 
 export async function getPushToken(requestPermission = true): Promise<string> {
-  const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY;
+  const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY?.trim();
   if (!import.meta.env.PROD || !import.meta.env.VITE_FIREBASE_CONFIG || !vapidKey) {
-    throw new Error("Web Push is not configured on this installation. Your inbox still works.");
+    throw new Error("Web Push is not configured for this site. Reinstalling won’t help. Your inbox still works.");
   }
   if (!("Notification" in window) || !("serviceWorker" in navigator)) {
     throw new Error("This browser does not support Web Push.");

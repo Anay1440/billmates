@@ -70,7 +70,9 @@ pnpm release:smoke
 
 ### Optional browser notifications
 
-Include `messagingSenderId` in `VITE_FIREBASE_CONFIG`. For a live build set `VITE_FIREBASE_VAPID_KEY` to the **public** Web Push certificate key from Firebase Cloud Messaging. Use the same name for the GitHub Actions repository variable. Keep the private key out of the client and repository. Rebuild after changing these settings.
+Include `messagingSenderId` in `VITE_FIREBASE_CONFIG`. In the matching Firebase project's **Project settings → Cloud Messaging → Web Push certificates**, use the existing key pair or generate one if none exists. Set `VITE_FIREBASE_VAPID_KEY` to the **public** key before building. For GitHub Actions use a repository or production environment variable. Keep the private key in Firebase.
+
+`pnpm release:validate` warns if the key is absent and rejects malformed key formats. Without the key, Vite builds an inbox-only app. Rebuild and redeploy Hosting after setting it, then reopen the app to pick up the update. Reinstalling the same build cannot enable push.
 
 Verify that Firebase Cloud Messaging API (v1) is enabled in the runtime project. Deploy Functions before Hosting so token refresh respects device opt-out. Check Functions logs for `Web Push rejected` or `Web Push send failed` and the Firebase error code. Test background delivery on separately registered Android and iPhone Home Screen installations using a second account to add a shared expense. A live ledger update only verifies Firestore.
 
