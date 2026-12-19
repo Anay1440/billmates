@@ -3,6 +3,7 @@ import { ChevronRight, Users } from "lucide-react";
 import { Spinner } from "../common/ActionButton";
 import { PictureEditor } from "../components/PictureEditor";
 import { Select, SelectItem } from "../common/Controls";
+import { Switch } from "../common/Switch";
 import type { GroupsPageModel } from "./useGroupsPageModel";
 
 export function GroupPreferences({ model }: { model: GroupsPageModel }) {
@@ -15,34 +16,17 @@ export function GroupPreferences({ model }: { model: GroupsPageModel }) {
     setEditName,
     editCurrency,
     setEditCurrency,
+    editSimplifyDebts,
+    setEditSimplifyDebts,
     manageBusy,
     manageAction,
-    handleToggleSimplify,
     handleSaveGroupSettings,
   } = model;
   if (!selectedGroup) return null;
   return (
     <div className="space-y-4 border-t border-[var(--bm-border)] pt-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div>
         <h2 className="text-lg font-bold">Group settings</h2>
-        <div className="flex flex-wrap gap-2">
-          {!selectedGroup.archived ? (
-            <>
-              <button
-                type="button"
-                disabled={manageBusy}
-                aria-busy={manageAction === "simplify" || undefined}
-                onClick={() => void handleToggleSimplify()}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--bm-surface-elevated)] cursor-pointer disabled:opacity-50"
-              >
-                {manageAction === "simplify" ? <Spinner size={12} /> : null}
-                <span>
-                  {selectedGroup.simplifyDebts ? "Turn simplification off" : "Turn simplification on"}
-                </span>
-              </button>
-            </>
-          ) : null}
-        </div>
       </div>
 
       {!selectedGroup.archived ? (
@@ -93,6 +77,22 @@ export function GroupPreferences({ model }: { model: GroupsPageModel }) {
                   </SelectItem>
                 ))}
               </Select>
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <label
+                htmlFor="group-simplify-debts"
+                className="text-sm font-medium cursor-pointer"
+              >
+                Simplify debts
+              </label>
+              <div className="flex items-center gap-2">
+                <Switch
+                  id="group-simplify-debts"
+                  checked={editSimplifyDebts}
+                  disabled={manageBusy}
+                  onCheckedChange={setEditSimplifyDebts}
+                />
+              </div>
             </div>
             <button
               type="submit"

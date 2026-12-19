@@ -644,6 +644,23 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       getApps()[0] ?? initializeApp({ projectId }),
     );
 
+    const devReq = await callFunction<Record<string, unknown>, { pairId: string }>(
+      "sendFriendRequest",
+      anay.idToken,
+      { targetUid: dev.uid },
+    );
+    expect(devReq.ok).toBe(true);
+    if (devReq.ok) {
+      expect(
+        (
+          await callFunction("respondFriendRequest", dev.idToken, {
+            pairId: devReq.result.pairId,
+            decision: "accept",
+          })
+        ).ok,
+      ).toBe(true);
+    }
+
     // Create a group for departure, archive, concurrency & scale tests.
     const grpRes = await callFunction<
       Record<string, unknown>,
@@ -1110,5 +1127,130 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       version: 3, expenseDate: before.expenseDate, currency: "INR",
       splitDetails: before.splitDetails, pairAllocations: before.pairAllocations,
     });
+  }, 30000);
+
+  it("removes an accepted friend with proper authz and allows re-adding", async () => {
+    const adminDb = getFirestore(getApps()[0] ?? initializeApp({ projectId }));
+    const [alice, bob, carol] = await Promise.all([
+      createUser(`p4.rm_alice.${runId}@example.com`, true),
+      createUser(`p4.rm_bob.${runId}@example.com`, true),
+      createUser(`p4.rm_carol.${runId}@example.com`, true),
+    ]);
+    await Promise.all([
+      callFunction("completeOnboarding", alice.idToken, {
+        displayName: "Alice Rm",
+        username: `rmalice_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", bob.idToken, {
+        displayName: "Bob Rm",
+        username: `rmbob_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", carol.idToken, {
+        displayName: "Carol Rm",
+        username: `rmcarol_${runId}`,
+        defaultCurrency: "INR",
+      }),
+    ]);
+
+    const reqRes = await callFunction<
+      Record<string, unknown>,
+      { pairId: string; status: string }
+    >("sendFriendRequest", alice.idToken, { targetUid: bob.uid });
+    expect(reqRes.ok).toBe(true);
+    if (!reqRes.ok) return;
+    const { pairId } = reqRes.result;
+
+    // Cannot remove a pending request.
+    const removePending = await callFunction("removeFriend", alice.idToken, {
+      pairId,
+    });
+    expect(removePending).toMatchObject({
+      ok: false,
+      code: "FAILED_PRECONDITION",
+    });
+
+    const acceptRes = await callFunction<
+      Record<string, unknown>,
+      { status: string }
+    >("respondFriendRequest", bob.idToken, { pairId, decision: "accept" });
+    expect(acceptRes.ok).toBe(true);
+
+    // Third user cannot remove another pair's friendship.
+    const thirdParty = await callFunction("removeFriend", carol.idToken, {
+      pairId,
+    });
+    expect(thirdParty).toMatchObject({ ok: false, code: "PERMISSION_DENIED" });
+
+    // Either friend can remove the accepted friendship.
+    const removeRes = await callFunction<
+      Record<string, unknown>,
+      { pairId: string; removed: boolean }
+    >("removeFriend", alice.idToken, { pairId });
+    expect(removeRes).toMatchObject({
+      ok: true,
+      result: { pairId, removed: true },
+    });
+    expect(
+      (await adminDb.collection("friendships").doc(pairId).get()).exists,
+    ).toBe(false);
+
+    // Removing again returns NOT_FOUND.
+    const removeAgain = await callFunction("removeFriend", bob.idToken, {
+      pairId,
+    });
+    expect(removeAgain).toMatchObject({ ok: false, code: "NOT_FOUND" });
+
+    // Users can send and accept a fresh friend request after removal.
+    const reAddRes = await callFunction<
+      Record<string, unknown>,
+      { pairId: string; status: string }
+    >("sendFriendRequest", bob.idToken, { targetUid: alice.uid });
+    expect(reAddRes).toMatchObject({
+      ok: true,
+      result: { pairId, status: "pending" },
+    });
+
+    // Non-friends (or pending requests) cannot be added to groups.
+    const blockedCreate = await callFunction("createGroup", alice.idToken, {
+      name: "Blocked Group",
+      defaultCurrency: "INR",
+      members: [{ kind: "user", uid: bob.uid }],
+    });
+    expect(blockedCreate).toMatchObject({
+      ok: false,
+      code: "FAILED_PRECONDITION",
+    });
+    const soloGroup = await callFunction<
+      Record<string, unknown>,
+      { group: { groupId: string } }
+    >("createGroup", alice.idToken, {
+      name: "Solo Group",
+      defaultCurrency: "INR",
+      members: [],
+    });
+    expect(soloGroup.ok).toBe(true);
+    if (soloGroup.ok) {
+      const blockedAdd = await callFunction("addGroupMember", alice.idToken, {
+        groupId: soloGroup.result.group.groupId,
+        member: { kind: "user", uid: bob.uid },
+      });
+      expect(blockedAdd).toMatchObject({
+        ok: false,
+        code: "FAILED_PRECONDITION",
+      });
+      const acceptAgain = await callFunction(
+        "respondFriendRequest",
+        alice.idToken,
+        { pairId, decision: "accept" },
+      );
+      expect(acceptAgain.ok).toBe(true);
+      const allowedAdd = await callFunction("addGroupMember", alice.idToken, {
+        groupId: soloGroup.result.group.groupId,
+        member: { kind: "user", uid: bob.uid },
+      });
+      expect(allowedAdd.ok).toBe(true);
+    }
   }, 30000);
 });

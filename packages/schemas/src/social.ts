@@ -151,6 +151,17 @@ export type RespondFriendRequestInput = z.infer<
   typeof respondFriendRequestInputSchema
 >;
 
+export const removeFriendInputSchema = z.object({
+  pairId: z.string().trim().min(1),
+});
+export type RemoveFriendInput = z.infer<typeof removeFriendInputSchema>;
+
+export const removeFriendResultSchema = z.object({
+  pairId: z.string().min(1),
+  removed: z.boolean(),
+});
+export type RemoveFriendResult = z.infer<typeof removeFriendResultSchema>;
+
 export const guestRecordSchema = z.object({
   guestId: z.string().min(1),
   displayName: z.string().min(1),

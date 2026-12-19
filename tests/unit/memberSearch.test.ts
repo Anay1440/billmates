@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   acceptedFriendProfiles,
   filterFriendProfiles,
+  friendStatusForUid,
   guestDisplayNameFromQuery,
   linkedFriendUids,
   MEMBER_SEARCH_DEBOUNCE_MS,
@@ -113,5 +114,20 @@ describe("memberSearch", () => {
     expect(guestDisplayNameFromQuery("bob@example.com")).toBeNull();
     expect(guestDisplayNameFromQuery("  Priya  ")).toBe("Priya");
     expect(guestDisplayNameFromQuery("a".repeat(80))).toHaveLength(60);
+  });
+
+  it("reports friend status for a target UID", () => {
+    const friends = [
+      makeFriendship("p1", me, priya, "accepted"),
+      makeFriendship("p2", me, dev, "pending"),
+      makeFriendship("p3", pendingUser, me, "pending"),
+      makeFriendship("p4", me, { ...dev, uid: "uid-declined" }, "declined"),
+    ];
+
+    expect(friendStatusForUid(friends, me.uid, priya.uid)).toBe("accepted");
+    expect(friendStatusForUid(friends, me.uid, dev.uid)).toBe("pending_outgoing");
+    expect(friendStatusForUid(friends, me.uid, pendingUser.uid)).toBe("pending_incoming");
+    expect(friendStatusForUid(friends, me.uid, "uid-declined")).toBe("none");
+    expect(friendStatusForUid(friends, me.uid, "uid-stranger")).toBe("none");
   });
 });

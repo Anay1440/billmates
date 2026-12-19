@@ -7,6 +7,7 @@ import {
 import { db } from "../admin";
 import { parseInput, requireVerifiedUser } from "../common/auth";
 import {
+  executeRemoveFriend,
   executeRespondFriendRequest,
   executeSendFriendRequest,
 } from "./friendRequests";
@@ -17,6 +18,7 @@ import {
 } from "./invitations";
 
 export {
+  executeRemoveFriend,
   executeSendFriendRequest,
   executeRespondFriendRequest,
 } from "./friendRequests";
@@ -47,6 +49,14 @@ export const respondFriendRequest = onCall(
     });
   },
 );
+
+export const removeFriend = onCall({ invoker: "public" }, async (request) => {
+  const actor = requireVerifiedUser(request);
+  return executeRemoveFriend({
+    actorUid: actor.uid,
+    rawInput: request.data,
+  });
+});
 
 export const createGuest = onCall({ invoker: "public" }, async (request) => {
   const actor = requireVerifiedUser(request);

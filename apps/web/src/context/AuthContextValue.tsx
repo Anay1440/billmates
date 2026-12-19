@@ -53,6 +53,8 @@ import {
   type RecordSettlementResult,
   type RecurringExpenseRecord,
   type RegisterPushDeviceInput,
+  type RemoveFriendInput,
+  type RemoveFriendResult,
   type RemoveGroupMemberInput,
   type RespondFriendRequestInput,
   type RevokeMcpConnectionInput,
@@ -102,6 +104,7 @@ export interface AuthContextValue {
   undoOperation: (input: UndoOperationInput) => Promise<UndoOperationResult>;
   sendFriendRequest: (input: SendFriendRequestInput) => Promise<FriendshipRecord>;
   respondFriendRequest: (input: RespondFriendRequestInput) => Promise<FriendshipRecord>;
+  removeFriend: (input: RemoveFriendInput) => Promise<RemoveFriendResult>;
   createGuest: (input: CreateGuestInput) => Promise<GuestRecord>;
   createInvitation: (input: CreateInvitationInput) => Promise<CreateInvitationResult>;
   getInvitationPreview: (input: ClaimInvitationInput) => Promise<InvitationPreview>;

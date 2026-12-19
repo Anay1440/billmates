@@ -7,6 +7,7 @@ import { formatFirebaseError } from "../context/AuthContext";
 import {
   acceptedFriendProfiles,
   filterFriendProfiles,
+  friendStatusForUid,
   guestDisplayNameFromQuery,
   MEMBER_SEARCH_DEBOUNCE_MS,
   shouldLookupProfile,
@@ -24,8 +25,10 @@ export interface MemberComboboxProps {
   existingUids: ReadonlySet<string>;
   busy?: boolean;
   disabled?: boolean;
+  requireFriendship?: boolean;
   discoverProfile: (query: string) => Promise<{ profile: PublicProfile | null }>;
   onSelectMember: (member: GroupMemberInput, profile?: PublicProfile) => Promise<void> | void;
+  onSendFriendRequest?: (profile: PublicProfile) => Promise<void> | void;
 }
 
 export function MemberCombobox({
@@ -39,8 +42,10 @@ export function MemberCombobox({
   existingUids,
   busy = false,
   disabled = false,
+  requireFriendship = false,
   discoverProfile,
   onSelectMember,
+  onSendFriendRequest,
 }: MemberComboboxProps) {
   const generatedId = useId();
   const inputId = id ?? `${generatedId}-input`;
@@ -56,6 +61,9 @@ export function MemberCombobox({
   const [lookupBusy, setLookupBusy] = useState(false);
   const [lookupError, setLookupError] = useState<string | null>(null);
   const [lookupDoneQuery, setLookupDoneQuery] = useState<string | null>(null);
+  const [sendingRequest, setSendingRequest] = useState(false);
+  const [sentRequestUid, setSentRequestUid] = useState<string | null>(null);
+  const [sendRequestError, setSendRequestError] = useState<string | null>(null);
 
   const trimmed = query.trim();
   const debouncedQuery = useDebouncedValue(trimmed, MEMBER_SEARCH_DEBOUNCE_MS);
@@ -128,6 +136,19 @@ export function MemberCombobox({
   const remoteIsSelf = remoteMatchesCurrent?.uid === currentUid;
   const remoteAlreadyAdded =
     remoteMatchesCurrent != null && !remoteIsSelf && existingUids.has(remoteMatchesCurrent.uid);
+  const rawFriendStatus = remoteMatchesCurrent
+    ? friendStatusForUid(friends, currentUid, remoteMatchesCurrent.uid)
+    : "none";
+  const remoteFriendStatus =
+    remoteMatchesCurrent && sentRequestUid === remoteMatchesCurrent.uid && rawFriendStatus === "none"
+      ? "pending_outgoing"
+      : rawFriendStatus;
+  const remoteRequiresFriend =
+    requireFriendship &&
+    remoteMatchesCurrent != null &&
+    !remoteIsSelf &&
+    !remoteAlreadyAdded &&
+    remoteFriendStatus !== "accepted";
 
   const options = useMemo<ComboboxOption[]>(() => {
     const list: ComboboxOption[] = [];
@@ -141,6 +162,7 @@ export function MemberCombobox({
       remoteMatchesCurrent &&
       !remoteIsSelf &&
       !remoteAlreadyAdded &&
+      !remoteRequiresFriend &&
       !seenUids.has(remoteMatchesCurrent.uid)
     ) {
       list.push({
@@ -154,7 +176,7 @@ export function MemberCombobox({
       list.push({ kind: "guest", id: `${listboxId}-guest`, displayName: guestName });
     }
     return list;
-  }, [listboxId, matchedFriends, remoteMatchesCurrent, remoteIsSelf, remoteAlreadyAdded, guestName]);
+  }, [listboxId, matchedFriends, remoteMatchesCurrent, remoteIsSelf, remoteAlreadyAdded, remoteRequiresFriend, guestName]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -201,6 +223,20 @@ export function MemberCombobox({
       event.preventDefault();
       event.stopPropagation();
       setOpen(false);
+    }
+  }
+
+  async function handleSendRequest(profile: PublicProfile) {
+    if (!onSendFriendRequest || sendingRequest) return;
+    setSendRequestError(null);
+    setSendingRequest(true);
+    try {
+      await onSendFriendRequest(profile);
+      setSentRequestUid(profile.uid);
+    } catch (err) {
+      setSendRequestError(formatFirebaseError(err));
+    } finally {
+      setSendingRequest(false);
     }
   }
 
@@ -272,6 +308,11 @@ export function MemberCombobox({
           remoteIsSelf={remoteIsSelf}
           remoteAlreadyAdded={remoteAlreadyAdded}
           remoteProfile={remoteMatchesCurrent}
+          remoteRequiresFriend={remoteRequiresFriend}
+          remoteFriendStatus={remoteFriendStatus}
+          sendingRequest={sendingRequest}
+          sendRequestError={sendRequestError}
+          onSendFriendRequest={onSendFriendRequest ? (p) => void handleSendRequest(p) : undefined}
           onHighlight={setActiveIndex}
           onSelect={(option) => void selectOption(option)}
         />

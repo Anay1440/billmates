@@ -21,8 +21,14 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
   const navigate = useNavigate();
   const [method, setMethod] = useState<"Search" | "QR invite">("Search");
   const { account, friends, guests, openAddExpense } = useAppShell();
-  const { discoverProfile, sendFriendRequest, respondFriendRequest, createGuest, createInvitation } =
-    useAuth();
+  const {
+    discoverProfile,
+    sendFriendRequest,
+    respondFriendRequest,
+    removeFriend,
+    createGuest,
+    createInvitation,
+  } = useAuth();
 
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
@@ -51,6 +57,14 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     people: SettlePersonOption[];
     title: string;
   } | null>(null);
+
+  // Remove friend confirm state
+  const [removeTarget, setRemoveTarget] = useState<{
+    pairId: string;
+    displayName: string;
+  } | null>(null);
+  const [removeBusy, setRemoveBusy] = useState(false);
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   useEffect(() => {
     if (adding) return;
@@ -109,6 +123,20 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     } finally {
       setActionBusy(false);
       setRespondingRequest(null);
+    }
+  }
+
+  async function handleConfirmRemoveFriend() {
+    if (!removeTarget) return;
+    setRemoveError(null);
+    setRemoveBusy(true);
+    try {
+      await removeFriend({ pairId: removeTarget.pairId });
+      setRemoveTarget(null);
+    } catch (err) {
+      setRemoveError(formatFirebaseError(err));
+    } finally {
+      setRemoveBusy(false);
     }
   }
 
@@ -248,8 +276,14 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     setGuestInviteError,
     settleTarget,
     setSettleTarget,
+    removeTarget,
+    setRemoveTarget,
+    removeBusy,
+    removeError,
+    setRemoveError,
     handleAddFriend,
     handleRespond,
+    handleConfirmRemoveFriend,
     handleGenerateFriendQr,
     handleCreateGuestInvite,
     acceptedFriends,

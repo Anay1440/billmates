@@ -1,4 +1,4 @@
-import { QrCode, Shield } from "lucide-react";
+import { QrCode } from "lucide-react";
 import { ActionIcon } from "../common/ActionButton";
 import { QrCodeSvg } from "../common/QrCodeSvg";
 import { MemberCombobox } from "../components/MemberCombobox";

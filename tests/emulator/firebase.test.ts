@@ -375,6 +375,22 @@ describe("Phase 2 identity, onboarding, discovery and groups", () => {
   });
 
   it("creates a minimal group with registered and test members and enforces read boundaries", async () => {
+    const fr = await callFunction<Record<string, unknown>, { pairId: string }>(
+      "sendFriendRequest",
+      anay.idToken,
+      { targetUid: priya.uid },
+    );
+    expect(fr.ok).toBe(true);
+    if (fr.ok) {
+      expect(
+        (
+          await callFunction("respondFriendRequest", priya.idToken, {
+            pairId: fr.result.pairId,
+            decision: "accept",
+          })
+        ).ok,
+      ).toBe(true);
+    }
     const createRes = await callFunction<
       Record<string, unknown>,
       {

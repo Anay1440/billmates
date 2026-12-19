@@ -171,6 +171,23 @@ describe("Phase 6 migration, bounded imports, exports, exchange rates & rules", 
       appearanceMode: "dark",
     });
 
+    const fr1 = await callFunction<Record<string, unknown>, { pairId: string }>(
+      "sendFriendRequest",
+      anay.idToken,
+      { targetUid: priya.uid },
+    );
+    expect(fr1.ok).toBe(true);
+    if (fr1.ok) {
+      expect(
+        (
+          await callFunction("respondFriendRequest", priya.idToken, {
+            pairId: fr1.result.pairId,
+            decision: "accept",
+          })
+        ).ok,
+      ).toBe(true);
+    }
+
     const grpRes = await callFunction<unknown, { group: { groupId: string } }>(
       "createGroup",
       anay.idToken,
@@ -626,6 +643,23 @@ describe("Phase 6 migration, bounded imports, exports, exchange rates & rules", 
       themeAccent: "Teal",
       appearanceMode: "light",
     });
+
+    const fr2 = await callFunction<Record<string, unknown>, { pairId: string }>(
+      "sendFriendRequest",
+      alice.idToken,
+      { targetUid: bob.uid },
+    );
+    expect(fr2.ok).toBe(true);
+    if (fr2.ok) {
+      expect(
+        (
+          await callFunction("respondFriendRequest", bob.idToken, {
+            pairId: fr2.result.pairId,
+            decision: "accept",
+          })
+        ).ok,
+      ).toBe(true);
+    }
 
     const grpA = await callFunction<unknown, { group: { groupId: string } }>(
       "createGroup",

@@ -82,7 +82,7 @@
 | Onboarding | After verification, collect display name, unique username, default currency and theme in a short first-run flow. Suggest a currency from the device locale, ask when uncertain and allow manual override. |
 | Visual style | Minimalist, with neutral surfaces, clear typography and a single accent color per theme. Ship multiple selectable themes from day one. |
 | Appearance | Offer Light, Dark and System independently of the selected theme. |
-| Mobile navigation | Bottom bar in order — Home, Groups, **+**, Friends, Activity. The center button opens Add expense. The top-right avatar opens profile and settings. |
+| Mobile navigation | Bottom bar in order — Home, Groups, **+**, Friends, Activity, shown as icons only without visible labels (accessible names are kept). The center button opens Add expense. The top-right avatar opens profile and settings. |
 | Friends | Keep Add friend above the list. Open a separate screen with Search and QR invite options. Search shows suggestions only after typing; an exact username or exact email discovers a registered person and a plain name offers adding a guest without an account. Show only the selected method. |
 | Groups | Open the directory first. New group, a selected ledger and its settings each occupy a separate screen. Manage members in group settings. |
 | Settings | Show a directory for profile, appearance, connected apps, device, export and account controls. Open one destination at a time. |

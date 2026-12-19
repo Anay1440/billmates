@@ -4,9 +4,12 @@ import {
   friendshipRecordSchema,
   notificationRecordSchema,
   publicProfileSchema,
+  removeFriendInputSchema,
+  removeFriendResultSchema,
   respondFriendRequestInputSchema,
   sendFriendRequestInputSchema,
   type FriendshipRecord,
+  type RemoveFriendResult,
 } from "@billmates/schemas";
 import { db } from "../admin";
 import { parseInput } from "../common/auth";
@@ -207,5 +210,39 @@ export async function executeRespondFriendRequest(args: {
     }
 
     return updated;
+  });
+}
+
+export async function executeRemoveFriend(args: {
+  actorUid: string;
+  rawInput: unknown;
+}): Promise<RemoveFriendResult> {
+  const input = parseInput(removeFriendInputSchema, args.rawInput);
+
+  return db.runTransaction(async (tx) => {
+    const friendshipRef = db.collection("friendships").doc(input.pairId);
+    const snap = await tx.get(friendshipRef);
+    if (!snap.exists) {
+      throw new HttpsError("not-found", "Friendship not found.");
+    }
+    const existing = friendshipRecordSchema.parse(snap.data());
+    if (!existing.pairUids.includes(args.actorUid)) {
+      throw new HttpsError(
+        "permission-denied",
+        "Only members of this friendship can remove it.",
+      );
+    }
+    if (existing.status !== "accepted") {
+      throw new HttpsError(
+        "failed-precondition",
+        "Only accepted friends can be removed.",
+      );
+    }
+
+    tx.delete(friendshipRef);
+    return removeFriendResultSchema.parse({
+      pairId: input.pairId,
+      removed: true,
+    });
   });
 }

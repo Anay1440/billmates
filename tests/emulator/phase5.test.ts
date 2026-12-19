@@ -285,6 +285,23 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
       }),
     ]);
 
+    const fr = await callFunction<Record<string, unknown>, { pairId: string }>(
+      "sendFriendRequest",
+      anay.idToken,
+      { targetUid: priya.uid },
+    );
+    expect(fr.ok).toBe(true);
+    if (fr.ok) {
+      expect(
+        (
+          await callFunction("respondFriendRequest", priya.idToken, {
+            pairId: fr.result.pairId,
+            decision: "accept",
+          })
+        ).ok,
+      ).toBe(true);
+    }
+
     // Sanity check adminDb shares emulator connection.
     expect(adminDb).toBeDefined();
   });

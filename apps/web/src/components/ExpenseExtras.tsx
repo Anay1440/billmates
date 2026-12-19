@@ -2,6 +2,7 @@ import { computeOccurrenceDate, type RecurrenceFrequency } from "@billmates/core
 import { ExternalLink, Paperclip, Repeat, Trash2 } from "lucide-react";
 import { IconButton } from "../common/ActionButton";
 import { DatePicker, Select, SelectItem } from "../common/Controls";
+import { Switch } from "../common/Switch";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
 export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
@@ -36,20 +37,11 @@ export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
               <Repeat size={14} aria-hidden="true" />
               <span>Repeat expense</span>
             </span>
-            <button
-              type="button"
-              role="switch"
+            <Switch
               aria-label="Repeat expense"
-              aria-checked={repeatEnabled}
-              onClick={() => setRepeatEnabled((prev) => !prev)}
-              className={`rounded-full px-3 py-1 text-xs font-semibold cursor-pointer ${
-                repeatEnabled
-                  ? "bg-[var(--bm-accent)] text-[var(--bm-on-accent)]"
-                  : "border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] text-[var(--bm-text-muted)]"
-              }`}
-            >
-              {repeatEnabled ? "On" : "Off"}
-            </button>
+              checked={repeatEnabled}
+              onCheckedChange={setRepeatEnabled}
+            />
           </div>
           {repeatEnabled ? (
             <div className="grid gap-3 sm:grid-cols-2">

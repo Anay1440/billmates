@@ -1,4 +1,4 @@
-import { Banknote, Check, Mail, Plus, X } from "lucide-react";
+import { Banknote, Check, Mail, Plus, UserMinus, X } from "lucide-react";
 import { IconButton } from "../common/ActionButton";
 import { UserAvatar } from "../common/UserAvatar";
 import type { FriendsPageModel } from "./useFriendsPageModel";
@@ -14,6 +14,8 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
     setGuestInviteUrl,
     setGuestInviteError,
     setSettleTarget,
+    setRemoveTarget,
+    setRemoveError,
     handleRespond,
     acceptedFriends,
     incomingRequests,
@@ -163,6 +165,19 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
                           ],
                         })
                       }
+                    />
+                    <IconButton
+                      label={`Remove ${other.displayName}`}
+                      icon={UserMinus}
+                      size={15}
+                      variant="danger"
+                      onClick={() => {
+                        setRemoveError(null);
+                        setRemoveTarget({
+                          pairId: f.pairId,
+                          displayName: other.displayName,
+                        });
+                      }}
                     />
                   </div>
                 </li>

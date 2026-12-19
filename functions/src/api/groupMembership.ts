@@ -10,7 +10,11 @@ import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "node:crypto";
 import { db } from "../admin";
-import { getActiveMemberUids } from "../common/members";
+import {
+  assertAcceptedFriendship,
+  friendshipRefForPair,
+  getActiveMemberUids,
+} from "../common/members";
 import { parseInput } from "../common/auth";
 export * from "./groupDeparture";
 
@@ -66,14 +70,20 @@ export async function executeAddGroupMember(args: {
 
     const targetProfileRef =
       input.member.kind === "user" ? db.collection("profiles").doc(input.member.uid) : null;
+    const friendshipRef =
+      input.member.kind === "user" && input.member.uid !== args.actorUid
+        ? friendshipRefForPair(args.actorUid, input.member.uid)
+        : null;
 
-    const [groupSnap, membersSnap, balancesSnap, pairBalancesSnap, targetProfileSnap] = await Promise.all([
-      tx.get(groupRef),
-      tx.get(groupRef.collection("members")),
-      tx.get(balancesQuery),
-      tx.get(pairBalancesQuery),
-      targetProfileRef ? tx.get(targetProfileRef) : Promise.resolve(null),
-    ]);
+    const [groupSnap, membersSnap, balancesSnap, pairBalancesSnap, targetProfileSnap, friendshipSnap] =
+      await Promise.all([
+        tx.get(groupRef),
+        tx.get(groupRef.collection("members")),
+        tx.get(balancesQuery),
+        tx.get(pairBalancesQuery),
+        targetProfileRef ? tx.get(targetProfileRef) : Promise.resolve(null),
+        friendshipRef ? tx.get(friendshipRef) : Promise.resolve(null),
+      ]);
 
     if (!groupSnap.exists) {
       throw new HttpsError("not-found", "Group not found.");
@@ -105,6 +115,9 @@ export async function executeAddGroupMember(args: {
       const existing = existingMembers.find((m) => m.uid === targetUid);
       if (existing && existing.status === "active") {
         return { group, member: existing };
+      }
+      if (targetUid !== args.actorUid) {
+        assertAcceptedFriendship(friendshipSnap);
       }
 
       const personId = existing?.personId ?? targetUid;

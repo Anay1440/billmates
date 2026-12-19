@@ -11,6 +11,7 @@ import {
 } from "@billmates/schemas";
 import { db } from "../admin";
 import { assertAccountNotClosing, parseInput, requireVerifiedUser } from "../common/auth";
+import { assertAcceptedFriendship, friendshipRefForPair } from "../common/members";
 import {
   executeAddGroupMember,
   executeLeaveGroup,
@@ -51,10 +52,14 @@ export async function executeCreateGroup(args: {
     const extraProfileRefs = extraUserUids.map((uid) =>
       db.collection("profiles").doc(uid),
     );
+    const friendshipRefs = extraUserUids.map((uid) =>
+      friendshipRefForPair(args.actorUid, uid),
+    );
 
-    const [callerSnap, ...extraProfileSnaps] = await Promise.all([
+    const [callerSnap, extraProfileSnaps, friendshipSnaps] = await Promise.all([
       tx.get(callerRef),
-      ...extraProfileRefs.map((ref) => tx.get(ref)),
+      Promise.all(extraProfileRefs.map((ref) => tx.get(ref))),
+      Promise.all(friendshipRefs.map((ref) => tx.get(ref))),
     ]);
 
     if (!callerSnap.exists || callerSnap.data()?.onboardingCompleted !== true) {
@@ -83,13 +88,14 @@ export async function executeCreateGroup(args: {
       }),
     ];
 
-    for (const snap of extraProfileSnaps) {
+    for (const [idx, snap] of extraProfileSnaps.entries()) {
       if (!snap.exists) {
         throw new HttpsError(
           "not-found",
           "One or more selected members could not be found.",
         );
       }
+      assertAcceptedFriendship(friendshipSnaps[idx] ?? null);
       const profile = snap.data() as Record<string, unknown>;
       members.push(
         groupMemberSchema.parse({

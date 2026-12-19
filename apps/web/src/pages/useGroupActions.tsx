@@ -26,6 +26,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     setSubmitting,
     editName,
     editCurrency,
+    editSimplifyDebts,
     setManageError,
     setManageBusy,
     setManageAction,
@@ -111,24 +112,6 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     }
   }
 
-  async function handleToggleSimplify() {
-    if (!selectedGroup) return;
-    setManageError(null);
-    setManageBusy(true);
-    setManageAction("simplify");
-    try {
-      await updateGroup({
-        groupId: selectedGroup.groupId,
-        simplifyDebts: !selectedGroup.simplifyDebts,
-      });
-    } catch (err) {
-      setManageError(formatFirebaseError(err));
-    } finally {
-      setManageBusy(false);
-      setManageAction(null);
-    }
-  }
-
   async function handleSaveGroupSettings(event: FormEvent) {
     event.preventDefault();
     if (!selectedGroup) return;
@@ -140,6 +123,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
         groupId: selectedGroup.groupId,
         name: editName.trim(),
         defaultCurrency: editCurrency,
+        simplifyDebts: editSimplifyDebts,
       });
 
       navigate("/app/groups/" + selectedGroup.groupId, { replace: true });
@@ -235,7 +219,6 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     addSampleMembers,
     addFoundProfile,
     handleCreateSubmit,
-    handleToggleSimplify,
     handleSaveGroupSettings,
     handleAddMemberPayload,
     handleUnarchive,

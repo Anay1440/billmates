@@ -1,6 +1,7 @@
 import { ArrowLeft, UserPlus, X } from "lucide-react";
 import { Link } from "react-router";
 import { Spinner } from "../common/ActionButton";
+import { ConfirmDialog } from "../common/ConfirmDialog";
 import { useBackDismiss } from "../common/useBackDismiss";
 import { useEscapeKey } from "../common/useEscapeKey";
 import { QrCodeSvg } from "../common/QrCodeSvg";
@@ -27,6 +28,12 @@ export function FriendsPage(props: Parameters<typeof useFriendsPageModel>[0]) {
     guestInviteError,
     settleTarget,
     setSettleTarget,
+    removeTarget,
+    setRemoveTarget,
+    removeBusy,
+    removeError,
+    setRemoveError,
+    handleConfirmRemoveFriend,
     handleCreateGuestInvite,
   } = model;
   useBackDismiss(Boolean(inviteGuest), () => setInviteGuest(null));
@@ -181,6 +188,26 @@ export function FriendsPage(props: Parameters<typeof useFriendsPageModel>[0]) {
           onSettled={() => undefined}
         />
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(removeTarget)}
+        title={removeTarget ? `Remove ${removeTarget.displayName}?` : "Remove friend?"}
+        description={
+          removeTarget
+            ? `${removeTarget.displayName} will be removed from your friends list. Shared expenses, groups, and balances stay intact.`
+            : ""
+        }
+        confirmLabel="Remove friend"
+        busy={removeBusy}
+        error={removeError}
+        onConfirm={() => void handleConfirmRemoveFriend()}
+        onCancel={() => {
+          if (!removeBusy) {
+            setRemoveTarget(null);
+            setRemoveError(null);
+          }
+        }}
+      />
     </div>
   );
 }

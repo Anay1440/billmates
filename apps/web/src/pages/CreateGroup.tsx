@@ -3,11 +3,14 @@ import { ArrowLeft, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { Spinner } from "../common/ActionButton";
-import { Checkbox, Select, SelectItem } from "../common/Controls";
+import { Select, SelectItem } from "../common/Controls";
+import { Switch } from "../common/Switch";
 import { MemberCombobox } from "../components/MemberCombobox";
+import { useAuth } from "../context/AuthContext";
 import type { GroupsPageModel } from "./useGroupsPageModel";
 
 export function CreateGroup({ model }: { model: GroupsPageModel }) {
+  const { sendFriendRequest } = useAuth();
   const {
     account,
     friends,
@@ -96,10 +99,19 @@ export function CreateGroup({ model }: { model: GroupsPageModel }) {
             </Select>
           </div>
 
-          <label className="flex items-center gap-2.5 text-sm font-medium cursor-pointer">
-            <Checkbox checked={simplifyDebts} onCheckedChange={setSimplifyDebts} />
-            <span>Simplify group debts by default</span>
-          </label>
+          <div className="flex items-center justify-between gap-3">
+            <label
+              htmlFor="create-group-simplify-debts"
+              className="text-sm font-medium cursor-pointer"
+            >
+              Simplify debts
+            </label>
+            <Switch
+              id="create-group-simplify-debts"
+              checked={simplifyDebts}
+              onCheckedChange={setSimplifyDebts}
+            />
+          </div>
 
           <div className="space-y-3 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -121,7 +133,11 @@ export function CreateGroup({ model }: { model: GroupsPageModel }) {
               currentUid={account.uid}
               friends={friends}
               existingUids={existingUids}
+              requireFriendship
               discoverProfile={discoverProfile}
+              onSendFriendRequest={async (profile) => {
+                await sendFriendRequest({ targetUid: profile.uid });
+              }}
               onSelectMember={(member, profile) => {
                 if (member.kind === "user" && profile) {
                   addFoundProfile(profile);

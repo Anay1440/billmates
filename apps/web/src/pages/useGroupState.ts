@@ -93,13 +93,16 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
   }, [groupId, settingsOpen]);
   const [editName, setEditName] = useState("");
   const [editCurrency, setEditCurrency] = useState<CurrencyCode>(account.defaultCurrency);
+  const [editSimplifyDebts, setEditSimplifyDebts] = useState(true);
   useEffect(() => {
     setEditName(selectedGroup?.name ?? "");
     setEditCurrency(selectedGroup?.defaultCurrency ?? account.defaultCurrency);
+    setEditSimplifyDebts(selectedGroup?.simplifyDebts ?? true);
   }, [
     selectedGroup?.groupId,
     selectedGroup?.name,
     selectedGroup?.defaultCurrency,
+    selectedGroup?.simplifyDebts,
     account.defaultCurrency,
     settingsOpen,
   ]);
@@ -211,6 +214,8 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
     setEditName,
     editCurrency,
     setEditCurrency,
+    editSimplifyDebts,
+    setEditSimplifyDebts,
     manageError,
     setManageError,
     manageBusy,

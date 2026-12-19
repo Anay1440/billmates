@@ -2,9 +2,11 @@ import { Mail, UserMinus } from "lucide-react";
 import { useMemo } from "react";
 import { IconButton } from "../common/ActionButton";
 import { MemberCombobox } from "../components/MemberCombobox";
+import { useAuth } from "../context/AuthContext";
 import type { GroupsPageModel } from "./useGroupsPageModel";
 
 export function GroupMembers({ model }: { model: GroupsPageModel }) {
+  const { sendFriendRequest } = useAuth();
   const {
     account,
     friends,
@@ -51,7 +53,11 @@ export function GroupMembers({ model }: { model: GroupsPageModel }) {
             friends={friends}
             existingUids={existingUids}
             busy={manageBusy}
+            requireFriendship
             discoverProfile={discoverProfile}
+            onSendFriendRequest={async (profile) => {
+              await sendFriendRequest({ targetUid: profile.uid });
+            }}
             onSelectMember={(member) => handleAddMemberPayload(member)}
           />
         </div>

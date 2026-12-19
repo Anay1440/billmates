@@ -56,6 +56,26 @@ export function linkedFriendUids(
   return uids;
 }
 
+export type RemoteFriendStatus =
+  | "accepted"
+  | "pending_outgoing"
+  | "pending_incoming"
+  | "none";
+
+export function friendStatusForUid(
+  friends: readonly FriendshipRecord[],
+  currentUid: string,
+  targetUid: string,
+): RemoteFriendStatus {
+  const match = friends.find(
+    (record) =>
+      record.senderUid === targetUid || record.recipientUid === targetUid,
+  );
+  if (!match || match.status === "declined") return "none";
+  if (match.status === "accepted") return "accepted";
+  return match.senderUid === currentUid ? "pending_outgoing" : "pending_incoming";
+}
+
 export function shouldLookupProfile(query: string): boolean {
   const trimmed = query.trim();
   if (!trimmed) return false;

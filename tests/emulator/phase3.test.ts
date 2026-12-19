@@ -294,6 +294,18 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
       }),
     ]);
 
+    const fr = await callFunction<Record<string, unknown>, { pairId: string }>(
+      "sendFriendRequest",
+      anay.idToken,
+      { targetUid: priya.uid },
+    );
+    if (!fr.ok) throw new Error(fr.message);
+    const accept = await callFunction("respondFriendRequest", priya.idToken, {
+      pairId: fr.result.pairId,
+      decision: "accept",
+    });
+    if (!accept.ok) throw new Error(accept.message);
+
     const goaRes = await callFunction<
       Record<string, unknown>,
       {

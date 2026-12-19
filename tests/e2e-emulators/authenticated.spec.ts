@@ -143,11 +143,12 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await expect(page).toHaveURL(/\/app\/groups/);
   await page.getByRole("link", { name: "New group" }).click();
   await page.getByLabel("Group name").fill("Goa trip");
-  const simplify = page.getByRole("checkbox", { name: /Simplify group debts/ });
+  const simplify = page.getByRole("switch", { name: "Simplify debts" });
   await expect(simplify).toBeChecked();
   await simplify.press("Space");
   await expect(simplify).not.toBeChecked();
   await simplify.click();
+  await expect(simplify).toBeChecked();
   await page
     .getByRole("button", { name: "+ Add Priya & Dev (test members)" })
     .click();
@@ -169,6 +170,26 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await expect(
     page.getByRole("heading", { name: "Who owes whom" }),
   ).toHaveCount(0);
+  const settingsSimplify = page.getByRole("switch", { name: "Simplify debts" });
+  await expect(settingsSimplify).toBeChecked();
+  await settingsSimplify.click();
+  await expect(settingsSimplify).not.toBeChecked();
+  await expect(page.getByText(/Simplified debts/)).toBeVisible();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/Direct debts/)).toBeVisible();
+  await page
+    .getByRole("region", { name: "Selected group details" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  await expect(settingsSimplify).not.toBeChecked();
+  await settingsSimplify.click();
+  await expect(settingsSimplify).toBeChecked();
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByText(/Simplified debts/)).toBeVisible();
+  await page
+    .getByRole("region", { name: "Selected group details" })
+    .getByRole("button", { name: "Settings" })
+    .click();
   expect(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBe(true);
@@ -507,6 +528,14 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     await expect(page.getByText("Profile picture removed.")).toBeVisible();
     await friend.bringToFront();
     await expect(friendPhoto).toHaveCount(0);
+    await friend.getByRole("button", { name: /^Remove / }).click();
+    await expect(
+      friend.getByRole("alertdialog", { name: /^Remove .+\?$/ }),
+    ).toBeVisible();
+    await friend.getByRole("button", { name: "Remove friend" }).click();
+    await expect(friend.getByText("Your friends (0)")).toBeVisible({
+      timeout: 10000,
+    });
   } finally {
     await peer.close();
   }
