@@ -1,6 +1,14 @@
+import { useState } from "react";
 import { ArrowLeft, ChevronRight, Plus } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import {
+  GROUP_FILTER_OPTIONS,
+  filterGroupsByStatus,
+  getGroupEmptyMessage,
+  isActiveGroupMember,
+  type GroupFilter,
+} from "../common/groupFilters";
 import { formatGroupSubtitle } from "../common/personalGroup";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { LedgerFilterSheet } from "../components/LedgerFilterSheet";
@@ -18,6 +26,7 @@ export function GroupsPage(props: Parameters<typeof useGroupsPageModel>[0]) {
 }
 function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
   const model = useGroupsPageModel(props);
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>("active");
   const {
     groupId,
     account,
@@ -52,6 +61,7 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
     categories,
     deletedCount,
   } = model;
+  const filteredGroups = filterGroupsByStatus(displayGroups, account.uid, groupFilter);
   return (
     <div className="space-y-6">
       {!groupId && !createOpen && (
@@ -65,14 +75,35 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
               New group
             </Link>
           </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter groups">
+            {GROUP_FILTER_OPTIONS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                aria-pressed={groupFilter === tab.id}
+                onClick={() => setGroupFilter(tab.id)}
+                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                  groupFilter === tab.id
+                    ? "border-[var(--bm-accent)] bg-[var(--bm-accent-soft)] text-[var(--bm-accent)]"
+                    : "border-[var(--bm-border)] bg-[var(--bm-surface)] text-[var(--bm-text-muted)]"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
           {groupsLoading ? (
             <div className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 text-sm text-[var(--bm-text-muted)]">
               Loading groups…
             </div>
+          ) : filteredGroups.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 text-center text-sm text-[var(--bm-text-muted)]">
+              {getGroupEmptyMessage(groupFilter)}
+            </div>
           ) : (
             <nav aria-label="Group list" className="bm-directory">
-              {displayGroups.map((group) => {
-                const isFormerMember = !(group.activeMemberUids ?? group.memberUids).includes(account.uid);
+              {filteredGroups.map((group) => {
+                const isFormerMember = !isActiveGroupMember(group, account.uid);
                 return (
                   <Link key={group.groupId} to={"/app/groups/" + group.groupId}>
                     <UserAvatar displayName={group.name} avatarUrl={group.avatarUrl} />

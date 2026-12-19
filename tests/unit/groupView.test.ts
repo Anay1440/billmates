@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { GroupSummary, UserAccount } from "../../packages/schemas/src";
 import {
+  filterGroupsByStatus,
+  getGroupEmptyMessage,
+  isActiveGroupMember,
+} from "../../apps/web/src/common/groupFilters";
+import {
   buildPersonalGroup,
   formatGroupSubtitle,
   isPersonalGroupId,
@@ -96,5 +101,73 @@ describe("personal group", () => {
     expect(formatGroupSubtitle(personal, true)).toBe("Only you · INR · Private");
     expect(formatGroupSubtitle(sharedGroup)).toBe("2 members · INR");
     expect(formatGroupSubtitle(sharedGroup, true)).toBe("2 members · INR · Simplified debts");
+  });
+});
+
+describe("group status filters", () => {
+  const base = {
+    defaultCurrency: "INR" as const,
+    simplifyDebts: true,
+    memberUids: ["user_1", "user_2"],
+    memberCount: 2,
+    createdBy: "user_1",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-02T00:00:00.000Z",
+  };
+  const activeGroup: GroupSummary = {
+    ...base,
+    groupId: "active",
+    name: "Active Trip",
+    archived: false,
+    activeMemberUids: ["user_1", "user_2"],
+  };
+  const archivedGroup: GroupSummary = {
+    ...base,
+    groupId: "archived",
+    name: "Archived Trip",
+    archived: true,
+    activeMemberUids: ["user_1", "user_2"],
+  };
+  const formerGroup: GroupSummary = {
+    ...base,
+    groupId: "former",
+    name: "Former Trip",
+    archived: false,
+    activeMemberUids: ["user_2"],
+  };
+  const archivedFormerGroup: GroupSummary = {
+    ...base,
+    groupId: "archived_former",
+    name: "Archived Former Trip",
+    archived: true,
+    activeMemberUids: ["user_2"],
+  };
+  const all = [activeGroup, archivedGroup, formerGroup, archivedFormerGroup];
+
+  it("filters active, archived, former and all groups accurately", () => {
+    expect(isActiveGroupMember(activeGroup, "user_1")).toBe(true);
+    expect(isActiveGroupMember(formerGroup, "user_1")).toBe(false);
+    expect(filterGroupsByStatus(all, "user_1", "active").map((g) => g.groupId)).toEqual(["active"]);
+    expect(filterGroupsByStatus(all, "user_1", "archived").map((g) => g.groupId)).toEqual([
+      "archived",
+      "archived_former",
+    ]);
+    expect(filterGroupsByStatus(all, "user_1", "former").map((g) => g.groupId)).toEqual([
+      "former",
+      "archived_former",
+    ]);
+    expect(filterGroupsByStatus(all, "user_1", "all").map((g) => g.groupId)).toEqual([
+      "active",
+      "archived",
+      "former",
+      "archived_former",
+    ]);
+  });
+
+  it("provides clear empty-state messages for every filter", () => {
+    expect(getGroupEmptyMessage("active")).toBe("No active groups.");
+    expect(getGroupEmptyMessage("archived")).toBe("No archived groups.");
+    expect(getGroupEmptyMessage("former")).toBe("No former groups.");
+    expect(getGroupEmptyMessage("all")).toBe("No groups yet.");
   });
 });

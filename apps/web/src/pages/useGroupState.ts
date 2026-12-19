@@ -12,6 +12,7 @@ import { type QuerySnapshot } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useExchangeRates } from "../common/useExchangeRates";
+import { isActiveGroupMember } from "../common/groupFilters";
 import { isPersonalGroupId, withPersonalGroup } from "../common/personalGroup";
 import { useAppShell } from "../components/AppShell";
 import { useAuth } from "../context/AuthContext";
@@ -50,9 +51,7 @@ export function useGroupState({
   const { createOpen, selectedGroup } = resolveGroupView(displayGroups, groupId, searchParams.get("create"));
   const isPersonalGroup = selectedGroup ? isPersonalGroupId(selectedGroup.groupId) : false;
 
-  const isActiveMember = selectedGroup
-    ? (selectedGroup.activeMemberUids ?? selectedGroup.memberUids).includes(account.uid)
-    : false;
+  const isActiveMember = selectedGroup ? isActiveGroupMember(selectedGroup, account.uid) : false;
 
   const { isOnline, pendingDrafts, syncing, recordSnapshot, syncNow, retryNeedsReviewDraft, discardDraft } =
     useOffline();

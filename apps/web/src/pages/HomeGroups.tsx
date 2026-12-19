@@ -1,10 +1,12 @@
 import { Link } from "react-router";
+import { filterGroupsByStatus } from "../common/groupFilters";
 import { formatGroupSubtitle } from "../common/personalGroup";
 import { UserAvatar } from "../common/UserAvatar";
 import type { HomePageModel } from "./useHomePageModel";
 
 export function HomeGroups({ model }: { model: HomePageModel }) {
-  const { displayGroups, groupsLoading, formatGroupBalanceLabel } = model;
+  const { account, displayGroups, groupsLoading, formatGroupBalanceLabel } = model;
+  const activeGroups = filterGroupsByStatus(displayGroups, account.uid, "active");
   return (
     <section aria-labelledby="home-groups-heading" className="space-y-3">
       <div className="flex items-center justify-between">
@@ -22,7 +24,7 @@ export function HomeGroups({ model }: { model: HomePageModel }) {
         </div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {displayGroups.slice(0, 4).map((group) => (
+          {activeGroups.slice(0, 4).map((group) => (
             <Link
               key={group.groupId}
               to={`/app/groups/${group.groupId}`}

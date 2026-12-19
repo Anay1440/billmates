@@ -1,5 +1,5 @@
 import { Archive, ArchiveRestore, LogOut, Plus, Settings2 } from "lucide-react";
-import { IconButton } from "../common/ActionButton";
+import { ActionIcon, IconButton } from "../common/ActionButton";
 import { formatGroupSubtitle } from "../common/personalGroup";
 import { UserAvatar } from "../common/UserAvatar";
 import { GroupBalances } from "./GroupBalances";
@@ -126,16 +126,16 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
           <span className="text-[var(--bm-text-muted)]">
             This group is archived. Expenses, edits, repayments and membership changes are paused.
           </span>
-          <IconButton
-            label="Unarchive group"
-            showLabelOnDesktop
-            icon={ArchiveRestore}
-            size={16}
-            variant="primary"
-            disabled={manageBusy}
-            loading={manageAction === "unarchive"}
+          <button
+            type="button"
+            disabled={manageBusy || manageAction === "unarchive"}
+            aria-busy={manageAction === "unarchive" || undefined}
             onClick={() => void handleUnarchive()}
-          />
+            className="inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-xl bg-[var(--bm-accent)] px-3 text-xs font-semibold text-[var(--bm-on-accent)] transition-colors hover:bg-[var(--bm-accent-hover)] cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <ActionIcon icon={ArchiveRestore} loading={manageAction === "unarchive"} size={16} />
+            <span className="whitespace-nowrap">Unarchive group</span>
+          </button>
         </div>
       ) : null}
 
