@@ -1,3 +1,4 @@
+import { isPersonalGroupId } from "@billmates/core";
 import type { GroupMember, GroupSummary } from "@billmates/schemas";
 import {
   groupActionInputSchema,
@@ -23,6 +24,12 @@ async function transitionMemberToFormer(args: {
   approvalId?: string;
   approvalAction: "remove_member" | "leave_group";
 }): Promise<{ group: GroupSummary; member: GroupMember }> {
+  if (isPersonalGroupId(args.groupId)) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Cannot leave or remove members from the Personal group.",
+    );
+  }
   const now = new Date().toISOString();
 
   const txOutcome = await db.runTransaction(async (tx) => {

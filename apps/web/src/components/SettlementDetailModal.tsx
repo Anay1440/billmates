@@ -182,7 +182,7 @@ export function SettlementDetailModal({
               <input
                 autoComplete="off"
                 id="edit-settlement-amount"
-                type="text"
+                type="search"
                 inputMode="decimal"
                 value={amount}
                 onChange={(e) => {
@@ -204,7 +204,7 @@ export function SettlementDetailModal({
               <input
                 autoComplete="off"
                 id="edit-settlement-note"
-                type="text"
+                type="search"
                 maxLength={240}
                 placeholder="Optional note (e.g. UPI, cash)"
                 value={note}

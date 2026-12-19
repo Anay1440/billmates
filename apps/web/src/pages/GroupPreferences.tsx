@@ -9,6 +9,7 @@ import type { GroupsPageModel } from "./useGroupsPageModel";
 export function GroupPreferences({ model }: { model: GroupsPageModel }) {
   const {
     selectedGroup,
+    isPersonalGroup,
     members,
     membersLoading,
     setSettingsTab,
@@ -23,6 +24,25 @@ export function GroupPreferences({ model }: { model: GroupsPageModel }) {
     handleSaveGroupSettings,
   } = model;
   if (!selectedGroup) return null;
+  if (isPersonalGroup) {
+    return (
+      <div className="space-y-4 border-t border-[var(--bm-border)] pt-5">
+        <div>
+          <h2 className="text-lg font-bold">Personal group settings</h2>
+          <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
+            Your Personal group is always available for solo expenses. It cannot be renamed, deleted, or
+            have other people added, but you can customize its icon.
+          </p>
+        </div>
+        <PictureEditor
+          key={selectedGroup.groupId}
+          name={selectedGroup.name}
+          groupId={selectedGroup.groupId}
+          avatarUrl={selectedGroup.avatarUrl}
+        />
+      </div>
+    );
+  }
   return (
     <div className="space-y-4 border-t border-[var(--bm-border)] pt-5">
       <div>
@@ -51,7 +71,7 @@ export function GroupPreferences({ model }: { model: GroupsPageModel }) {
               <input
                 autoComplete="off"
                 id="edit-group-name"
-                type="text"
+                type="search"
                 value={editName}
                 onChange={(e) => setEditName(e.target.value)}
                 className="w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2 text-xs"

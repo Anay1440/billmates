@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const mcpApprovalActionSchema = z.enum([
   "delete_expense",
+  "delete_attachment",
   "remove_member",
   "leave_group",
   "archive_group",

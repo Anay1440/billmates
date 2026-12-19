@@ -10,6 +10,7 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
   const {
     openAddExpense,
     selectedGroup,
+    isPersonalGroup,
     isActiveMember,
     isOnline,
     pendingDrafts,
@@ -39,15 +40,19 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
   return (
     <>
       <PendingDraftsList
-        drafts={pendingDrafts.filter((d) => d.displaySummary.groupId === selectedGroup.groupId)}
+        drafts={pendingDrafts.filter((d) =>
+          isPersonalGroup
+            ? d.displaySummary.scopeType === "personal"
+            : d.displaySummary.groupId === selectedGroup.groupId,
+        )}
         isOnline={isOnline}
         syncing={syncing}
         onSyncNow={() => void syncNow(true)}
         onRetryDraft={(id) => void retryNeedsReviewDraft(id)}
         onEditDraft={(draft) =>
           openAddExpense({
-            groupId: draft.payload.groupId ?? selectedGroup.groupId,
-            scopeType: draft.payload.scopeType,
+            groupId: isPersonalGroup ? null : (draft.payload.groupId ?? selectedGroup.groupId),
+            scopeType: isPersonalGroup ? "personal" : draft.payload.scopeType,
             editingDraft: draft,
           })
         }
@@ -183,7 +188,9 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
               ? "No matching entries loaded."
               : ledger.hiddenDeletedCount > 0
                 ? "No active entries loaded. Turn on deleted & undone records in Filters to view them."
-                : "No expenses or repayments recorded yet."}
+                : isPersonalGroup
+                  ? "No personal expenses recorded yet."
+                  : "No expenses or repayments recorded yet."}
           </p>
         ) : (
           <GroupHistory model={model} />

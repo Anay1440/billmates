@@ -87,7 +87,8 @@ export function GuestInvitation({ model }: { model: GroupsPageModel }) {
               <input
                 autoComplete="off"
                 id="guest-invite-email"
-                type="email"
+                type="search"
+                inputMode="email"
                 required
                 value={inviteEmail}
                 onChange={(e) => setInviteEmail(e.target.value)}

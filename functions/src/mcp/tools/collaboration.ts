@@ -15,6 +15,8 @@ import {
   isGroupAllowed,
   loadAuthorizedGroup,
 } from "../../common/mcpHelpers";
+import { receiptErrorResult } from "../../common/receiptErrors";
+import { registerAttachmentTools } from "./attachmentManagement";
 import { resolveMcpAttachment } from "./receipts";
 
 import {
@@ -63,6 +65,7 @@ export function registerCollaborationTools(ctx: McpToolContext): void {
     return { ok: true, expense, isActiveMember: false };
   }
 
+  registerAttachmentTools(ctx, authorizeExpenseRead);
   server.registerTool(
     "add_attachment",
     {
@@ -70,7 +73,7 @@ export function registerCollaborationTools(ctx: McpToolContext): void {
       description:
         "Attach an image or PDF receipt to an existing expense using a receiptId from upload_receipt, inline dataBase64 (base64 bytes or data URL), a supported client fileUrl, or generate a signed-in BillMates upload link (Attachment pending until upload completes).",
       inputSchema: mcpAttachmentInputSchema.extend({
-        expenseId: z.string().min(1),
+        expenseId: z.string().regex(/^[^/]+$/),
       }),
       annotations: { readOnlyHint: false },
     },
@@ -101,6 +104,8 @@ export function registerCollaborationTools(ctx: McpToolContext): void {
             structuredContent: {
               attachment: resolved.attachment,
               status: "pending",
+              reason: resolved.reason,
+              requiresUserAction: true,
               uploadUrl: resolved.pendingUploadUrl,
             },
           };
@@ -115,12 +120,11 @@ export function registerCollaborationTools(ctx: McpToolContext): void {
           structuredContent: {
             attachment: resolved.attachment,
             status: resolved.attachment.status,
+            requiresUserAction: false,
           },
         };
       } catch (err) {
-        return errResult(
-          err instanceof Error ? err.message : "Could not attach receipt.",
-        );
+        return receiptErrorResult(err);
       }
     },
   );

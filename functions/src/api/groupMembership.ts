@@ -1,3 +1,4 @@
+import { isPersonalGroupId } from "@billmates/core";
 import type { GroupMember, GroupSummary } from "@billmates/schemas";
 import {
   addGroupMemberInputSchema,
@@ -23,6 +24,12 @@ export async function executeUpdateGroup(args: {
   rawInput: unknown;
 }): Promise<GroupSummary> {
   const input = parseInput(updateGroupInputSchema, args.rawInput);
+  if (isPersonalGroupId(input.groupId)) {
+    throw new HttpsError(
+      "failed-precondition",
+      "The Personal group cannot be renamed or modified.",
+    );
+  }
   const now = new Date().toISOString();
 
   return db.runTransaction(async (tx) => {
@@ -61,6 +68,12 @@ export async function executeAddGroupMember(args: {
   rawInput: unknown;
 }): Promise<{ group: GroupSummary; member: GroupMember }> {
   const input = parseInput(addGroupMemberInputSchema, args.rawInput);
+  if (isPersonalGroupId(input.groupId)) {
+    throw new HttpsError(
+      "failed-precondition",
+      "Nobody can be added to the Personal group.",
+    );
+  }
   const now = new Date().toISOString();
 
   return db.runTransaction(async (tx) => {

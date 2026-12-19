@@ -228,6 +228,7 @@ export function SettleModal({
                 <input
                   autoComplete="off"
                   id="settle-amount"
+                  type="search"
                   inputMode="decimal"
                   required
                   value={amount}
@@ -267,7 +268,7 @@ export function SettleModal({
             <input
               autoComplete="off"
               id="settle-note"
-              type="text"
+              type="search"
               maxLength={160}
               value={note}
               onChange={(e) => setNote(e.target.value)}

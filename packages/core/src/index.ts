@@ -147,6 +147,16 @@ export function normalizeUsername(raw: string): string {
   return raw.trim().replace(/^@+/, "").toLowerCase();
 }
 
+export const PERSONAL_GROUP_PREFIX = "personal_";
+
+export function personalGroupId(uid: string): string {
+  return `${PERSONAL_GROUP_PREFIX}${uid}`;
+}
+
+export function isPersonalGroupId(groupId: string | null | undefined): boolean {
+  return typeof groupId === "string" && groupId.startsWith(PERSONAL_GROUP_PREFIX) && groupId.length > PERSONAL_GROUP_PREFIX.length;
+}
+
 export * from "./common/objects";
 export * from "./ledger";
 export * from "./recurrence";

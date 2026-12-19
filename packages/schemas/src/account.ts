@@ -124,6 +124,7 @@ export const userAccountSchema = z.object({
   themeAccent: themeAccentSchema,
   appearanceMode: appearanceModeSchema,
   avatarUrl: z.string().nullable(),
+  personalGroupAvatarUrl: z.string().nullable().optional(),
   onboardingCompleted: z.literal(true),
   accountStatus: accountStatusSchema.default("active"),
   pushOptIn: z.boolean().default(false),

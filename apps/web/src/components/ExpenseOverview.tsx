@@ -1,6 +1,5 @@
 import { formatMinorUnits } from "@billmates/core";
 import { ChevronRight, Edit3, History, MessageSquare, Paperclip, Trash2 } from "lucide-react";
-import { IconButton } from "../common/ActionButton";
 import { displayExpenseTime } from "../common/expenseTime";
 import type { ExpenseDetailModalModel } from "./useExpenseDetailModalModel";
 import { UserAvatar } from "../common/UserAvatar";
@@ -174,23 +173,25 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
 
       {canModify ? (
         <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--bm-border)] pt-3">
-          <IconButton
-            label="Delete"
-            icon={Trash2}
-            size={15}
-            variant="danger"
+          <button
+            type="button"
             onClick={() => setConfirmOpen(true)}
-          />
-          <IconButton
-            label="Edit expense"
-            icon={Edit3}
-            size={15}
-            variant="primary"
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--bm-negative)] px-3.5 text-sm font-semibold text-[var(--bm-negative)] transition-colors hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
+          >
+            <Trash2 size={15} aria-hidden="true" />
+            <span>Delete</span>
+          </button>
+          <button
+            type="button"
             onClick={() => {
               onClose();
               onEdit(expense);
             }}
-          />
+            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--bm-accent)] px-3.5 text-sm font-semibold text-[var(--bm-on-accent)] transition-colors hover:bg-[var(--bm-accent-hover)] cursor-pointer"
+          >
+            <Edit3 size={15} aria-hidden="true" />
+            <span>Edit expense</span>
+          </button>
         </div>
       ) : null}
     </>

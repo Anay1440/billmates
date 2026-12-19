@@ -153,6 +153,7 @@ export function LandingPage() {
               <span>₹</span>
               <input
                 id="amount"
+                type="search"
                 aria-invalid={!parsed.success}
                 aria-describedby="split-result"
                 inputMode="decimal"

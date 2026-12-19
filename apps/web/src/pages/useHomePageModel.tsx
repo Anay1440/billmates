@@ -8,6 +8,7 @@ import {
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { useEffect, useState } from "react";
 import { formatMultiCurrencySum, formatSignedMultiCurrency } from "../common/multiCurrency";
+import { isPersonalGroupId, withPersonalGroup } from "../common/personalGroup";
 import { useExchangeRates } from "../common/useExchangeRates";
 import { useAppShell } from "../components/AppShell";
 import { getServices } from "../firebase";
@@ -151,6 +152,7 @@ export function useHomePageModel() {
   const activeRecentExpenses = recentExpenses.filter((expense) => expense.status !== "deleted").slice(0, 10);
 
   function formatGroupBalanceLabel(groupId: string): string {
+    if (isPersonalGroupId(groupId)) return "Private";
     const groupBalances = balances.filter((b) => b.groupId === groupId && b.netMinor !== 0);
     if (groupBalances.length === 0) return "Settled";
     const formatted = formatSignedMultiCurrency({
@@ -170,9 +172,12 @@ export function useHomePageModel() {
     ? groups.find((g) => g.groupId === inspectedExpense.groupId)
     : null;
 
+  const displayGroups = withPersonalGroup(account, groups);
+
   return {
     account,
     groups,
+    displayGroups,
     groupsLoading,
     openAddExpense,
     isOnline,

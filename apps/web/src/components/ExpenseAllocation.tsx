@@ -106,7 +106,7 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
                     </span>
                     <input
                       autoComplete="off"
-                      type="text"
+                      type="search"
                       inputMode="decimal"
                       aria-label={`Exact share for ${person?.displayName ?? pid}`}
                       value={exactInput[pid] ?? ""}

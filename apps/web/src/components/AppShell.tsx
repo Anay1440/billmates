@@ -200,7 +200,7 @@ function SessionShell() {
         <main
           ref={mainRef}
           tabIndex={-1}
-          className="outline-none mx-auto w-full max-w-5xl flex-1 px-4 py-5 pb-[calc(6rem+env(safe-area-inset-bottom))] sm:px-6 md:py-8 md:pb-10"
+          className="outline-none mx-auto w-full max-w-5xl flex-1 px-4 py-5 pb-[calc(6.5rem+env(safe-area-inset-bottom))] sm:px-6 md:py-8 md:pb-10"
         >
           {!isOnline || pendingDrafts.length > 0 || storageWarning ? (
             <div

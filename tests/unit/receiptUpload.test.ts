@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { fetchReceipt } from "../../functions/src/api/fetchReceipt";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { decodeBase64Attachment } from "../../functions/src/common/attachmentValidation";
 import {
   mcpAttachmentInputSchema,
@@ -39,17 +40,24 @@ describe("MCP receipt base64 upload validation & schemas", () => {
 
   it("rejects MIME mismatches, invalid magic bytes, malformed base64 and unsupported types", () => {
     const pngDataUrl = `data:image/png;base64,${VALID_PNG_BYTES.toString("base64")}`;
-    expect(decodeBase64Attachment(pngDataUrl, "application/pdf").ok).toBe(false);
+    expect(decodeBase64Attachment(pngDataUrl, "application/pdf").ok).toBe(
+      false,
+    );
     expect(
-      decodeBase64Attachment(Buffer.from("not a png").toString("base64"), "image/png").ok,
+      decodeBase64Attachment(
+        Buffer.from("not a png").toString("base64"),
+        "image/png",
+      ).ok,
     ).toBe(false);
-    expect(decodeBase64Attachment("!!!not-base64!!!", "image/png").ok).toBe(false);
+    expect(decodeBase64Attachment("!!!not-base64!!!", "image/png").ok).toBe(
+      false,
+    );
     expect(
       decodeBase64Attachment("data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=").ok,
     ).toBe(false);
-    expect(
-      decodeBase64Attachment(VALID_PNG_BYTES.toString("base64")).ok,
-    ).toBe(false);
+    expect(decodeBase64Attachment(VALID_PNG_BYTES.toString("base64")).ok).toBe(
+      false,
+    );
   });
 
   it("validates staged receipt and MCP attachment input schemas", () => {
@@ -82,5 +90,69 @@ describe("MCP receipt base64 upload validation & schemas", () => {
         updatedAt: new Date().toISOString(),
       }).success,
     ).toBe(true);
+  });
+});
+
+describe("native chat file downloads", () => {
+  const url = "https://files.oaiusercontent.com/synthetic";
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("infers missing metadata from the original file and prohibits redirects", async () => {
+    const fetchMock = vi.fn(async () => new Response(VALID_PNG_BYTES));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await fetchReceipt(url)).toEqual({
+      contentType: "image/png",
+      bytes: VALID_PNG_BYTES,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      url,
+      expect.objectContaining({ redirect: "error" }),
+    );
+    await expect(fetchReceipt(url, "application/pdf")).rejects.toMatchObject({
+      reason: "INVALID_FILE_FORMAT",
+    });
+  });
+
+  it("rejects untrusted inputs before requesting any bytes", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    for (const file of [
+      "https://127.0.0.1/",
+      "https://chatgpt.com:1234/a",
+      "https://user@chatgpt.com/a",
+      "https://files.oaiusercontent.com.example.org/",
+    ]) {
+      await expect(fetchReceipt(file)).rejects.toMatchObject({
+        reason: "FILE_URL_NOT_TRUSTED",
+      });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes expired references, transport errors, oversized files and invalid content", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(new Response(null, { status: 410 }))
+        .mockRejectedValueOnce(new Error("sensitive signed URL"))
+        .mockResolvedValueOnce(
+          new Response(new Uint8Array(10 * 1024 * 1024 + 1)),
+        )
+        .mockResolvedValueOnce(new Response("not a receipt")),
+    );
+    for (const reason of [
+      "FILE_URL_EXPIRED",
+      "FILE_DOWNLOAD_FAILED",
+      "FILE_TOO_LARGE",
+      "INVALID_FILE_FORMAT",
+    ]) {
+      await expect(fetchReceipt(url)).rejects.toMatchObject({
+        reason,
+        message: expect.not.stringContaining("sensitive"),
+      });
+    }
   });
 });

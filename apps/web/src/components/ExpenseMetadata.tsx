@@ -91,7 +91,7 @@ export function ExpenseMetadata({ model }: { model: AddExpenseSheetModel }) {
         {category === "__custom__" || !allCategoryOptions.includes(category) ? (
           <input
             autoComplete="off"
-            type="text"
+            type="search"
             aria-label="Custom category name"
             maxLength={40}
             value={category === "__custom__" ? customCategoryInput : category}
@@ -112,7 +112,7 @@ export function ExpenseMetadata({ model }: { model: AddExpenseSheetModel }) {
         <input
           autoComplete="off"
           id="sheet-tags"
-          type="text"
+          type="search"
           value={tagsInput}
           onChange={(e) => setTagsInput(e.target.value)}
           placeholder="morning, work"

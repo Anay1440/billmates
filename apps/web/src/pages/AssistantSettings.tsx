@@ -1,26 +1,41 @@
 import { Link2Off, RefreshCw } from "lucide-react";
 import { IconButton, Spinner } from "../common/ActionButton";
+import { AssistantSetup } from "../components/AssistantSetup";
 import type { SettingsPageModel } from "./useSettingsPageModel";
 
 export function AssistantSettings({ model }: { model: SettingsPageModel }) {
   const { loadingConnections, connectionError, connections, revokingId, handleRevokeConnection } = model;
   return (
-    <>
+    <div className="space-y-4">
       <section
         aria-labelledby="settings-connected-apps-heading"
         className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6"
       >
-        <h1 id="settings-connected-apps-heading" className="text-base font-bold">
-          Connected apps (MCP)
-        </h1>
-        <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
-          Inspect connected AI assistants, their permissions and allowed groups, and revoke access at any
-          time.
-        </p>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h1 id="settings-connected-apps-heading" className="text-base font-bold">
+              Connected apps (MCP)
+            </h1>
+            <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
+              Inspect connected AI assistants, their permissions and allowed groups, and revoke access at any
+              time.
+            </p>
+          </div>
+          <IconButton
+            label="Refresh connections"
+            icon={RefreshCw}
+            size={15}
+            disabled={loadingConnections || !!revokingId}
+            loading={loadingConnections}
+            onClick={model.refreshConnections}
+          />
+        </div>
 
         {connectionError && <p role="alert">{connectionError}</p>}
         {loadingConnections && !connections.length ? (
-          <p role="status">Loading connections…</p>
+          <p role="status" className="mt-4 text-sm text-[var(--bm-text-muted)]">
+            Loading connections…
+          </p>
         ) : connections.length === 0 ? (
           connectionError ? null : (
             <p className="mt-4 text-sm text-[var(--bm-text-muted)]">No assistants connected yet.</p>
@@ -70,8 +85,8 @@ export function AssistantSettings({ model }: { model: SettingsPageModel }) {
             ))}
           </ul>
         )}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {model.hasMoreConnections && (
+        {model.hasMoreConnections && (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
             <button
               type="button"
               disabled={loadingConnections || !!revokingId}
@@ -82,17 +97,19 @@ export function AssistantSettings({ model }: { model: SettingsPageModel }) {
               {loadingConnections ? <Spinner size={13} /> : null}
               <span>Load more connections</span>
             </button>
-          )}
-          <IconButton
-            label="Refresh connections"
-            icon={RefreshCw}
-            size={15}
-            disabled={loadingConnections || !!revokingId}
-            loading={loadingConnections}
-            onClick={model.refreshConnections}
-          />
-        </div>
+          </div>
+        )}
       </section>
-    </>
+
+      <section
+        aria-labelledby="settings-add-connected-app-heading"
+        className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6"
+      >
+        <h2 id="settings-add-connected-app-heading" className="text-base font-bold">
+          Add another connected app
+        </h2>
+        <AssistantSetup />
+      </section>
+    </div>
   );
 }

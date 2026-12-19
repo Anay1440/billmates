@@ -12,6 +12,7 @@ import { type QuerySnapshot } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useExchangeRates } from "../common/useExchangeRates";
+import { isPersonalGroupId, withPersonalGroup } from "../common/personalGroup";
 import { useAppShell } from "../components/AppShell";
 import { useAuth } from "../context/AuthContext";
 import { useOffline } from "../offline/OfflineContext";
@@ -36,7 +37,9 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
     discoverProfile,
   } = useAuth();
 
-  const { createOpen, selectedGroup } = resolveGroupView(groups, groupId, searchParams.get("create"));
+  const displayGroups = withPersonalGroup(account, groups);
+  const { createOpen, selectedGroup } = resolveGroupView(displayGroups, groupId, searchParams.get("create"));
+  const isPersonalGroup = selectedGroup ? isPersonalGroupId(selectedGroup.groupId) : false;
 
   const isActiveMember = selectedGroup
     ? (selectedGroup.activeMemberUids ?? selectedGroup.memberUids).includes(account.uid)
@@ -135,6 +138,7 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
     account,
     friends,
     groups,
+    displayGroups,
     groupsLoading,
     openAddExpense,
     createGroup,
@@ -148,6 +152,7 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
     discoverProfile,
     createOpen,
     selectedGroup,
+    isPersonalGroup,
     isActiveMember,
     isOnline,
     pendingDrafts,

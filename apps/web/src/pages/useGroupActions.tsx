@@ -16,6 +16,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     unarchiveGroup,
     createInvitation,
     selectedGroup,
+    isPersonalGroup,
     groupName,
     setGroupName,
     groupCurrency,
@@ -114,7 +115,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
 
   async function handleSaveGroupSettings(event: FormEvent) {
     event.preventDefault();
-    if (!selectedGroup) return;
+    if (!selectedGroup || isPersonalGroup) return;
     setManageError(null);
     setManageBusy(true);
     setManageAction("save");
@@ -136,7 +137,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
   }
 
   async function handleAddMemberPayload(member: GroupMemberInput) {
-    if (!selectedGroup) return;
+    if (!selectedGroup || isPersonalGroup) return;
     setManageError(null);
     setManageBusy(true);
     setManageAction(member.kind === "guest" ? "add-guest" : "add-user");

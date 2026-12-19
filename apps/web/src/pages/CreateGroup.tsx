@@ -72,6 +72,7 @@ export function CreateGroup({ model }: { model: GroupsPageModel }) {
             <input
               autoComplete="off"
               id="group-name"
+              type="search"
               required
               maxLength={80}
               value={groupName}

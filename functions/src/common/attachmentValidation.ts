@@ -18,7 +18,7 @@ const MAX_BASE64_CHARS = Math.ceil((MAX_ATTACHMENT_BYTES * 4) / 3) + 128;
 export function decodeBase64Attachment(
   raw: string,
   declaredContentType?: AttachmentContentType,
-): { ok: true; bytes: Buffer; contentType: AttachmentContentType } | { ok: false; message: string } {
+): { ok: true; bytes: Buffer; contentType: AttachmentContentType } | { ok: false; message: string; tooLarge?: boolean } {
   const trimmed = raw.trim();
   if (!trimmed) {
     return { ok: false, message: "Receipt data cannot be empty." };
@@ -57,7 +57,7 @@ export function decodeBase64Attachment(
   if (compact.length > MAX_BASE64_CHARS) {
     return {
       ok: false,
-      message: "Receipt exceeds the 10 MB maximum file size.",
+      tooLarge: true, message: "Receipt exceeds the 10 MB maximum file size.",
     };
   }
   if (compact.length % 4 !== 0 || !BASE64_PATTERN.test(compact)) {
@@ -81,6 +81,7 @@ export function decodeBase64Attachment(
   }
 
   const bytes = Buffer.from(compact, "base64");
+  if (bytes.length > MAX_ATTACHMENT_BYTES) return { ok: false, tooLarge: true, message: "Receipt exceeds 10 MB." };
   if (!verifyFileMagicBytes(bytes, resolvedType)) {
     return {
       ok: false,
@@ -144,7 +145,7 @@ export function verifyFileMagicBytes(
 export function isTrustedRemoteFileUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:") return false;
+    if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password) return false;
     return TRUSTED_REMOTE_FILE_HOSTS.has(parsed.hostname.toLowerCase());
   } catch {
     return false;

@@ -9,6 +9,8 @@ import { z } from "zod";
 import { db } from "../../admin";
 import { executeCreateExpense, RateLimitError } from "../../ledger/operations";
 import { loadAuthorizedGroup, loadStandaloneContacts, type NamedEntity } from "../../common/mcpHelpers";
+import { receiptFailure } from "../../common/receiptErrors";
+import { sha256Hex } from "../../common/attachmentValidation";
 import { resolveMcpAttachment } from "./receipts";
 import { resolveExpenseSplit } from "./resolveExpenseSplit";
 import { errResult, type McpToolContext } from "../../common/mcpTools";
@@ -195,17 +197,37 @@ export function registerExpenseCreateTool(ctx: McpToolContext): void {
         }> = [];
         const attachmentNotes: string[] = [];
 
-        for (const att of args.attachments ?? []) {
+        const attachmentResults: Array<{
+          index: number;
+          status: "ready" | "pending" | "failed";
+          attachmentId?: string;
+          fileName?: string;
+          requiresUserAction: boolean;
+          reason?: string;
+          message?: string;
+          uploadUrl?: string;
+        }> = [];
+        for (const [index, att] of (args.attachments ?? []).entries()) {
           try {
             const resolved = await resolveMcpAttachment({
               actorUid: grant.uid,
               grantId: grant.grantId,
               origin,
               expenseId: result.expense.expenseId,
-              item: att,
+              item: att.receiptId || att.uploadId ? att : {
+                ...att, uploadId: sha256Hex(JSON.stringify([grant.grantId, retryKey, index])),
+              },
               fallbackToPendingLink: true,
             });
             attachedRecords.push(resolved.attachment);
+            attachmentResults.push({
+              index,
+              status: resolved.attachment.status,
+              attachmentId: resolved.attachment.attachmentId,
+              fileName: resolved.attachment.fileName,
+              requiresUserAction: !!resolved.pendingUploadUrl,
+              ...(resolved.pendingUploadUrl ? { reason: resolved.reason, uploadUrl: resolved.pendingUploadUrl } : {}),
+            });
             if (resolved.pendingUploadUrl) {
               pendingUploadLinks.push({
                 attachmentId: resolved.attachment.attachmentId,
@@ -215,8 +237,10 @@ export function registerExpenseCreateTool(ctx: McpToolContext): void {
             }
             attachmentNotes.push(resolved.note);
           } catch (attErr) {
+            const failure = receiptFailure(attErr);
+            attachmentResults.push({ index, status: "failed", ...failure, requiresUserAction: true });
             attachmentNotes.push(
-              `Could not attach receipt (${att.receiptId ?? att.fileName ?? "file"}): ${attErr instanceof Error ? attErr.message : "upload failed"}`,
+              `Receipt ${index + 1} failed [${failure.reason}]: ${failure.message} Retry with add_attachment on this expense.`,
             );
           }
         }
@@ -230,7 +254,7 @@ export function registerExpenseCreateTool(ctx: McpToolContext): void {
           content: [{ type: "text", text: textOut }],
           structuredContent: {
             ...result,
-            ...(attachedRecords.length > 0 ? { attachments: attachedRecords, pendingUploadLinks } : {}),
+            ...(attachmentResults.length > 0 ? { expenseSaved: true, attachmentResults, attachments: attachedRecords, pendingUploadLinks } : {}),
           },
         };
       } catch (err) {

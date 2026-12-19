@@ -140,7 +140,8 @@ export function FriendsPage(props: Parameters<typeof useFriendsPageModel>[0]) {
               <form onSubmit={handleCreateGuestInvite} className="space-y-3">
                 <input
                   autoComplete="off"
-                  type="email"
+                  type="search"
+                  inputMode="email"
                   required
                   value={inviteEmail}
                   onChange={(e) => setInviteEmail(e.target.value)}

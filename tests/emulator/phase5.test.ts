@@ -23,6 +23,7 @@ import {
 import { getFirestore } from "firebase-admin/firestore";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { executeStageReceipt } from "../../functions/src/api/stagedReceipts";
 import { executeCreateExpense } from "../../functions/src/ledger/createExpenseCommand";
 import { adminMessaging, db as adminDb } from "../../functions/src/admin";
 import { runRecurringExpensesJob } from "../../functions/src/scheduled/recurring";
@@ -613,6 +614,10 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
         },
       });
       expect(ssrfRes.isError).toBe(true);
+      expect(ssrfRes.structuredContent).toMatchObject({
+        status: "failed",
+        reason: "FILE_URL_NOT_TRUSTED",
+      });
 
       const pendingRes = await client.callTool({
         name: "add_attachment",
@@ -620,7 +625,6 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
           expenseId,
           fileName: "invoice.pdf",
           contentType: "application/pdf",
-          sizeBytes: VALID_PDF_BYTES.length,
         },
       });
       expect(pendingRes.isError).not.toBe(true);
@@ -630,6 +634,10 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
         attachment: { attachmentId: string };
       };
       expect(sc.status).toBe("pending");
+      expect(sc).toMatchObject({
+        reason: "FILE_CONTENT_NOT_PROVIDED",
+        requiresUserAction: true,
+      });
       const token = new URL(sc.uploadUrl).searchParams.get("token")!;
       const pdfUp = await fetch(
         `${hostingBase}/api/attachments/upload?token=${encodeURIComponent(token)}`,
@@ -1036,6 +1044,41 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
     );
   }, 30_000);
 
+  it("stages original native file bytes and replays without refetching the temporary URL", async () => {
+    const url = "https://files.oaiusercontent.com/synthetic-receipt";
+    const fetchOriginal = globalThis.fetch;
+    let downloads = 0;
+    const mock = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async (input, init) => {
+        if (input !== url) return fetchOriginal(input, init);
+        downloads++;
+        return new Response(VALID_PDF_BYTES);
+      });
+    try {
+      const args = {
+        actorUid: anay.uid,
+        grantId: "synthetic",
+        uploadId: runId,
+        fileName: "native.pdf",
+        fileUrl: url,
+      };
+      const { receipt } = await executeStageReceipt(args);
+      expect(receipt).toMatchObject({
+        contentType: "application/pdf",
+        sizeBytes: VALID_PDF_BYTES.length,
+      });
+      expect(JSON.stringify(receipt)).not.toContain(url);
+      expect((await executeStageReceipt(args)).replayed).toBe(true);
+      expect(downloads).toBe(1);
+      await expect(
+        executeStageReceipt({ ...args, grantId: "another" }),
+      ).rejects.toMatchObject({ code: "permission-denied" });
+    } finally {
+      mock.mockRestore();
+    }
+  });
+
   it(
     "supports upload_receipt -> create_expense (receiptId) and inline dataBase64 on add_attachment via MCP",
     async () => {
@@ -1059,6 +1102,30 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
       });
 
       await withMcpClient(accessToken, async (client) => {
+        const descriptor = (await client.listTools()).tools.find(
+          (t) => t.name === "upload_receipt",
+        );
+        expect(descriptor?._meta?.["openai/fileParams"]).toEqual(["file"]);
+        expect(descriptor?.inputSchema.properties?.file).toMatchObject({
+          required: ["download_url", "file_id"],
+          properties: {
+            file_name: { type: "string" },
+            mime_type: { type: "string" },
+          },
+        });
+        const untrusted = await client.callTool({
+          name: "upload_receipt",
+          arguments: {
+            file: {
+              file_id: "synthetic",
+              download_url: "https://example.invalid/file",
+            },
+          },
+        });
+        expect(untrusted.structuredContent).toMatchObject({
+          status: "failed",
+          reason: "FILE_URL_NOT_TRUSTED",
+        });
         const invalidRes = await client.callTool({
           name: "upload_receipt",
           arguments: {
@@ -1158,6 +1225,157 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
           { headers: { Authorization: `Bearer ${priya.idToken}` } },
         );
         expect(downloadedPdf.status).toBe(200);
+        const expenseId = createSc.expense.expenseId;
+        const target = {
+          expenseId,
+          attachmentId: inlineSc.attachment.attachmentId,
+        };
+        const call = async (name: string, args: Record<string, unknown>) => {
+          const response = await client.callTool({ name, arguments: args });
+          return {
+            isError: response.isError,
+            structuredContent: response.structuredContent as Record<
+              string,
+              unknown
+            >,
+          };
+        };
+        expect(
+          (await call("get_attachment_status", target)).structuredContent,
+        ).toMatchObject({ status: "ready" });
+        expect((await call("cancel_pending_attachment", target)).isError).toBe(
+          true,
+        );
+        const page = await call("list_attachments", { expenseId, limit: 1 });
+        expect(page.structuredContent).toMatchObject({
+          attachments: [{ status: "ready" }],
+          nextCursor: expect.any(String),
+        });
+        const next = await call("list_attachments", {
+          expenseId,
+          cursor: page.structuredContent?.nextCursor,
+        });
+        expect(next.structuredContent).toMatchObject({
+          attachments: [{ status: "ready" }],
+          nextCursor: null,
+        });
+        const pendingArgs = {
+          expenseId,
+          fileName: "unknown.pdf",
+          contentType: "application/pdf",
+          uploadId: "cancel-me",
+        };
+        const pending = await call("add_attachment", pendingArgs);
+        const cancelTarget = {
+          expenseId,
+          attachmentId: (
+            pending.structuredContent?.attachment as { attachmentId: string }
+          ).attachmentId,
+        };
+        expect(
+          (await call("cancel_pending_attachment", cancelTarget))
+            .structuredContent,
+        ).toMatchObject({ status: "cancelled" });
+        expect((await call("get_attachment_status", cancelTarget)).isError).toBe(
+          true,
+        );
+        await call("add_attachment", pendingArgs);
+        const stale = new URL(String(pending.structuredContent?.uploadUrl));
+        const staleResult = await fetch(
+          hostingBase + "/api/attachments/upload" + stale.search,
+          {
+            method: "POST",
+            body: VALID_PDF_BYTES,
+            headers: {
+              Authorization: "Bearer " + anay.idToken,
+              "Content-Type": "application/pdf",
+            },
+          },
+        );
+        expect(staleResult.ok).toBe(false);
+        const read = await issueMcpTokens({
+          idToken: anay.idToken,
+          clientName: "Reader",
+          accessMode: "read",
+          groupAccessMode: "all",
+        });
+        await withMcpClient(read.accessToken, async (reader) => {
+          expect(
+            (
+              await reader.callTool({
+                name: "delete_attachment",
+                arguments: target,
+              })
+            ).isError,
+          ).toBe(true);
+          expect(
+            (
+              await reader.callTool({
+                name: "get_attachment_status",
+                arguments: target,
+              })
+            ).structuredContent,
+          ).toMatchObject({ status: "ready" });
+        });
+        const approval = await call("delete_attachment", target);
+        expect(approval.structuredContent).toMatchObject({
+          requiresApproval: true,
+        });
+        const approvalId = approval.structuredContent?.approvalId;
+        expect(
+          (await call("delete_attachment", { ...target, approvalId })).isError,
+        ).toBe(true);
+        expect(
+          (
+            await callFunction("approveMcpAction", anay.idToken, {
+              approvalId,
+              decision: "approve",
+            })
+          ).ok,
+        ).toBe(true);
+        expect(
+          (
+            await call("delete_attachment", {
+              expenseId,
+              attachmentId: createSc.attachments[0]!.attachmentId,
+              approvalId,
+            })
+          ).isError,
+        ).toBe(true);
+        expect(
+          (await call("delete_attachment", { ...target, approvalId }))
+            .structuredContent,
+        ).toMatchObject({ deleted: true });
+        expect((await call("get_attachment_status", target)).isError).toBe(true);
+        const mixed = {
+          groupId,
+          amountMinor: 500,
+          description: "Mixed receipts",
+          retryKey: "mixed-" + runId,
+          attachments: [
+            {
+              fileName: "bill.pdf",
+              contentType: "application/pdf",
+              fileUrl: "https://example.invalid/file",
+            },
+            {
+              fileName: "invalid.pdf",
+              contentType: "application/pdf",
+              dataBase64: "bm9wZQ==",
+            },
+          ],
+        };
+        const saved = await call("create_expense", mixed);
+        expect(saved.structuredContent).toMatchObject({
+          expenseSaved: true,
+          attachmentResults: [
+            { status: "pending", reason: "FILE_URL_NOT_TRUSTED" },
+            { status: "failed", reason: "INVALID_FILE_FORMAT" },
+          ],
+        });
+        expect(
+          (await call("create_expense", mixed)).structuredContent?.attachments,
+        ).toEqual(saved.structuredContent?.attachments);
       });
     },
     30_000,

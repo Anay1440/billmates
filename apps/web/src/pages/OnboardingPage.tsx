@@ -167,6 +167,7 @@ export function OnboardingPage() {
             <input
               autoComplete="off"
               id="onboarding-display-name"
+              type="search"
               required
               maxLength={60}
               value={displayName}
@@ -190,6 +191,7 @@ export function OnboardingPage() {
               <input
                 autoComplete="off"
                 id="onboarding-username"
+                type="search"
                 required
                 maxLength={24}
                 value={username}

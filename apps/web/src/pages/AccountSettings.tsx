@@ -95,6 +95,7 @@ export function AccountSettings({ model }: { model: SettingsPageModel }) {
                   <input
                     autoComplete="off"
                     id="delete-confirm-input"
+                    type="search"
                     required
                     value={deleteConfirmText}
                     onChange={(e) => setDeleteConfirmText(e.target.value)}

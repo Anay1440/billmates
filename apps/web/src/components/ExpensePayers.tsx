@@ -31,6 +31,7 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
           <input
             autoComplete="off"
             aria-label="Split total"
+            type="search"
             inputMode="decimal"
             value={amount}
             placeholder="0"
@@ -87,7 +88,7 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
                 </span>
                 <input
                   autoComplete="off"
-                  type="text"
+                  type="search"
                   inputMode="decimal"
                   aria-label={`Paid by ${person.displayName}`}
                   value={contributionsInput[person.personId] ?? ""}

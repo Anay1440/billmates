@@ -254,7 +254,7 @@ export function MemberCombobox({
         <input
           ref={inputRef}
           id={inputId}
-          type="text"
+          type="search"
           role="combobox"
           autoComplete="off"
           aria-label={label}

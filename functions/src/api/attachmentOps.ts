@@ -11,11 +11,11 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { randomBytes } from "node:crypto";
 import { db, getReceiptBucket } from "../admin";
 import {
-  isTrustedRemoteFileUrl,
   sanitizeFileName,
   sha256Hex,
   verifyFileMagicBytes,
 } from "../common/attachmentValidation";
+import { buildApprovalParamsDigest, consumeMcpApprovalInTx } from "../common/approvals";
 import { parseInput } from "../common/auth";
 import { authorizeExpenseWrite } from "./expenseAccess";
 import { fetchReceipt } from "./fetchReceipt";
@@ -54,6 +54,7 @@ export async function executeCreateAttachmentUpload(args: {
           attachmentId: existing.attachmentId,
           contentType: existing.contentType,
           sizeBytes: existing.sizeBytes,
+          attachmentCreatedAt: existing.createdAt,
           consumed: false,
           expiresAtMs: nowMs + UPLOAD_SESSION_TTL_MS,
           createdAt: nowIso,
@@ -77,7 +78,7 @@ export async function executeCreateAttachmentUpload(args: {
       storagePath,
       fileName: cleanName,
       contentType: input.contentType,
-      sizeBytes: input.sizeBytes,
+      sizeBytes: input.sizeBytes ?? 0,
       status: "pending",
       uploadedBy: args.actorUid,
       uploadedByName: actorName,
@@ -94,7 +95,8 @@ export async function executeCreateAttachmentUpload(args: {
       expenseId: expense.expenseId,
       attachmentId,
       contentType: input.contentType,
-      sizeBytes: input.sizeBytes,
+      sizeBytes: input.sizeBytes ?? 0,
+      attachmentCreatedAt: attachment.createdAt,
       consumed: false,
       expiresAtMs: nowMs + UPLOAD_SESSION_TTL_MS,
       createdAt: nowIso,
@@ -136,7 +138,11 @@ export async function commitAttachmentBytes(args: {
   if (args.contentType && args.contentType.split(";")[0]?.trim().toLowerCase() !== expectedType) {
     throw new HttpsError("invalid-argument", `Expected ${expectedType} file content.`);
   }
-  if (session.sizeBytes !== args.bytes.length || !verifyFileMagicBytes(args.bytes, expectedType)) {
+  // Zero denotes an unknown pending length. Magic-byte validation still enforces the size cap.
+  if (
+    (session.sizeBytes !== 0 && session.sizeBytes !== args.bytes.length) ||
+    !verifyFileMagicBytes(args.bytes, expectedType)
+  ) {
     throw new HttpsError(
       "invalid-argument",
       "Uploaded file failed format or size validation (max 10 MB image or PDF).",
@@ -160,6 +166,7 @@ export async function commitAttachmentBytes(args: {
 
   const bucket = getReceiptBucket();
   if (
+    (session.attachmentCreatedAt && session.attachmentCreatedAt !== existing.createdAt) ||
     existing.status !== "pending" ||
     existing.uploadedBy !== args.uid ||
     existing.contentType !== expectedType
@@ -222,19 +229,7 @@ export async function ingestTrustedFileReference(args: {
   fileUrl: string;
   uploadId: string;
 }): Promise<ExpenseAttachmentRecord> {
-  if (!isTrustedRemoteFileUrl(args.fileUrl)) {
-    throw new HttpsError(
-      "invalid-argument",
-      "Untrusted file source URL. Use a supported assistant file parameter or the BillMates upload link.",
-    );
-  }
-  const bytes = await fetchReceipt(args.fileUrl);
-  if (!verifyFileMagicBytes(bytes, args.contentType)) {
-    throw new HttpsError(
-      "invalid-argument",
-      "Referenced file failed format or size validation (max 10 MB image or PDF).",
-    );
-  }
+  const { bytes } = await fetchReceipt(args.fileUrl, args.contentType);
   const session = await executeCreateAttachmentUpload({
     actorUid: args.actorUid,
     rawInput: {
@@ -256,7 +251,13 @@ export async function ingestTrustedFileReference(args: {
   });
 }
 
+export function attachmentApprovalParams(att: ExpenseAttachmentRecord) {
+  const { expenseId, attachmentId, createdAt, updatedAt, storagePath, fileName } = att;
+  return { expenseId, attachmentId, createdAt, updatedAt, storagePath, fileName };
+}
+
 export async function executeDeleteAttachment(args: {
+  mcp?: { action: "cancel_pending_attachment" } | { action: "delete_attachment"; grantId: string; approvalId: string };
   actorUid: string;
   rawInput: unknown;
 }): Promise<{ deleted: true; attachmentId: string }> {
@@ -269,7 +270,7 @@ export async function executeDeleteAttachment(args: {
       .collection("attachments")
       .doc(input.attachmentId);
     const attSnap = await tx.get(attRef);
-    await authorizeExpenseWrite({
+    const { expense } = await authorizeExpenseWrite({
       tx,
       actorUid: args.actorUid,
       expenseId: input.expenseId,
@@ -278,14 +279,27 @@ export async function executeDeleteAttachment(args: {
       throw new HttpsError("not-found", "Attachment not found.");
     }
     const att = expenseAttachmentSchema.parse(attSnap.data());
+    if (args.mcp?.action === "cancel_pending_attachment") {
+      if (att.status !== "pending" || att.uploadedBy !== args.actorUid)
+        throw new HttpsError("permission-denied", "Only your own pending upload can be cancelled.");
+    } else if (args.mcp) {
+      if (att.status !== "ready") throw new HttpsError("failed-precondition", "Use cancel_pending_attachment for pending uploads.");
+      await consumeMcpApprovalInTx({
+        tx, uid: args.actorUid, grantId: args.mcp.grantId, approvalId: args.mcp.approvalId,
+        action: args.mcp.action, targetId: att.attachmentId, expectedVersion: expense.version,
+        paramsDigest: buildApprovalParamsDigest(attachmentApprovalParams(att)), nowIso: new Date().toISOString(),
+      });
+    }
     tx.delete(attRef);
-    return att.storagePath;
+    return att.status === "ready" ? att.storagePath : null;
   });
 
-  await getReceiptBucket()
-    .file(storagePath)
-    .delete({ ignoreNotFound: true })
-    .catch(() => undefined);
+  if (storagePath) {
+    await getReceiptBucket()
+      .file(storagePath)
+      .delete({ ignoreNotFound: true })
+      .catch(() => undefined);
+  }
 
   return { deleted: true, attachmentId: input.attachmentId };
 }

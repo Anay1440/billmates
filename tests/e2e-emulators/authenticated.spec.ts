@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { connectAssistant } from "./common/mcp";
 import { test, expect } from "@playwright/test";
 
 import { verifyEmailInEmulator } from "./common/verification";
@@ -351,45 +351,7 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await expect(page.getByText(/You are owed ₹600/)).toBeVisible();
 
   // 5c. Approve an MCP client on /oauth/consent, exchange PKCE code, and revoke it in Settings.
-  const codeVerifier = "e2e_verifier_abcdefghijklmnopqrstuvwxyz_0123456789";
-  const codeChallenge = createHash("sha256")
-    .update(codeVerifier)
-    .digest("base64url");
-  const redirectUri = "http://127.0.0.1:5000/app/settings";
-  const regRes = await page.request.post("/oauth/register", {
-    data: {
-      client_name: "Playwright MCP",
-      redirect_uris: [redirectUri],
-    },
-  });
-  expect(regRes.status()).toBe(201);
-  const { client_id: mcpClientId } = (await regRes.json()) as {
-    client_id: string;
-  };
-  await page.goto(
-    `/oauth/authorize?response_type=code&client_id=${encodeURIComponent(mcpClientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&code_challenge=${encodeURIComponent(codeChallenge)}&code_challenge_method=S256&scope=mcp%3Aread%20mcp%3Awrite&state=e2e`,
-  );
-  await expect(
-    page.getByRole("heading", { name: "Authorize assistant access" }),
-  ).toBeVisible();
-  await expect(
-    page.getByText("Playwright MCP wants to connect to BillMates"),
-  ).toBeVisible();
-  await page.getByRole("button", { name: "Approve access" }).click();
-  await expect(page).toHaveURL(/\/app\/settings\?code=/);
-
-  const authCode = new URL(page.url()).searchParams.get("code");
-  expect(authCode).toBeTruthy();
-  const tokenRes = await page.request.post("/oauth/token", {
-    data: {
-      grant_type: "authorization_code",
-      code: authCode,
-      redirect_uri: redirectUri,
-      client_id: mcpClientId,
-      code_verifier: codeVerifier,
-    },
-  });
-  expect(tokenRes.status()).toBe(200);
+  await connectAssistant(page);
 
   // Settings Connected apps shows the connection and can revoke it.
   await page.getByRole("link", { name: /Connected apps/ }).click();

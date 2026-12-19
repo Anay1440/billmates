@@ -18,11 +18,13 @@ import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/f
 import { useEffect } from "react";
 import { getServices } from "../firebase";
 import { loadUserSnapshot } from "../offline/db";
+import { subscribePersonalGroup } from "./subscribePersonalGroup";
 import type { useGroupState } from "./useGroupState";
 
 export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
   const {
     account,
+    isPersonalGroup,
     isActiveMember,
     recordSnapshot,
     setMembers,
@@ -52,6 +54,10 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
       return;
     }
     setManageError(null);
+    if (isPersonalGroup) {
+      return subscribePersonalGroup(state, gid);
+    }
+
     setMembersLoading(true);
     let cancelled = false;
     // A delayed IndexedDB read must never replace a newer Firestore snapshot.
@@ -253,7 +259,7 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
       unsubSchedules();
       unsubImportJobs();
     };
-  }, [gid, account.uid, isActiveMember, recordSnapshot, settingsOpen]);
+  }, [gid, account.uid, account.displayName, account.username, account.createdAt, isPersonalGroup, isActiveMember, recordSnapshot, settingsOpen]);
 
   return state;
 }

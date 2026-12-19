@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
+  assistantFileSchema,
+  MAX_ATTACHMENT_BYTES,
   attachmentContentTypeSchema,
   type ExpenseAttachmentRecord,
   type McpAttachmentInput,
@@ -14,9 +16,16 @@ import {
 } from "../../api/attachments";
 import { errResult, type McpToolContext } from "../../common/mcpTools";
 
+import {
+  ReceiptError,
+  receiptErrorResult,
+  type ReceiptFailure,
+} from "../../common/receiptErrors";
+
 export interface ResolvedMcpAttachment {
   attachment: ExpenseAttachmentRecord;
   pendingUploadUrl?: string;
+  reason?: ReceiptFailure;
   note: string;
 }
 
@@ -31,6 +40,14 @@ export async function resolveMcpAttachment(args: {
   const { actorUid, grantId, origin, expenseId, item } = args;
   const uploadId = item.uploadId ?? randomUUID();
 
+  let reason: ReceiptFailure = "FILE_CONTENT_NOT_PROVIDED";
+  if (
+    [item.receiptId, item.dataBase64, item.fileUrl].filter(Boolean).length > 1
+  )
+    throw new ReceiptError(
+      "INVALID_ATTACHMENT_INPUT",
+      "Provide only one receipt source.",
+    );
   if (item.receiptId) {
     const saved = await attachStagedReceipt({
       actorUid,
@@ -48,7 +65,10 @@ export async function resolveMcpAttachment(args: {
 
   if (item.dataBase64) {
     if (!item.fileName) {
-      throw new Error("Provide fileName when uploading dataBase64 directly.");
+      throw new ReceiptError(
+        "INVALID_ATTACHMENT_INPUT",
+        "Provide fileName when uploading dataBase64 directly.",
+      );
     }
     const saved = await ingestInlineBase64Attachment({
       actorUid,
@@ -66,7 +86,8 @@ export async function resolveMcpAttachment(args: {
 
   if (item.fileUrl) {
     if (!item.fileName || !item.contentType) {
-      throw new Error(
+      throw new ReceiptError(
+        "INVALID_ATTACHMENT_INPUT",
         "Provide fileName and contentType when attaching via fileUrl.",
       );
     }
@@ -87,31 +108,41 @@ export async function resolveMcpAttachment(args: {
       if (!args.fallbackToPendingLink) {
         throw err;
       }
-      // Fall through to pending upload link below when creating an expense.
+      if (!(err instanceof ReceiptError)) throw err;
+      reason = err.reason;
     }
   }
 
   if (!item.fileName || !item.contentType) {
-    throw new Error(
+    throw new ReceiptError(
+      "INVALID_ATTACHMENT_INPUT",
       "Provide receiptId (from upload_receipt), dataBase64 with fileName, or fileName and contentType.",
     );
   }
 
+  if (item.sizeBytes && item.sizeBytes > MAX_ATTACHMENT_BYTES)
+    throw new ReceiptError("FILE_TOO_LARGE", "Receipt exceeds 10 MB.");
   const session = await executeCreateAttachmentUpload({
     actorUid,
     rawInput: {
       expenseId,
       fileName: item.fileName,
       contentType: item.contentType,
-      sizeBytes: item.sizeBytes ?? 1,
+      sizeBytes: item.sizeBytes,
       uploadId,
     },
   });
+  if (session.attachment.status === "ready")
+    return {
+      attachment: session.attachment,
+      note: "Already attached " + session.attachment.fileName,
+    };
   const pendingUploadUrl = `${origin}/attach/${encodeURIComponent(expenseId)}/${encodeURIComponent(session.attachment.attachmentId)}?token=${encodeURIComponent(session.uploadToken)}`;
   return {
     attachment: session.attachment,
     pendingUploadUrl,
-    note: `Attachment pending (${session.attachment.fileName}): upload at ${pendingUploadUrl}`,
+    reason,
+    note: `Attachment pending [${reason}] (${session.attachment.fileName}): upload at ${pendingUploadUrl}`,
   };
 }
 
@@ -123,14 +154,19 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
     {
       title: "Upload receipt image or PDF",
       description:
-        "Upload a receipt image (JPEG, PNG, WebP, GIF) or PDF from chat (as base64 bytes or a data:<mime>;base64,... URL, max 10 MB) and receive a receiptId reference. Call this FIRST when a user attaches a receipt image/PDF in chat, then pass the returned receiptId in create_expense (attachments: [{ receiptId }]) or add_attachment (receiptId). You can also upload inline directly in create_expense or add_attachment via dataBase64.",
+        "Call first to stage a chat receipt (JPEG, PNG, WebP, GIF or PDF, max 10 MB). Prefer the original chat file in file. Otherwise use actual dataBase64 bytes with fileName. Never invent file bytes or URLs. Pass the receiptId in create_expense attachments or add_attachment.",
+      _meta: { "openai/fileParams": ["file"] },
       inputSchema: z.object({
+        file: assistantFileSchema.optional(),
         fileName: z
           .string()
           .trim()
           .min(1)
           .max(180)
-          .describe("Original or descriptive filename, e.g. dinner-receipt.jpg"),
+          .optional()
+          .describe(
+            "Original or descriptive filename, e.g. dinner-receipt.jpg",
+          ),
         contentType: attachmentContentTypeSchema
           .optional()
           .describe(
@@ -139,6 +175,7 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
         dataBase64: z
           .string()
           .min(1)
+          .optional()
           .describe(
             "Base64-encoded file bytes or a data:<mime>;base64,... data URL for the receipt image or PDF.",
           ),
@@ -148,7 +185,9 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
           .min(1)
           .max(128)
           .optional()
-          .describe("Optional idempotency key so retries return the same receiptId."),
+          .describe(
+            "Optional idempotency key so retries return the same receiptId.",
+          ),
       }),
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
@@ -157,10 +196,34 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
         return errResult("Connection lacks mcp:write permission.");
       }
       try {
+        if (!args.file && !args.dataBase64)
+          throw new ReceiptError(
+            "FILE_CONTENT_NOT_PROVIDED",
+            "Provide the chat file or actual base64 bytes.",
+          );
+        if (
+          (args.file && args.dataBase64) ||
+          (args.dataBase64 && !args.fileName)
+        )
+          throw new ReceiptError(
+            "INVALID_ATTACHMENT_INPUT",
+            "Provide file alone or dataBase64 with fileName.",
+          );
+        if (
+          args.file?.mime_type &&
+          args.contentType &&
+          args.contentType !== args.file.mime_type
+        )
+          throw new ReceiptError(
+            "INVALID_FILE_FORMAT",
+            "Conflicting receipt types.",
+          );
         const { receipt, replayed } = await executeStageReceipt({
           actorUid: grant.uid,
           grantId: grant.grantId,
-          fileName: args.fileName,
+          fileName: args.fileName ?? args.file?.file_name ?? "receipt",
+          fileUrl: args.file?.download_url,
+          fileMimeType: args.file?.mime_type,
           contentType: args.contentType,
           dataBase64: args.dataBase64,
           uploadId: args.uploadId,
@@ -184,9 +247,7 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
           },
         };
       } catch (err) {
-        return errResult(
-          err instanceof Error ? err.message : "Could not upload receipt.",
-        );
+        return receiptErrorResult(err);
       }
     },
   );

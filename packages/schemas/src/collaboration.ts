@@ -70,7 +70,8 @@ export const createAttachmentUploadInputSchema = z.object({
     .number()
     .int()
     .min(1, "File cannot be empty")
-    .max(MAX_ATTACHMENT_BYTES, "File must be 10 MB or smaller"),
+    .max(MAX_ATTACHMENT_BYTES, "File must be 10 MB or smaller")
+    .optional(),
   uploadId: z.string().trim().min(1).max(128),
 });
 export type CreateAttachmentUploadInput = z.infer<
@@ -111,11 +112,23 @@ export const stagedReceiptSchema = z.object({
 });
 export type StagedReceiptRecord = z.infer<typeof stagedReceiptSchema>;
 
+export const assistantFileSchema = z.object({
+  download_url: z.string().url(),
+  file_id: z.string().min(1),
+  mime_type: z.string().optional(),
+  file_name: z.string().optional(),
+});
+
+export const receiptTargetSchema = z.object({
+  expenseId: z.string().regex(/^[^/]+$/),
+  attachmentId: z.string().regex(/^[^/]+$/),
+});
+
 export const mcpAttachmentInputSchema = z.object({
   receiptId: z
     .string()
     .trim()
-    .min(1)
+    .regex(/^[^/]+$/)
     .optional()
     .describe(
       "Receipt reference ID returned by upload_receipt. Use this to attach a previously uploaded image or PDF.",

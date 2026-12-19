@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { decode, encode } from "jpeg-js";
+import { isPersonalGroupId, personalGroupId } from "@billmates/core";
 import { PICTURE_SIZE, setPictureInputSchema } from "@billmates/schemas";
 import { db } from "../admin";
 import {
@@ -36,7 +37,14 @@ export const setPicture = onCall({ invoker: "public" }, async (request) => {
     .digest("hex");
   const user = db.collection("users").doc(uid);
   const operation = user.collection("pictureOperations").doc(retryKey);
-  const group = groupId ? db.collection("groups").doc(groupId) : null;
+  const isPersonalGroup = isPersonalGroupId(groupId);
+  if (isPersonalGroup && groupId !== personalGroupId(uid)) {
+    throw new HttpsError(
+      "permission-denied",
+      "You can only update your own Personal group icon.",
+    );
+  }
+  const group = groupId && !isPersonalGroup ? db.collection("groups").doc(groupId) : null;
   const avatarUrl = jpeg === null ? null : thumbnail(jpeg);
   await db.runTransaction(async (tx) => {
     const account = (await tx.get(user)).data();
@@ -71,7 +79,8 @@ export const setPicture = onCall({ invoker: "public" }, async (request) => {
     }
     const updatedAt = new Date().toISOString();
     const patch = { avatarUrl, updatedAt };
-    if (group) tx.update(group, patch);
+    if (isPersonalGroup) tx.update(user, { personalGroupAvatarUrl: avatarUrl, updatedAt });
+    else if (group) tx.update(group, patch);
     else {
       tx.update(user, patch);
       tx.update(db.collection("profiles").doc(uid), patch);

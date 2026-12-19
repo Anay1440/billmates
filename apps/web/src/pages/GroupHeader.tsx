@@ -1,5 +1,6 @@
 import { Archive, ArchiveRestore, Banknote, FileSpreadsheet, LogOut, Plus, Settings2 } from "lucide-react";
 import { IconButton } from "../common/ActionButton";
+import { formatGroupSubtitle } from "../common/personalGroup";
 import { UserAvatar } from "../common/UserAvatar";
 import { GroupBalances } from "./GroupBalances";
 import { GroupMembers } from "./GroupMembers";
@@ -12,6 +13,7 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
     groupId,
     openAddExpense,
     selectedGroup,
+    isPersonalGroup,
     isActiveMember,
     members,
     resumableImportJob,
@@ -48,9 +50,7 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
             ) : null}
           </div>
           <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
-            {selectedGroup.memberCount} {selectedGroup.memberCount === 1 ? "member" : "members"} ·{" "}
-            {selectedGroup.defaultCurrency} ·{" "}
-            {selectedGroup.simplifyDebts ? "Simplified debts" : "Direct debts"}
+            {formatGroupSubtitle(selectedGroup, true)}
           </p>
         </div>
 
@@ -62,11 +62,18 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
                 icon={Plus}
                 size={16}
                 variant="primary"
-                onClick={(event) => openAddExpense(selectedGroup.groupId, event.currentTarget)}
+                onClick={(event) =>
+                  openAddExpense(
+                    isPersonalGroup
+                      ? { scopeType: "personal", trigger: event.currentTarget }
+                      : selectedGroup.groupId,
+                    event.currentTarget,
+                  )
+                }
               />
             ) : null}
 
-            {!selectedGroup.archived && members.length >= 2 ? (
+            {!isPersonalGroup && !selectedGroup.archived && members.length >= 2 ? (
               <IconButton
                 label="Record repayment"
                 icon={Banknote}
@@ -84,12 +91,14 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
               />
             ) : null}
 
-            <IconButton
-              label="Import / Export"
-              icon={FileSpreadsheet}
-              size={16}
-              onClick={() => setMigrationOpen(true)}
-            />
+            {!isPersonalGroup ? (
+              <IconButton
+                label="Import / Export"
+                icon={FileSpreadsheet}
+                size={16}
+                onClick={() => setMigrationOpen(true)}
+              />
+            ) : null}
           </div>
         )}
       </div>
@@ -142,8 +151,10 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
 
       {settingsOpen && settingsTab === "settings" ? <GroupPreferences model={model} /> : null}
 
-      {((settingsOpen && settingsTab === "members") || !isActiveMember) && <GroupMembers model={model} />}
-      {settingsOpen && settingsTab === "settings" && !selectedGroup.archived && (
+      {((settingsOpen && settingsTab === "members" && !isPersonalGroup) || !isActiveMember) && (
+        <GroupMembers model={model} />
+      )}
+      {settingsOpen && settingsTab === "settings" && !selectedGroup.archived && !isPersonalGroup && (
         <div className="flex flex-wrap gap-3 border-t border-[var(--bm-border)] pt-5">
           <button
             type="button"
@@ -169,7 +180,7 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
           </button>
         </div>
       )}
-      {!settingsOpen && <GroupBalances model={model} />}
+      {!settingsOpen && !isPersonalGroup && <GroupBalances model={model} />}
     </div>
   );
 }

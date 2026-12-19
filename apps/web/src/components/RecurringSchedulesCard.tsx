@@ -223,7 +223,7 @@ export function RecurringSchedulesCard({
           <div className="grid gap-2 sm:grid-cols-3">
             <input
               autoComplete="off"
-              type="text"
+              type="search"
               required
               aria-label="Future description"
               value={editDescription}

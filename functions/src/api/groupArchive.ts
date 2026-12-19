@@ -1,5 +1,5 @@
 import { HttpsError } from "firebase-functions/v2/https";
-import { findNextFutureOccurrence } from "@billmates/core";
+import { findNextFutureOccurrence, isPersonalGroupId } from "@billmates/core";
 import {
   groupActionInputSchema,
   groupSummarySchema,
@@ -22,6 +22,12 @@ export async function executeArchiveGroup(args: {
   approvalId?: string;
 }): Promise<GroupSummary> {
   const input = parseInput(groupActionInputSchema, args.rawInput);
+  if (isPersonalGroupId(input.groupId)) {
+    throw new HttpsError(
+      "failed-precondition",
+      "The Personal group cannot be archived or deleted.",
+    );
+  }
   const now = new Date().toISOString();
 
   return db.runTransaction(async (tx) => {
@@ -100,6 +106,12 @@ export async function executeUnarchiveGroup(args: {
   rawInput: unknown;
 }): Promise<GroupSummary> {
   const input = parseInput(groupActionInputSchema, args.rawInput);
+  if (isPersonalGroupId(input.groupId)) {
+    throw new HttpsError(
+      "failed-precondition",
+      "The Personal group cannot be archived or unarchived.",
+    );
+  }
   const nowDate = new Date();
   const now = nowDate.toISOString();
 

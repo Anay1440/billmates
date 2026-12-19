@@ -56,6 +56,7 @@ export function ProfileSettings({ model }: { model: SettingsPageModel }) {
               <input
                 autoComplete="off"
                 id="settings-display-name"
+                type="search"
                 required
                 maxLength={60}
                 value={displayName}
@@ -73,6 +74,7 @@ export function ProfileSettings({ model }: { model: SettingsPageModel }) {
                 <input
                   autoComplete="off"
                   id="settings-username"
+                  type="search"
                   required
                   maxLength={24}
                   value={username}

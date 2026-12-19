@@ -165,6 +165,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
                 <input
                   autoComplete="nope"
                   id="sheet-amount"
+                  type="search"
                   inputMode="decimal"
                   required
                   value={amount}

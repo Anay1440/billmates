@@ -37,7 +37,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
           <div className="flex items-center gap-2">
             <input
               autoComplete="off"
-              type="text"
+              type="search"
               aria-label={`Item ${idx + 1} description`}
               value={item.description}
               onChange={(e) =>
@@ -50,7 +50,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
             />
             <input
               autoComplete="off"
-              type="text"
+              type="search"
               inputMode="decimal"
               aria-label={`Item ${idx + 1} amount`}
               value={item.amount}
@@ -118,6 +118,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
           <input
             autoComplete="off"
             id="item-discount"
+            type="search"
             inputMode="decimal"
             value={discountInput}
             onChange={(e) => setDiscountInput(e.target.value)}
@@ -131,6 +132,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
           <input
             autoComplete="off"
             id="item-tax"
+            type="search"
             inputMode="decimal"
             value={taxInput}
             onChange={(e) => setTaxInput(e.target.value)}
@@ -144,6 +146,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
           <input
             autoComplete="off"
             id="item-tip"
+            type="search"
             inputMode="decimal"
             value={tipInput}
             onChange={(e) => setTipInput(e.target.value)}

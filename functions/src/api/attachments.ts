@@ -29,8 +29,8 @@ export {
 export {
   executeStageReceipt,
   attachStagedReceipt,
-  ingestInlineBase64Attachment,
 } from "./stagedReceipts";
+export { ingestInlineBase64Attachment } from "./inlineReceipt";
 
 export const createAttachmentUpload = onCall(
   { invoker: "public" },

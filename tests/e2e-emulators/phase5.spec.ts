@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
+import { connectAssistant } from "./common/mcp";
 import { verifyEmailInEmulator } from "./common/verification";
 
 // Minimal 1x1 PNG buffer for browser receipt upload testing.
@@ -286,4 +287,45 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await expect(page).toHaveURL(/\/$/);
 
   await context.close();
+});
+
+test("signed-in receipt upload works when MCP omits the file size", async ({ page }, testInfo) => {
+  const unique = testInfo.project.name + Date.now().toString(36);
+  await registerAndOnboard(page, "receipt." + unique + "@example.com", "Receipt Tester", "rcpt_" + unique);
+  const accessToken = await connectAssistant(page);
+  const receiptResponse = await page.request.post("/mcp", {
+    headers: {
+      Authorization: "Bearer " + accessToken,
+      Accept: "application/json, text/event-stream",
+    },
+    data: {
+      jsonrpc: "2.0",
+      id: 1,
+      method: "tools/call",
+      params: {
+        name: "create_expense",
+        arguments: {
+          scopeType: "personal",
+          amountMinor: 100,
+          description: "Receipt fallback",
+          currency: "INR",
+          attachments: [
+            { fileName: "sample.pdf", contentType: "application/pdf" },
+          ],
+        },
+      },
+    },
+  });
+  const { result } = await receiptResponse.json();
+  const upload = new URL(
+    result.structuredContent.pendingUploadLinks[0].uploadUrl,
+  );
+  await page.goto(upload.pathname + upload.search);
+  await page.getByLabel(/Select receipt/).setInputFiles({
+    name: "sample.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+  });
+  await page.getByRole("button", { name: "Upload receipt" }).press("Enter");
+  await expect(page.getByText("Receipt uploaded and verified.")).toBeVisible();
 });

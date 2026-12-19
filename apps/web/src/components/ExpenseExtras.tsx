@@ -104,7 +104,7 @@ export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
                 <input
                   autoComplete="off"
                   id="repeat-timezone"
-                  type="text"
+                  type="search"
                   value={repeatTimeZone}
                   onChange={(e) => setRepeatTimeZone(e.target.value)}
                   className="mt-1 w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-3 py-2 text-xs"

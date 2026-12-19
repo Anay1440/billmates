@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Trash2 } from "lucide-react";
 import { ActionIcon } from "../common/ActionButton";
+import { isPersonalGroupId } from "@billmates/core";
 import { PICTURE_SIZE, type SetPictureInput } from "@billmates/schemas";
 import { callBackend, formatFirebaseError } from "../context/AuthContext";
 import { UserAvatar } from "../common/UserAvatar";
@@ -171,9 +172,11 @@ export function PictureEditor({
           {busy ? "Saving…" : `Click picture to ${avatarUrl ? "change or remove" : "add"}`}
         </p>
         <p className="text-xs text-[var(--bm-text-muted)]">
-          {groupId
-            ? "Visible to group members."
-            : "Visible in profile searches."}{" "}
+          {isPersonalGroupId(groupId)
+            ? "Only visible to you."
+            : groupId
+              ? "Visible to group members."
+              : "Visible in profile searches."}{" "}
           Pictures are cropped to the center.
         </p>
         {error && (

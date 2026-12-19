@@ -1,6 +1,7 @@
-import { ArrowLeft, ChevronRight, Plus, Users } from "lucide-react";
+import { ArrowLeft, ChevronRight, Plus } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { formatGroupSubtitle } from "../common/personalGroup";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { GroupMigrationModal } from "../components/GroupMigrationModal";
 import { LedgerFilterSheet } from "../components/LedgerFilterSheet";
@@ -21,11 +22,12 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
   const {
     groupId,
     account,
-    groups,
+    displayGroups,
     groupsLoading,
     openAddExpense,
     createOpen,
     selectedGroup,
+    isPersonalGroup,
     isActiveMember,
     members,
     ledgerFilters,
@@ -72,24 +74,15 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
             <div className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 text-sm text-[var(--bm-text-muted)]">
               Loading groups…
             </div>
-          ) : groups.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--bm-border)] bg-[var(--bm-surface)] p-8 text-center">
-              <Users size={28} className="mx-auto text-[var(--bm-text-muted)]" aria-hidden="true" />
-              <h2 className="mt-3 text-base font-bold">Create your first group</h2>
-              <p className="mt-1 text-sm text-[var(--bm-text-muted)]">
-                Use New group to start splitting expenses with friends or guests.
-              </p>
-            </div>
           ) : (
             <nav aria-label="Group list" className="bm-directory">
-              {groups.map((group) => (
+              {displayGroups.map((group) => (
                 <Link key={group.groupId} to={"/app/groups/" + group.groupId}>
                   <UserAvatar displayName={group.name} avatarUrl={group.avatarUrl} />
                   <span className="min-w-0 flex-1">
                     <strong className="block truncate">{group.name}</strong>
                     <span className="text-xs text-[var(--bm-text-muted)]">
-                      {group.memberCount} {group.memberCount === 1 ? "member" : "members"} ·{" "}
-                      {group.defaultCurrency}
+                      {formatGroupSubtitle(group)}
                     </span>
                   </span>
                   {group.archived && <span className="text-xs">Archived</span>}
@@ -121,7 +114,7 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
       {/* Guest claim invitation modal */}
       {inviteGuestTarget ? <GuestInvitation model={model} /> : null}
 
-      {selectedGroup ? (
+      {selectedGroup && !isPersonalGroup ? (
         <SettleModal
           open={settleOpen}
           scopeType="group"
@@ -185,7 +178,7 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
         onUpdated={() => undefined}
       />
 
-      {selectedGroup && migrationOpen ? (
+      {selectedGroup && !isPersonalGroup && migrationOpen ? (
         <GroupMigrationModal
           key={selectedGroup.groupId}
           open={migrationOpen}
