@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Mail, Search, UserMinus, X } from "lucide-react";
+import { Check, ChevronRight, Mail, Search, X } from "lucide-react";
 import { Link } from "react-router";
 import { IconButton } from "../common/ActionButton";
 import { UserAvatar } from "../common/UserAvatar";
@@ -17,107 +17,28 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
     setInviteEmail,
     setGuestInviteUrl,
     setGuestInviteError,
-    setRemoveTarget,
-    setRemoveError,
     handleRespond,
-    acceptedFriends,
     filteredFriends,
     filteredGuests,
+    filteredIncomingRequests,
+    filteredOutgoingRequests,
     friendSearch,
     setFriendSearch,
     friendFilter,
     setFriendFilter,
-    incomingRequests,
-    outgoingRequests,
     pictures,
-    unclaimedGuests,
     renderFriendBalances,
   } = model;
 
   const hasSearch = Boolean(friendSearch.trim());
-  const hasFilters = hasSearch || friendFilter !== "all";
-  const hasAnyPeople = acceptedFriends.length > 0 || unclaimedGuests.length > 0;
-  const visibleCount = filteredFriends.length + filteredGuests.length;
+  const visibleCount =
+    filteredFriends.length +
+    filteredGuests.length +
+    filteredIncomingRequests.length +
+    filteredOutgoingRequests.length;
 
   return (
     <>
-      {/* Incoming / Outgoing Requests */}
-      {incomingRequests.length > 0 || outgoingRequests.length > 0 ? (
-        <section
-          aria-labelledby="requests-heading"
-          className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 space-y-3"
-        >
-          <h2 id="requests-heading" className="text-base font-bold">
-            Friend requests
-          </h2>
-          <ul className="divide-y divide-[var(--bm-border)]">
-            {incomingRequests.map((req) => (
-              <li key={req.pairId} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <div className="flex items-center gap-3">
-                  <UserAvatar
-                    displayName={req.senderProfile.displayName}
-                    avatarUrl={pictures.get(req.senderProfile.uid)}
-                    size="sm"
-                  />
-                  <div>
-                    <div className="text-sm font-semibold">{req.senderProfile.displayName}</div>
-                    <div className="text-xs text-[var(--bm-text-muted)]">
-                      @{req.senderProfile.username} wants to connect
-                    </div>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <IconButton
-                    label="Decline"
-                    icon={X}
-                    size={15}
-                    disabled={actionBusy}
-                    loading={
-                      respondingRequest?.pairId === req.pairId &&
-                      respondingRequest.decision === "decline"
-                    }
-                    onClick={() => void handleRespond(req.pairId, "decline")}
-                  />
-                  <IconButton
-                    label="Accept"
-                    icon={Check}
-                    size={15}
-                    variant="primary"
-                    disabled={actionBusy}
-                    loading={
-                      respondingRequest?.pairId === req.pairId &&
-                      respondingRequest.decision === "accept"
-                    }
-                    onClick={() => void handleRespond(req.pairId, "accept")}
-                  />
-                </div>
-              </li>
-            ))}
-
-            {outgoingRequests.map((req) => (
-              <li key={req.pairId} className="flex items-center justify-between gap-3 py-3">
-                <div className="flex items-center gap-3">
-                  <UserAvatar
-                    displayName={req.recipientProfile.displayName}
-                    avatarUrl={pictures.get(req.recipientProfile.uid)}
-                    size="sm"
-                  />
-                  <div>
-                    <div className="text-sm font-semibold">{req.recipientProfile.displayName}</div>
-                    <div className="text-xs text-[var(--bm-text-muted)]">
-                      @{req.recipientProfile.username}
-                    </div>
-                  </div>
-                </div>
-                <span className="rounded-full bg-[var(--bm-surface-subtle)] px-3 py-1 text-xs font-medium text-[var(--bm-text-muted)]">
-                  Pending
-                </span>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
       <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter friends">
         {FRIEND_FILTER_OPTIONS.map((tab) => (
           <button
@@ -156,17 +77,14 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
 
       {visibleCount === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 text-center text-sm text-[var(--bm-text-muted)] space-y-2">
-          <p>{getFriendEmptyMessage(hasAnyPeople ? friendFilter : "all", hasSearch)}</p>
-          {hasFilters ? (
+          <p>{getFriendEmptyMessage(friendFilter, hasSearch)}</p>
+          {hasSearch ? (
             <button
               type="button"
               className="text-xs font-semibold text-[var(--bm-text)] underline cursor-pointer"
-              onClick={() => {
-                setFriendSearch("");
-                setFriendFilter("all");
-              }}
+              onClick={() => setFriendSearch("")}
             >
-              Clear filters
+              Clear search
             </button>
           ) : null}
         </div>
@@ -216,7 +134,7 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
                 </div>
                 <div className="mt-0.5">{renderFriendBalances(g.guestId)}</div>
               </div>
-              <div className="flex shrink-0 items-center gap-2">
+              <div className="shrink-0">
                 <IconButton
                   label="Invite to claim"
                   icon={Mail}
@@ -228,21 +146,81 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
                     setGuestInviteError(null);
                   }}
                 />
+              </div>
+            </div>
+          ))}
+
+          {filteredIncomingRequests.map((req) => (
+            <div
+              key={req.pairId}
+              className="flex w-full flex-wrap items-center justify-between gap-3.5 p-4 text-left"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <UserAvatar
+                  displayName={req.senderProfile.displayName}
+                  avatarUrl={pictures.get(req.senderProfile.uid)}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold">
+                    {req.senderProfile.displayName}
+                  </div>
+                  <div className="truncate text-xs text-[var(--bm-text-muted)]">
+                    @{req.senderProfile.username} wants to connect
+                  </div>
+                </div>
+              </div>
+              <div className="flex shrink-0 gap-2">
                 <IconButton
-                  label={`Remove ${g.displayName}`}
-                  icon={UserMinus}
+                  label="Decline"
+                  icon={X}
                   size={15}
-                  variant="danger"
-                  onClick={() => {
-                    setRemoveError(null);
-                    setRemoveTarget({
-                      kind: "guest",
-                      guestId: g.guestId,
-                      displayName: g.displayName,
-                    });
-                  }}
+                  disabled={actionBusy}
+                  loading={
+                    respondingRequest?.pairId === req.pairId &&
+                    respondingRequest.decision === "decline"
+                  }
+                  onClick={() => void handleRespond(req.pairId, "decline")}
+                />
+                <IconButton
+                  label="Accept"
+                  icon={Check}
+                  size={15}
+                  variant="primary"
+                  disabled={actionBusy}
+                  loading={
+                    respondingRequest?.pairId === req.pairId &&
+                    respondingRequest.decision === "accept"
+                  }
+                  onClick={() => void handleRespond(req.pairId, "accept")}
                 />
               </div>
+            </div>
+          ))}
+
+          {filteredOutgoingRequests.map((req) => (
+            <div
+              key={req.pairId}
+              className="flex w-full items-center justify-between gap-3.5 p-4 text-left"
+            >
+              <div className="flex min-w-0 items-center gap-3.5">
+                <UserAvatar
+                  displayName={req.recipientProfile.displayName}
+                  avatarUrl={pictures.get(req.recipientProfile.uid)}
+                  size="md"
+                />
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-semibold">
+                    {req.recipientProfile.displayName}
+                  </div>
+                  <div className="truncate text-xs text-[var(--bm-text-muted)]">
+                    @{req.recipientProfile.username}
+                  </div>
+                </div>
+              </div>
+              <span className="shrink-0 rounded-full bg-[var(--bm-surface-subtle)] px-3 py-1 text-xs font-medium text-[var(--bm-text-muted)]">
+                Pending
+              </span>
             </div>
           ))}
         </nav>

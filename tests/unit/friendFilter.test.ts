@@ -53,15 +53,16 @@ describe("friendFilter", () => {
 
   describe("getFriendEmptyMessage", () => {
     it("returns a search message when a query is active", () => {
-      expect(getFriendEmptyMessage("all", true)).toBe("No friends or guests match your search.");
+      expect(getFriendEmptyMessage("friends", true)).toBe("No friends or guests match your search.");
       expect(getFriendEmptyMessage("guests", true)).toBe("No friends or guests match your search.");
+      expect(getFriendEmptyMessage("requests", true)).toBe("No requests match your search.");
     });
 
     it("returns filter-specific messages without a query", () => {
-      expect(getFriendEmptyMessage("friends", false)).toBe("No friends yet.");
+      expect(getFriendEmptyMessage("friends", false)).toContain("No friends yet.");
       expect(getFriendEmptyMessage("unsettled", false)).toBe("You are settled up with everyone.");
       expect(getFriendEmptyMessage("guests", false)).toBe("No guests yet.");
-      expect(getFriendEmptyMessage("all", false)).toContain("No friends or guests yet.");
+      expect(getFriendEmptyMessage("requests", false)).toBe("No pending friend requests.");
     });
   });
 

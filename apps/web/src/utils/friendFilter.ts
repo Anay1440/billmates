@@ -2,26 +2,30 @@ import { canonicalPairKey } from "@billmates/core";
 import type { ExpenseRecord } from "@billmates/schemas";
 import type { FriendCurrencyBalance } from "./friendBalances";
 
-export type FriendFilter = "all" | "friends" | "unsettled" | "guests";
+export type FriendFilter = "friends" | "unsettled" | "guests" | "requests";
 
 export const FRIEND_FILTER_OPTIONS: readonly { id: FriendFilter; label: string }[] = [
-  { id: "all", label: "All" },
   { id: "friends", label: "Friends" },
   { id: "unsettled", label: "Unsettled" },
   { id: "guests", label: "Guests" },
+  { id: "requests", label: "Requests" },
 ];
 
 export function getFriendEmptyMessage(filter: FriendFilter, hasSearch: boolean): string {
-  if (hasSearch) return "No friends or guests match your search.";
+  if (hasSearch) {
+    return filter === "requests"
+      ? "No requests match your search."
+      : "No friends or guests match your search.";
+  }
   switch (filter) {
-    case "all":
-      return "No friends or guests yet. Choose Add friend to send a request or share an invite.";
     case "friends":
-      return "No friends yet.";
+      return "No friends yet. Choose Add friend to send a request or share an invite.";
     case "unsettled":
       return "You are settled up with everyone.";
     case "guests":
       return "No guests yet.";
+    case "requests":
+      return "No pending friend requests.";
   }
 }
 

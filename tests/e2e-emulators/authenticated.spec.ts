@@ -542,10 +542,12 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     await page.getByRole("option", { name: /Priya E2E/ }).click();
     await expect(page).toHaveURL(/\/app\/friends$/);
     await friend.bringToFront();
+    await friend.getByRole("button", { name: "Requests", exact: true }).click();
     await expect(friend.getByRole("button", { name: "Accept", exact: true })).toBeVisible({ timeout: 10000 });
-    const requestPhoto = friend.locator('li img[src^="data:image/jpeg"]');
+    const requestPhoto = friend.locator('nav[aria-label="Friend list"] img[src^="data:image/jpeg"]');
     await expect(requestPhoto).toBeVisible({ timeout: 10000 });
     await friend.getByRole("button", { name: "Accept", exact: true }).click();
+    await friend.getByRole("button", { name: "Friends", exact: true }).click();
     await expect(
       friend.getByRole("navigation", { name: "Friend list" }).getByRole("link"),
     ).toHaveCount(1);

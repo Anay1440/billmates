@@ -81,7 +81,7 @@ export function useFriendsPageModel({
 
   // Friend directory search & quick filter state
   const [friendSearch, setFriendSearch] = useState("");
-  const [friendFilter, setFriendFilter] = useState<FriendFilter>("all");
+  const [friendFilter, setFriendFilter] = useState<FriendFilter>("friends");
 
   useEffect(() => {
     if (adding) return;
@@ -241,27 +241,37 @@ export function useFriendsPageModel({
   }
 
   const filteredFriends =
-    friendFilter === "guests"
-      ? []
-      : acceptedFriends.filter((f) => {
+    friendFilter === "friends" || friendFilter === "unsettled"
+      ? acceptedFriends.filter((f) => {
           const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
           if (!matchesFriendQuery(other, friendSearch)) return false;
           if (friendFilter === "unsettled" && !isFriendUnsettled(getFriendBalances(other.uid))) {
             return false;
           }
           return true;
-        });
+        })
+      : [];
 
   const filteredGuests =
-    friendFilter === "friends"
-      ? []
-      : unclaimedGuests.filter((g) => {
+    friendFilter === "guests" || friendFilter === "unsettled"
+      ? unclaimedGuests.filter((g) => {
           if (!matchesFriendQuery({ displayName: g.displayName }, friendSearch)) return false;
           if (friendFilter === "unsettled" && !isFriendUnsettled(getFriendBalances(g.guestId))) {
             return false;
           }
           return true;
-        });
+        })
+      : [];
+
+  const filteredIncomingRequests =
+    friendFilter === "requests"
+      ? incomingRequests.filter((req) => matchesFriendQuery(req.senderProfile, friendSearch))
+      : [];
+
+  const filteredOutgoingRequests =
+    friendFilter === "requests"
+      ? outgoingRequests.filter((req) => matchesFriendQuery(req.recipientProfile, friendSearch))
+      : [];
 
   const selectedFriendship = friendUid
     ? acceptedFriends.find((f) => {
@@ -353,6 +363,8 @@ export function useFriendsPageModel({
     acceptedFriends,
     filteredFriends,
     filteredGuests,
+    filteredIncomingRequests,
+    filteredOutgoingRequests,
     selectedFriendship,
     friendUid,
     friendSearch,
