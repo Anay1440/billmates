@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Check, Copy } from "lucide-react";
 
-export function AssistantSetup() {
+export function AssistantSetup({ children }: { children?: ReactNode }) {
   const endpoint = new URL("/mcp", window.location.origin).href;
   const [errorMessage, setErrorMessage] = useState("");
   const [copied, setCopied] = useState(false);
@@ -70,9 +70,7 @@ export function AssistantSetup() {
   return (
     <>
       <p className="mt-1.5 text-sm text-[var(--bm-text-muted)]">
-        In an assistant that supports the Model Context Protocol (MCP), add this
-        remote server. Sign in to BillMates and review the groups and
-        permissions before you approve.
+        {children ?? "In an assistant that supports the Model Context Protocol (MCP), add this remote server. Sign in to BillMates and review the groups and permissions before you approve."}
       </p>
       <div className="mt-3">
         <label htmlFor="mcp-server-url" className="block text-sm font-semibold">

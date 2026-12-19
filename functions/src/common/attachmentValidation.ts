@@ -4,12 +4,24 @@ import {
   MAX_ATTACHMENT_BYTES,
   type AttachmentContentType,
 } from "@billmates/schemas";
+import { describeUrlForLog, logger } from "./logger";
 
 const TRUSTED_REMOTE_FILE_HOSTS = new Set<string>([
   "files.oaiusercontent.com",
   "chatgpt.com",
   "cdn.openai.com",
+  "storage.googleapis.com",
+  "content-storage.googleapis.com",
 ]);
+
+// Match only object storage endpoints. A provider hostname does not establish who owns the file.
+const STORAGE_HOST_PATTERNS = [
+  /^[a-z0-9]{3,24}(?:-secondary)?\.blob\.core\.windows\.net$/,
+  /^[a-z0-9-]+\.storage\.googleapis\.com$/,
+  // S3 path-style and bucket hosts, including regional and dual-stack endpoints.
+  /^(?:[a-z0-9-]+\.)?s3(?:(?:\.dualstack)?[.-][a-z]{2}(?:-[a-z]+){1,3}-\d+)?\.amazonaws\.com$/,
+  /^[a-z0-9-]+\.s3-accelerate(?:\.dualstack)?\.amazonaws\.com$/,
+];
 
 const ALLOWED_TYPE_SET = new Set<string>(ALLOWED_ATTACHMENT_CONTENT_TYPES);
 const BASE64_PATTERN = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -143,11 +155,35 @@ export function verifyFileMagicBytes(
 }
 
 export function isTrustedRemoteFileUrl(rawUrl: string): boolean {
+  const urlInfo = describeUrlForLog(rawUrl);
   try {
     const parsed = new URL(rawUrl);
-    if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password) return false;
-    return TRUSTED_REMOTE_FILE_HOSTS.has(parsed.hostname.toLowerCase());
+    const hostname = parsed.hostname.toLowerCase();
+    if (parsed.protocol !== "https:" || parsed.port || parsed.username || parsed.password) {
+      logger.warn("Untrusted remote file URL rejected (scheme/port/auth check)", {
+        url: urlInfo,
+      });
+      return false;
+    }
+    const trusted = TRUSTED_REMOTE_FILE_HOSTS.has(hostname) ||
+      STORAGE_HOST_PATTERNS.some((pattern) => pattern.test(hostname));
+    if (!trusted) {
+      logger.warn("Untrusted remote file URL rejected (host not in allowlist)", {
+        url: urlInfo,
+        hostname,
+        trustedExactHosts: Array.from(TRUSTED_REMOTE_FILE_HOSTS),
+      });
+    } else {
+      logger.info("Trusted remote file URL accepted", {
+        url: urlInfo,
+        hostname,
+      });
+    }
+    return trusted;
   } catch {
+    logger.warn("Untrusted remote file URL rejected (invalid URL)", {
+      url: urlInfo,
+    });
     return false;
   }
 }

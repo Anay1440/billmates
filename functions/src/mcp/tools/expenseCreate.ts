@@ -12,7 +12,7 @@ import { loadAuthorizedGroup, loadStandaloneContacts, type NamedEntity } from ".
 import { receiptFailure } from "../../common/receiptErrors";
 import { sha256Hex } from "../../common/attachmentValidation";
 import { resolveMcpAttachment } from "./receipts";
-import { resolveExpenseSplit } from "./resolveExpenseSplit";
+import { itemizedToolInput, resolveExpenseSplit } from "./resolveExpenseSplit";
 import { errResult, type McpToolContext } from "../../common/mcpTools";
 export const expenseToolInput = z.object({
   scopeType: z.enum(["group", "standalone", "personal"]).default("group"),
@@ -65,22 +65,7 @@ export const expenseToolInput = z.object({
       }),
     )
     .optional(),
-  itemized: z
-    .object({
-      items: z.array(
-        z.object({
-          description: z.string().optional(),
-          amountMinor: z.number().int().min(0).optional(),
-          amount: z.union([z.number().min(0), z.string().min(1)]).optional(),
-          participantIds: z.array(z.string()).optional(),
-          participantNames: z.array(z.string()).optional(),
-        }),
-      ),
-      discountMinor: z.number().int().min(0).default(0),
-      taxMinor: z.number().int().min(0).default(0),
-      tipMinor: z.number().int().min(0).default(0),
-    })
-    .optional(),
+  itemized: itemizedToolInput.optional(),
   category: z.string().trim().min(1).max(40).default("General"),
   tags: z.array(z.string().trim().min(1).max(30)).max(10).default([]),
   expenseDate: z.string().optional(),

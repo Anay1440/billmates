@@ -76,7 +76,7 @@ Include `messagingSenderId` in `VITE_FIREBASE_CONFIG`. In the matching Firebase 
 
 Verify that Firebase Cloud Messaging API (v1) is enabled in the runtime project. Deploy Functions before Hosting so token refresh respects device opt-out. Check Functions logs for `Web Push rejected` or `Web Push send failed` and the Firebase error code. Test background delivery on separately registered Android and iPhone Home Screen installations using a second account to add a shared expense. A live ledger update only verifies Firestore.
 
-On a secure origin with an active service worker, enable notifications in Settings, grant permission and verify delivery with the app in the background. Check that the lock screen omits private details and that disabling notifications stops delivery. Without configuration the inbox remains available. Emulator results do not establish live delivery.
+On a secure origin with an active service worker, enable notifications in Settings, grant permission and verify delivery with the app in the background. Check that the alert shows the activity title and details without repeating the app name, and that disabling notifications stops delivery. Without configuration the inbox remains available. Emulator results do not establish live delivery.
 
 ## GitHub Actions
 

@@ -10,7 +10,7 @@ If installation is unavailable, use the site in the browser. Check that the addr
 
 ## Background alerts
 
-Open **Settings → This device → Enable Web Push** on each phone and allow notifications. On iPhone or iPad, open BillMates from the Home Screen first. To test, put the app in the background and have another member add a shared expense. The alert hides expense details. Disabling alerts here affects only this installation.
+Open **Settings → This device → Enable Web Push** on each phone and allow notifications. On iPhone or iPad, open BillMates from the Home Screen first. To test, put the app in the background and have another member add a shared expense. The alert shows the activity summary (for example, who added an expense, its description and amount) without repeating the app name. Disabling alerts here affects only this installation.
 
 ## Try offline entry
 

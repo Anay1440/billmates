@@ -11,6 +11,7 @@ import {
   type VerifiedMcpGrant,
 } from "./oauth";
 import type { McpToolContext } from "../common/mcpTools";
+import { errorInfo, logger } from "../common/logger";
 import { registerProfileAndFriendTools } from "./tools/profileAndFriends";
 import { registerGroupManageTools } from "./tools/groupsManage";
 import { registerGroupMemberTools } from "./tools/groupsMembers";
@@ -22,6 +23,69 @@ import { registerCollaborationTools } from "./tools/collaboration";
 import { registerReceiptUploadTool } from "./tools/receipts";
 import { registerRecurringTools } from "./tools/recurring";
 
+function instrumentMcpServerTools(
+  server: McpServer,
+  grant: VerifiedMcpGrant,
+): void {
+  const originalRegisterTool = server.registerTool.bind(server);
+  server.registerTool = ((name: string, config: unknown, cb: unknown) => {
+    const handler = cb as (...args: unknown[]) => Promise<unknown>;
+    const wrapped = async (...args: unknown[]) => {
+      const startMs = Date.now();
+      const firstArg =
+        typeof args[0] === "object" && args[0] !== null
+          ? (args[0] as Record<string, unknown>)
+          : undefined;
+      logger.info("mcp.tool.start", {
+        tool: name,
+        uid: grant.uid,
+        grantId: grant.grantId,
+        clientName: grant.clientName,
+        argKeys: firstArg ? Object.keys(firstArg) : [],
+      });
+      try {
+        const result = await handler(...args);
+        const durationMs = Date.now() - startMs;
+        const resultObj =
+          typeof result === "object" && result !== null
+            ? (result as { isError?: boolean; content?: Array<{ text?: string }> })
+            : undefined;
+        if (resultObj?.isError) {
+          logger.warn("mcp.tool.error_result", {
+            tool: name,
+            uid: grant.uid,
+            grantId: grant.grantId,
+            durationMs,
+            errorText: resultObj.content?.[0]?.text?.slice(0, 240) ?? null,
+          });
+        } else {
+          logger.info("mcp.tool.done", {
+            tool: name,
+            uid: grant.uid,
+            grantId: grant.grantId,
+            durationMs,
+          });
+        }
+        return result;
+      } catch (err) {
+        logger.error("mcp.tool.exception", {
+          tool: name,
+          uid: grant.uid,
+          grantId: grant.grantId,
+          durationMs: Date.now() - startMs,
+          error: errorInfo(err),
+        });
+        throw err;
+      }
+    };
+    return (originalRegisterTool as (...a: unknown[]) => unknown)(
+      name,
+      config,
+      wrapped,
+    );
+  }) as typeof server.registerTool;
+}
+
 function createBillMatesMcpServer(
   grant: VerifiedMcpGrant,
   origin: string,
@@ -31,6 +95,7 @@ function createBillMatesMcpServer(
     name: "billmates",
     version: "0.5.0",
   });
+  instrumentMcpServerTools(server, grant);
 
   const mcpSource: ExpenseSource = {
     channel: "mcp",
@@ -75,8 +140,24 @@ export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
   }
 
   const origin = resolvePublicOrigin(req);
+  const rpcMethod =
+    typeof req.body === "object" && req.body !== null && "method" in req.body
+      ? String((req.body as { method?: unknown }).method ?? "")
+      : null;
+  logger.info("mcp.request", {
+    method: req.method,
+    origin,
+    path: req.originalUrl || req.url || "/mcp",
+    rpcMethod,
+  });
   const authResult = await verifyMcpBearerToken(req, origin);
   if (!authResult.ok) {
+    logger.warn("mcp.auth_failed", {
+      status: authResult.status,
+      reason: authResult.message,
+      method: req.method,
+      rpcMethod,
+    });
     res
       .set("WWW-Authenticate", authResult.wwwAuthenticate)
       .set("Cache-Control", "no-store")
@@ -89,6 +170,11 @@ export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
   }
 
   if (req.method !== "POST") {
+    logger.warn("mcp.method_not_allowed", {
+      method: req.method,
+      uid: authResult.grant.uid,
+      grantId: authResult.grant.grantId,
+    });
     res.status(405).json({
       jsonrpc: "2.0",
       error: {
@@ -139,6 +225,12 @@ export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
 
     if (capturedRateLimit !== null) {
       const rateLimitErr: RateLimitError = capturedRateLimit;
+      logger.warn("mcp.rate_limited", {
+        uid: authResult.grant.uid,
+        grantId: authResult.grant.grantId,
+        retryAfterSeconds: rateLimitErr.retryAfterSeconds,
+        rpcMethod,
+      });
       const rpcId =
         typeof req.body === "object" && req.body !== null && "id" in req.body
           ? ((req.body as { id?: unknown }).id ?? null)

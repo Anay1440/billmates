@@ -1,6 +1,7 @@
 import { onRequest } from "firebase-functions/v2/https";
 import { randomBytes } from "node:crypto";
 import { db } from "../admin";
+import { logger } from "../common/logger";
 import { exchangeOAuthToken } from "./exchangeOAuthToken";
 import {
   isAllowedRedirectUri,
@@ -29,6 +30,7 @@ export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
 
   const origin = resolvePublicOrigin(req);
   const path = req.path.replace(/\/+$/, "") || "/";
+  logger.info("oauth.request", { method: req.method, path, origin });
 
   // 1. OAuth Protected Resource Metadata (RFC 9728)
   if (
@@ -91,6 +93,11 @@ export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
       clientName: clientNameRaw,
       redirectUris: rawRedirects,
       createdAt: nowIso,
+    });
+    logger.info("oauth.client_registered", {
+      clientId,
+      clientName: clientNameRaw,
+      redirectCount: rawRedirects.length,
     });
 
     res
@@ -188,6 +195,7 @@ export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
           status: "revoked",
           revokedAt: new Date().toISOString(),
         });
+        logger.info("oauth.token_revoked", { grantId });
       }
     }
     res.status(200).end();

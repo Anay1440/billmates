@@ -21,6 +21,7 @@ import {
   receiptErrorResult,
   type ReceiptFailure,
 } from "../../common/receiptErrors";
+import { describeUrlForLog, errorInfo, logger } from "../../common/logger";
 
 export interface ResolvedMcpAttachment {
   attachment: ExpenseAttachmentRecord;
@@ -91,6 +92,17 @@ export async function resolveMcpAttachment(args: {
         "Provide fileName and contentType when attaching via fileUrl.",
       );
     }
+    const urlInfo = describeUrlForLog(item.fileUrl);
+    logger.info("resolveMcpAttachment: attempting remote fileUrl", {
+      actorUid,
+      grantId,
+      expenseId,
+      url: urlInfo,
+      host: urlInfo.host ?? null,
+      hostname: urlInfo.hostname ?? null,
+      contentType: item.contentType,
+      fallbackToPendingLink: args.fallbackToPendingLink,
+    });
     try {
       const saved = await ingestTrustedFileReference({
         actorUid,
@@ -105,6 +117,14 @@ export async function resolveMcpAttachment(args: {
         note: `Attached ${saved.fileName}`,
       };
     } catch (err) {
+      logger.warn("resolveMcpAttachment: remote fileUrl failed", {
+        actorUid,
+        grantId,
+        expenseId,
+        url: urlInfo,
+        error: errorInfo(err),
+        fallbackToPendingLink: args.fallbackToPendingLink,
+      });
       if (!args.fallbackToPendingLink) {
         throw err;
       }
@@ -192,7 +212,27 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
       annotations: { readOnlyHint: false, idempotentHint: true },
     },
     async (args) => {
+      const fileUrlInfo = args.file?.download_url
+        ? describeUrlForLog(args.file.download_url)
+        : null;
+      logger.info("mcp.upload_receipt: invoked", {
+        uid: grant.uid,
+        grantId: grant.grantId,
+        clientName: grant.clientName,
+        hasFile: Boolean(args.file),
+        hasDataBase64: Boolean(args.dataBase64),
+        fileName: args.fileName ?? args.file?.file_name ?? "receipt",
+        contentType: args.contentType ?? args.file?.mime_type ?? null,
+        uploadId: args.uploadId ?? null,
+        fileUrl: fileUrlInfo,
+        fileHost: fileUrlInfo?.host ?? null,
+        fileHostname: fileUrlInfo?.hostname ?? null,
+      });
       if (!grant.scopes.includes("mcp:write")) {
+        logger.warn("mcp.upload_receipt: denied missing mcp:write scope", {
+          uid: grant.uid,
+          grantId: grant.grantId,
+        });
         return errResult("Connection lacks mcp:write permission.");
       }
       try {
@@ -228,6 +268,14 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
           dataBase64: args.dataBase64,
           uploadId: args.uploadId,
         });
+        logger.info("mcp.upload_receipt: succeeded", {
+          uid: grant.uid,
+          grantId: grant.grantId,
+          receiptId: receipt.receiptId,
+          contentType: receipt.contentType,
+          sizeBytes: receipt.sizeBytes,
+          replayed,
+        });
         const expiresAt = new Date(receipt.expiresAtMs).toISOString();
         return {
           content: [
@@ -247,6 +295,13 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
           },
         };
       } catch (err) {
+        logger.warn("mcp.upload_receipt: failed", {
+          uid: grant.uid,
+          grantId: grant.grantId,
+          fileUrl: fileUrlInfo,
+          fileHost: fileUrlInfo?.host ?? null,
+          error: errorInfo(err),
+        });
         return receiptErrorResult(err);
       }
     },

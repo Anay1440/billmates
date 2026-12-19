@@ -1253,4 +1253,147 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       expect(allowedAdd.ok).toBe(true);
     }
   }, 30000);
+
+  it("supports itemized splits on update_expense via MCP", async () => {
+    const runId = randomBytes(3).toString("hex");
+    const [maya, rohan] = await Promise.all([
+      createUser(`p4.maya.${runId}@example.com`, true),
+      createUser(`p4.rohan.${runId}@example.com`, true),
+    ]);
+    await Promise.all([
+      callFunction("completeOnboarding", maya.idToken, {
+        displayName: "Maya",
+        username: `p4maya_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", rohan.idToken, {
+        displayName: "Rohan",
+        username: `p4rohan_${runId}`,
+        defaultCurrency: "INR",
+      }),
+    ]);
+
+    const reqRes = await callFunction<Record<string, unknown>, { pairId: string }>(
+      "sendFriendRequest",
+      maya.idToken,
+      { targetUid: rohan.uid },
+    );
+    expect(reqRes.ok).toBe(true);
+    if (!reqRes.ok) return;
+    const accRes = await callFunction("respondFriendRequest", rohan.idToken, {
+      pairId: reqRes.result.pairId,
+      decision: "accept",
+    });
+    expect(accRes.ok).toBe(true);
+
+    const groupRes = await callFunction<
+      Record<string, unknown>,
+      { group: { groupId: string } }
+    >("createGroup", maya.idToken, {
+      name: "Itemized Dinner",
+      defaultCurrency: "INR",
+      members: [{ kind: "user", uid: rohan.uid }],
+    });
+    expect(groupRes.ok).toBe(true);
+    if (!groupRes.ok) return;
+    const groupId = groupRes.result.group.groupId;
+
+    const tokens = await issueMcpTokens({
+      idToken: maya.idToken,
+      clientName: "ChatGPT",
+      accessMode: "read_write",
+      groupAccessMode: "all",
+    });
+
+    await withMcpClient(tokens.accessToken, async (client) => {
+      const created = await client.callTool({
+        name: "create_expense",
+        arguments: {
+          groupId,
+          description: "Dinner",
+          amount: "500",
+          participantNames: ["me", "Rohan"],
+          retryKey: "itemized-upd-create",
+        },
+      });
+      expect(created.isError).not.toBe(true);
+      const createdExpense = (
+        created.structuredContent as {
+          expense: { expenseId: string; version: number };
+        }
+      ).expense;
+
+      // Switch equal expense to itemized using participantNames and major-unit amounts.
+      const updated = await client.callTool({
+        name: "update_expense",
+        arguments: {
+          expenseId: createdExpense.expenseId,
+          expectedVersion: createdExpense.version,
+          splitMethod: "itemized",
+          itemized: {
+            items: [
+              { description: "Pasta", amount: "400", participantNames: ["me"] },
+              { description: "Pizza", amount: "600", participantNames: ["Rohan"] },
+            ],
+            discountMinor: 10000,
+            taxMinor: 10000,
+            tipMinor: 0,
+          },
+          retryKey: "itemized-upd-1",
+        },
+      });
+      expect(updated.isError).not.toBe(true);
+      const exp2 = (
+        updated.structuredContent as {
+          expense: {
+            expenseId: string;
+            version: number;
+            splitMethod: string;
+            totalMinor: number;
+            participants: Array<{ personId: string; shareMinor: number }>;
+          };
+        }
+      ).expense;
+      expect(exp2.version).toBe(2);
+      expect(exp2.splitMethod).toBe("itemized");
+      expect(exp2.totalMinor).toBe(100000);
+      expect(exp2.participants.find((p) => p.personId === maya.uid)?.shareMinor).toBe(40000);
+      expect(exp2.participants.find((p) => p.personId === rohan.uid)?.shareMinor).toBe(60000);
+
+      // Update existing itemized expense without repeating splitMethod, using minor units + IDs.
+      const updated2 = await client.callTool({
+        name: "update_expense",
+        arguments: {
+          expenseId: exp2.expenseId,
+          expectedVersion: exp2.version,
+          itemized: {
+            items: [
+              { description: "Pasta", amountMinor: 30000, participantIds: [maya.uid] },
+              { description: "Salad", amountMinor: 20000, participantIds: [maya.uid, rohan.uid] },
+            ],
+            discountMinor: 0,
+            taxMinor: 0,
+            tipMinor: 0,
+          },
+          retryKey: "itemized-upd-2",
+        },
+      });
+      expect(updated2.isError).not.toBe(true);
+      const exp3 = (
+        updated2.structuredContent as {
+          expense: {
+            version: number;
+            splitMethod: string;
+            totalMinor: number;
+            participants: Array<{ personId: string; shareMinor: number }>;
+          };
+        }
+      ).expense;
+      expect(exp3.version).toBe(3);
+      expect(exp3.splitMethod).toBe("itemized");
+      expect(exp3.totalMinor).toBe(50000);
+      expect(exp3.participants.find((p) => p.personId === maya.uid)?.shareMinor).toBe(40000);
+      expect(exp3.participants.find((p) => p.personId === rohan.uid)?.shareMinor).toBe(10000);
+    });
+  }, 30000);
 });

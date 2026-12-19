@@ -2,6 +2,8 @@ import { notificationRecordSchema, type NotificationRecord } from "@billmates/sc
 import type { Transaction } from "firebase-admin/firestore";
 import { randomUUID } from "node:crypto";
 import { adminMessaging, db } from "../admin";
+import { logger } from "../common/logger";
+import { getNotificationPath, getPushNotificationCopy } from "./pushCopy";
 
 export type NotificationKind = NotificationRecord["kind"];
 
@@ -105,31 +107,25 @@ export async function dispatchWebPushNotifications(
         continue;
       }
 
-      // Minimal lock-screen payload: omit amounts and private details.
-      const minimalBody =
-        notif.kind === "repayment"
-          ? "A repayment was recorded."
-          : notif.kind === "comment"
-            ? "New comment on an expense."
-            : notif.kind === "recurring_posted"
-              ? "A recurring expense was posted."
-              : notif.kind === "recurring_paused"
-                ? "A recurring schedule was paused."
-                : notif.kind === "friend_request"
-                  ? "You have a new friend request."
-                  : "You have new activity in BillMates.";
+      // Forward the notification's own title/body (without duplicating the app name).
+      const fallback = getPushNotificationCopy(notif.kind);
+      const title = notif.title.trim() || fallback.title;
+      const body = notif.body.trim() || fallback.body;
+
+      const path = getNotificationPath(notif);
 
       try {
         const res = await adminMessaging.sendEachForMulticast({
           tokens: tokens.map((t) => t.token),
           webpush: { headers: { Urgency: "high" } },
           notification: {
-            title: "BillMates",
-            body: minimalBody,
+            title,
+            body,
           },
           data: {
             kind: notif.kind,
             notificationId: notif.notificationId,
+            url: path,
             ...(notif.scopeId ? { scopeId: notif.scopeId } : {}),
             ...(notif.relatedId ? { relatedId: notif.relatedId } : {}),
           },
@@ -140,7 +136,7 @@ export async function dispatchWebPushNotifications(
         const cleanup: Promise<unknown>[] = [];
         res.responses.forEach((r, idx) => {
           const code = r.error?.code;
-          if (!r.success) console.warn("Web Push rejected", { code, kind: notif.kind });
+          if (!r.success) logger.warn("Web Push rejected", { code, kind: notif.kind });
           if (
             !r.success &&
             (code === "messaging/registration-token-not-registered" ||
@@ -154,11 +150,15 @@ export async function dispatchWebPushNotifications(
       } catch (error) {
         // SDK error messages may contain registration tokens.
         const code = (error as { code?: string } | null)?.code ?? "unknown";
-        console.warn("Web Push send failed", { code, kind: notif.kind });
+        logger.warn("Web Push send failed", { code, kind: notif.kind });
       }
     }
   }
 
+  logger.info("notifications.push_dispatched", {
+    requested: notifications.length,
+    sentCount,
+  });
   return sentCount;
 }
 

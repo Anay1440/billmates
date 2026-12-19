@@ -115,6 +115,37 @@ describe("native chat file downloads", () => {
     });
   });
 
+  it.each([
+    "oaisdmntprcentralindia.blob.core.windows.net",
+    "receiptstore-secondary.blob.core.windows.net",
+    "s3.amazonaws.com",
+    "receipts.s3.amazonaws.com",
+    "s3.ap-south-1.amazonaws.com",
+    "receipts.s3.us-east-2.amazonaws.com",
+    "receipts.s3-us-west-2.amazonaws.com",
+    "receipts.s3.dualstack.eu-west-1.amazonaws.com",
+    "receipts.s3-accelerate.dualstack.amazonaws.com",
+    "storage.googleapis.com",
+    "receipts.storage.googleapis.com",
+    "content-storage.googleapis.com",
+  ])(
+    "downloads a signed receipt from %s without rewriting its URL",
+    async (host) => {
+      const signed =
+        "https://" + host + "/synthetic/receipt%20file.pdf?sig=test%2Bvalue";
+      const fetchMock = vi.fn(async () => new Response(VALID_PDF_BYTES));
+      vi.stubGlobal("fetch", fetchMock);
+      expect(await fetchReceipt(signed)).toEqual({
+        contentType: "application/pdf",
+        bytes: VALID_PDF_BYTES,
+      });
+      expect(fetchMock).toHaveBeenCalledWith(
+        signed,
+        expect.objectContaining({ redirect: "error" }),
+      );
+    },
+  );
+
   it("rejects untrusted inputs before requesting any bytes", async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
@@ -123,6 +154,18 @@ describe("native chat file downloads", () => {
       "https://chatgpt.com:1234/a",
       "https://user@chatgpt.com/a",
       "https://files.oaiusercontent.com.example.org/",
+      "https://account.blob.core.windows.net.example.org/",
+      "https://accountblob.core.windows.net/",
+      "https://account.file.core.windows.net/",
+      "http://account.blob.core.windows.net/",
+      "https://account.blob.core.windows.net@127.0.0.1/",
+      "https://receipts.s3.us-east-1.amazonaws.com.example.org/",
+      "https://receipts.s3-website-us-east-1.amazonaws.com/",
+      "https://ec2.us-east-1.amazonaws.com/",
+      "https://storage.googleapis.com.example.org/",
+      "https://notstorage.googleapis.com/",
+      "https://compute.googleapis.com/",
+      "https://receipts.storage.googleapis.com:8443/",
     ]) {
       await expect(fetchReceipt(file)).rejects.toMatchObject({
         reason: "FILE_URL_NOT_TRUSTED",

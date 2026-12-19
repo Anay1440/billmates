@@ -356,6 +356,19 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   // Settings Connected apps shows the connection and can revoke it.
   await page.getByRole("link", { name: /Connected apps/ }).click();
   await expect(page.getByText("Playwright MCP")).toBeVisible();
+  const setup = page.getByRole("region", { name: "Add another connected app" });
+  await setup.getByRole("button", { name: "Copy server URL" }).focus();
+  for (const name of ["Gemini", "ChatGPT", "Claude"]) {
+    const link = setup.getByRole("link", { name: `Open ${name}` });
+    await page.keyboard.press("Tab");
+    await expect(link).toBeFocused();
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link.locator("img")).toHaveJSProperty("complete", true);
+    await expect(link.locator("img")).not.toHaveJSProperty("naturalWidth", 0);
+  }
+  const claude = setup.getByRole("link", { name: "Open Claude" });
+  const href = await claude.evaluate((link: HTMLAnchorElement) => link.href);
+  expect(new URL(href).searchParams.get("connectorUrl")).toBe(await setup.getByLabel("Server URL", { exact: true }).inputValue());
   await page.getByRole("button", { name: "Revoke" }).click();
   await expect(page.getByText("Revoked")).toBeVisible();
 

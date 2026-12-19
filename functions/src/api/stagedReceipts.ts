@@ -10,6 +10,7 @@ import { ReceiptError } from "../common/receiptErrors";
 import { fetchReceipt } from "./fetchReceipt";
 import { randomUUID } from "node:crypto";
 import { db, getReceiptBucket } from "../admin";
+import { describeUrlForLog, errorInfo, logger } from "../common/logger";
 import { authorizeExpenseWrite } from "./attachmentOps";
 import {
   decodeBase64Attachment,
@@ -63,7 +64,26 @@ export async function executeStageReceipt(args: {
     return { receipt: existing, replayed: true };
   }
 
-  if (existingSnap.exists) return replay(existingSnap.data());
+  if (existingSnap.exists) {
+    logger.info("executeStageReceipt: replaying existing staged receipt", {
+      actorUid: args.actorUid,
+      grantId: args.grantId ?? null,
+      receiptId,
+    });
+    return replay(existingSnap.data());
+  }
+  const sourceUrlInfo = args.fileUrl ? describeUrlForLog(args.fileUrl) : null;
+  logger.info("executeStageReceipt: staging receipt", {
+    actorUid: args.actorUid,
+    grantId: args.grantId ?? null,
+    receiptId,
+    source: args.fileUrl ? "remote_url" : "inline_base64",
+    fileName: args.fileName,
+    url: sourceUrlInfo,
+    host: sourceUrlInfo?.host ?? null,
+    hostname: sourceUrlInfo?.hostname ?? null,
+    declaredType: args.fileMimeType ?? args.contentType ?? null,
+  });
   const decoded = args.fileUrl
     ? {
         ok: true as const,
@@ -125,8 +145,20 @@ export async function executeStageReceipt(args: {
         .delete({ ignoreNotFound: true });
     }
     if (published.exists) return replay(published.data());
+    logger.error("executeStageReceipt: failed to create receipt record", {
+      actorUid: args.actorUid,
+      receiptId,
+      error: errorInfo(error),
+    });
     throw error;
   }
+  logger.info("executeStageReceipt: staged receipt created", {
+    actorUid: args.actorUid,
+    grantId: args.grantId ?? null,
+    receiptId,
+    contentType: receipt.contentType,
+    sizeBytes: receipt.sizeBytes,
+  });
   return { receipt, replayed: false };
 }
 

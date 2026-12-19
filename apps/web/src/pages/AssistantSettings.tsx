@@ -1,6 +1,7 @@
-import { Link2Off, RefreshCw } from "lucide-react";
+import { ExternalLink, Link2Off, RefreshCw } from "lucide-react";
 import { IconButton, Spinner } from "../common/ActionButton";
 import { AssistantSetup } from "../components/AssistantSetup";
+import { assistantLinks } from "./assistantLinks";
 import type { SettingsPageModel } from "./useSettingsPageModel";
 
 export function AssistantSettings({ model }: { model: SettingsPageModel }) {
@@ -108,7 +109,36 @@ export function AssistantSettings({ model }: { model: SettingsPageModel }) {
         <h2 id="settings-add-connected-app-heading" className="text-base font-bold">
           Add another connected app
         </h2>
-        <AssistantSetup />
+        <AssistantSetup>
+          Copy the server URL for Gemini or ChatGPT. Claude can fill it in for you.
+          Review your groups and permissions before approving access.
+        </AssistantSetup>
+        <div className="mt-4 grid grid-cols-3 gap-2">
+          {assistantLinks(window.location.origin).map(({ name, icon, href }) => (
+            <a
+              key={name}
+              href={href}
+              tabIndex={0}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="relative flex flex-col items-center gap-1.5 rounded-xl border border-[var(--bm-border)] py-3 text-xs font-semibold hover:bg-[var(--bm-surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bm-accent)] sm:text-sm"
+            >
+              <img src={`/assistants/${icon}.svg`} alt="" className="size-8 rounded-lg bg-white p-1" />
+              <span>
+                <span className="sr-only">Open </span>
+                {name}
+              </span>
+              <ExternalLink
+                aria-hidden="true"
+                size={12}
+                className="absolute right-1.5 top-1.5 text-[var(--bm-text-muted)]"
+              />
+            </a>
+          ))}
+        </div>
+        <p className="mt-2 text-xs text-[var(--bm-text-muted)]">
+          If setup is missing in the app, try the website on a computer. Availability varies by account and region.
+        </p>
       </section>
     </div>
   );

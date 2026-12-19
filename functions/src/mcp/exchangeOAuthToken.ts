@@ -2,6 +2,7 @@ import { mcpScopeSchema, type McpScope } from "@billmates/schemas";
 import { onRequest } from "firebase-functions/v2/https";
 import { randomBytes } from "node:crypto";
 import { db } from "../admin";
+import { logger } from "../common/logger";
 import { ACCESS_TOKEN_TTL_MS, oauthError, readStringParam, sha256Base64Url, sha256Hex } from "../common/oauthHelpers";
 
 export async function exchangeOAuthToken({
@@ -14,6 +15,7 @@ export async function exchangeOAuthToken({
   res.set("Cache-Control", "no-store");
   const body = typeof req.body === "object" && req.body !== null ? (req.body as Record<string, unknown>) : {};
   const grantType = readStringParam(body, "grant_type");
+  logger.info("oauth.token_exchange", { grantType: grantType ?? null });
 
   if (grantType === "authorization_code") {
     const code = readStringParam(body, "code");
@@ -110,8 +112,10 @@ export async function exchangeOAuthToken({
       });
 
       res.status(200).json(tokenPayload);
+      logger.info("oauth.token_issued", { grantType: "authorization_code", clientId, scope: tokenPayload.scope });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Invalid authorization grant.";
+      logger.warn("oauth.token_rejected", { grantType: "authorization_code", clientId, message });
       oauthError(res, 400, "invalid_grant", message.replace(/^invalid_grant:/, ""));
     }
     return;
@@ -188,8 +192,10 @@ export async function exchangeOAuthToken({
       });
 
       res.status(200).json(rotated);
+      logger.info("oauth.token_issued", { grantType: "refresh_token", clientId: clientId ?? null, scope: rotated.scope });
     } catch (err) {
       const message = err instanceof Error ? err.message : "Refresh token rejected.";
+      logger.warn("oauth.token_rejected", { grantType: "refresh_token", clientId: clientId ?? null, message });
       oauthError(res, 400, "invalid_grant", message.replace(/^invalid_grant:/, ""));
     }
     return;

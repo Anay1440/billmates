@@ -2,6 +2,7 @@ import { expenseSchema } from "@billmates/schemas";
 import { getDocs, query, startAfter } from "firebase/firestore";
 import { buildLedgerGroups, hasActiveLedgerFilters } from "../common/ledgerEntries";
 import { compactNames } from "../common/ledgerNames";
+import { useNotificationDeepLink } from "../common/useNotificationDeepLink";
 import { useGroupActions } from "./useGroupActions";
 import { useGroupState } from "./useGroupState";
 import { useGroupSubscriptions } from "./useGroupSubscriptions";
@@ -28,12 +29,20 @@ export function useGroupsPageModel(props: Parameters<typeof useGroupState>[0]) {
     pairBalances,
     groupExpenses,
     groupSettlements,
+    setInspectedExpense,
+    setInspectedSettlement,
   } = state;
   function isMePerson(personId: string, uid: string | null): boolean {
     return personId === account.uid || uid === account.uid || account.claimedGuestIds.includes(personId);
   }
 
   const expenses = [...groupExpenses, ...older];
+  useNotificationDeepLink({
+    expenses,
+    settlements: groupSettlements,
+    onOpenExpense: setInspectedExpense,
+    onOpenSettlement: setInspectedSettlement,
+  });
   const shortName = compactNames([
     ...members.map((m) => m.displayName),
     ...groupBalances.map((b) => b.displayName),

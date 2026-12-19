@@ -4,10 +4,16 @@ See [confirmed assistant behavior](product.md#assistant-experience). The impleme
 
 ## Connecting an assistant
 
-1. Open the hosted MCP URL in the assistant's connection settings. Sign in to BillMates with a verified account.
+1. In Settings → Connected apps → Add another connected app, copy the server URL or use the Claude shortcut. Enter the hosted URL in the assistant's connection settings if needed. Sign in to BillMates with a verified account.
 2. Show the requesting app, requested permissions and group selection. Preselect read/write, allow read-only and require explicit approval before issuing any grant.
 3. Keep the OAuth grant active until revoked. Use short-lived access tokens and renewable credentials. Token expiry does not impose an inactivity timeout on the connection. Exclude personal API tokens from the first release.
 4. In Settings, Connected apps shows the client, permissions, groups and last use. The web-only `listMcpConnections` callable returns up to 25 grants belonging to the verified account and checks ownership of the pagination cursor. Use Refresh connections to see changes made elsewhere. Revocation must stop the next request and token refresh even if a previously issued access token has time remaining.
+
+The shortcuts use HTTPS links. The device may open an installed app. If setup is unavailable there, use a desktop browser.
+
+- [Gemini](https://support.google.com/gemini/answer/17209137) opens Connected Apps. Paste the URL under Custom apps on the web. Google limits availability by account and region.
+- [ChatGPT](https://developers.openai.com/api/docs/guides/custom-mcp-server) opens Plugins. Choose Add custom MCP server and paste the URL.
+- [Claude](https://github.com/anthropics/claude-ai-mcp/issues/74) opens the custom connector dialog with BillMates and the current site's public MCP URL. If sign-in drops the details, add a custom web connector manually.
 
 Use Firebase Auth to sign people into BillMates. For remote access, design a separate [MCP authorization flow](https://modelcontextprotocol.io/specification/latest/basic/authorization) with OAuth discovery, authorization code with PKCE, consent and revocation. Verify token audience and scopes and map the grant to the signed-in Firebase user. Never accept a caller-supplied user ID as proof of identity.
 
@@ -62,6 +68,8 @@ These names adapt the Settl reference supplied during discovery. All tools below
 Return structured results and a short human-readable summary. Distinguish ambiguous input, validation errors, denied access and successful writes. Never silently create a person to resolve a name mismatch.
 
 ## Receipt transfer and recovery
+
+The downloader accepts HTTPS links from the existing OpenAI hosts and standard cloud object storage endpoints. These include [Azure Blob Storage](https://learn.microsoft.com/en-us/azure/storage/common/storage-account-overview) (`<account>.blob.core.windows.net`), [Amazon S3](https://docs.aws.amazon.com/AmazonS3/latest/userguide/VirtualHosting.html) (global and regional path-style or bucket hosts, including dual-stack and accelerated bucket endpoints), and [Google Cloud Storage](https://docs.cloud.google.com/storage/docs/request-endpoints) (`storage.googleapis.com`, `<bucket>.storage.googleapis.com`, and `content-storage.googleapis.com`). Any customer of these services can host a file. BillMates checks the bytes and size independently, preserves signed queries, and rejects redirects, URL credentials and nonstandard ports.
 
 1. Call `upload_receipt` with the original chat file. The tool advertises [OpenAI file parameters](https://developers.openai.com/plugins/reference) through `_meta["openai/fileParams"] = ["file"]`. The top-level `file` requires `download_url` and `file_id`. The client may omit `file_name` and `mime_type`. BillMates determines the format from the bytes and checks any declared type. Only approved HTTPS hosts are fetched, without redirects. Never log signed URLs or ask a model to recreate file bytes.
 2. Clients with local file access can supply `fileName` and `dataBase64` instead. Supply `contentType` for raw Base64. Reuse `uploadId` for retries of the same upload. Pass the staged `receiptId` to `create_expense` in `attachments` or to `add_attachment` with an existing expense ID. Staging alone does not attach the file.

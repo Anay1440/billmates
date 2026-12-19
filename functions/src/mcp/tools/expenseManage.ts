@@ -17,6 +17,7 @@ import {
   loadAuthorizedGroup,
   requestDestructiveApprovalResponse,
 } from "../../common/mcpHelpers";
+import { itemizedToolInput, resolveUpdateItemized } from "./resolveExpenseSplit";
 
 import {
   errResult,
@@ -32,7 +33,7 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
     {
       title: "Edit an expense",
       description:
-        "Edit an expense (requires expectedVersion). For expenses involving former group members, only descriptive fields (description, category, tags, expenseDate) may be changed.",
+        "Edit an expense (requires expectedVersion). Supports equal, exact, percentage, weighted shares, and itemized bills. For expenses involving former group members, only descriptive fields (description, category, tags, expenseDate) may be changed.",
       inputSchema: z.object({
         expenseId: z.string().min(1),
         expectedVersion: z.number().int().min(1),
@@ -56,6 +57,7 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
         weightedShares: z
           .array(z.object({ personId: z.string(), weight: z.number() }))
           .optional(),
+        itemized: itemizedToolInput.optional(),
         category: z.string().min(1).max(40).optional(),
         tags: z.array(z.string().min(1).max(30)).max(10).optional(),
         expenseDate: z.string().optional(),
@@ -82,11 +84,24 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
         );
       }
 
+      let itemized;
+      if (args.itemized) {
+        const resolvedItemized = await resolveUpdateItemized({
+          grant,
+          expense,
+          itemized: args.itemized,
+          effectiveCurrency: args.currency ?? expense.currency,
+        });
+        if (!("ok" in resolvedItemized)) return resolvedItemized;
+        itemized = resolvedItemized.itemized;
+      }
+
       try {
         const result = await executeEditExpense({
           actorUid: grant.uid,
           rawInput: {
             ...args,
+            itemized,
             retryKey: args.retryKey ?? randomUUID(),
           },
           source: mcpSource,

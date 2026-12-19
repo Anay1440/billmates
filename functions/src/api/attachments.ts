@@ -6,6 +6,7 @@ import {
   groupSummarySchema,
 } from "@billmates/schemas";
 import { adminAuth, db, getReceiptBucket } from "../admin";
+import { errorInfo, logger } from "../common/logger";
 import { isGroupAllowed } from "../common/mcpHelpers";
 import { verifyMcpAccessTokenValue, type VerifiedMcpGrant } from "../mcp/oauth";
 import { requireVerifiedUser } from "../common/auth";
@@ -79,6 +80,7 @@ export const attachments = onRequest(
     }
 
     const path = req.path.replace(/\/+$/, "");
+    logger.info("attachments.request", { method: req.method, path });
 
     if (req.method === "POST" && path === "/api/attachments/upload") {
       let decoded;
@@ -122,7 +124,17 @@ export const attachments = onRequest(
               : undefined,
         });
         res.status(200).json({ attachment });
+        logger.info("attachments.upload_succeeded", {
+          uid: decoded.uid,
+          expenseId: attachment.expenseId,
+          attachmentId: attachment.attachmentId,
+          sizeBytes: attachment.sizeBytes,
+        });
       } catch (err) {
+        logger.warn("attachments.upload_failed", {
+          uid: decoded.uid,
+          error: errorInfo(err),
+        });
         if (err instanceof HttpsError) {
           const status =
             err.code === "permission-denied"
@@ -240,7 +252,13 @@ export const attachments = onRequest(
         );
         res.set("Cache-Control", "private, max-age=300");
         res.status(200).send(buffer);
-      } catch {
+      } catch (err) {
+        logger.warn("attachments.download_missing", {
+          expenseId,
+          attachmentId,
+          uid,
+          error: errorInfo(err),
+        });
         res.status(404).json({ error: "Receipt file missing from storage." });
       }
       return;

@@ -343,7 +343,12 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
       const message = send.mock.calls[0]![0];
       expect(message.tokens.sort()).toEqual(["apple", "new"]);
       expect(message.webpush?.headers?.Urgency).toBe("high");
-      expect(JSON.stringify(message)).not.toContain("Private dinner");
+      expect(message.notification?.title).toBe("New expense added");
+      expect(message.notification?.body).toContain("Private dinner");
+      expect(message.notification?.body).toContain("1,200");
+      expect(message.notification?.body).toContain("added");
+      expect(message.data?.kind).toBe("expense");
+      expect(JSON.stringify(message.notification).toLowerCase()).not.toContain("billmates");
       await callFunction("unregisterPushDevice", priya.idToken, { deviceId: "android" });
       await register("android", "late", true);
       await create("push-next-" + runId);
@@ -1045,7 +1050,7 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
   }, 30_000);
 
   it("stages original native file bytes and replays without refetching the temporary URL", async () => {
-    const url = "https://files.oaiusercontent.com/synthetic-receipt";
+    const url = "https://oaisdmntprcentralindia.blob.core.windows.net/synthetic/receipt.pdf?sig=fixture";
     const fetchOriginal = globalThis.fetch;
     let downloads = 0;
     const mock = vi

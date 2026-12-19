@@ -16,6 +16,7 @@ import { getServices } from "../firebase";
 import { useOffline } from "../offline/OfflineContext";
 import { loadUserSnapshot } from "../offline/db";
 import { settlementNames } from "../common/ledgerNames";
+import { useNotificationDeepLink } from "../common/useNotificationDeepLink";
 
 export function useActivityPageModel() {
   const { account, groups, openAddExpense } = useAppShell();
@@ -54,6 +55,14 @@ export function useActivityPageModel() {
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const [loading, setLoading] = useState(true);
   const [inspectedExpense, setInspectedExpense] = useState<ExpenseRecord | null>(null);
+  const [inspectedSettlement, setInspectedSettlement] = useState<SettlementRecord | null>(null);
+
+  useNotificationDeepLink({
+    expenses,
+    settlements,
+    onOpenExpense: setInspectedExpense,
+    onOpenSettlement: setInspectedSettlement,
+  });
 
   useEffect(() => {
     setLoading(true);
@@ -240,6 +249,8 @@ export function useActivityPageModel() {
     loading,
     inspectedExpense,
     setInspectedExpense,
+    inspectedSettlement,
+    setInspectedSettlement,
     shortName,
     timeline,
     inspectedGroup,

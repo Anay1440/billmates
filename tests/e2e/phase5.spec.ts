@@ -10,10 +10,18 @@ test.describe("Phase 5 PWA manifest and service worker assets", () => {
     const manifest = (await manifestRes.json()) as {
       name: string;
       short_name: string;
-      icons: Array<{ src: string }>;
+      icons: Array<{ src: string; sizes?: string; purpose?: string }>;
     };
     expect(manifest.name).toBe("BillMates");
     expect(manifest.icons.length).toBeGreaterThan(0);
+    expect(manifest.icons).toContainEqual({
+      src: "/badge-96.png",
+      sizes: "96x96",
+      type: "image/png",
+      purpose: "monochrome",
+    });
+    const badgeRes = await request.get("/badge-96.png");
+    expect(badgeRes.ok()).toBe(true);
 
     const swRes = await request.get("/sw.js");
     expect(swRes.ok()).toBe(true);
@@ -25,7 +33,7 @@ test.describe("Phase 5 PWA manifest and service worker assets", () => {
   });
 });
 
-test("a background push requests a generic notification with no open ledger", async ({
+test("a background push shows notification details without duplicating the app name", async ({
   page,
   context,
   browserName,
@@ -39,12 +47,36 @@ test("a background push requests a generic notification with no open ledger", as
   await page.goto("about:blank");
   const alerts = await worker.evaluate(async () => {
     const { registration } = globalThis as unknown as { registration: ServiceWorkerRegistration };
-    const shown: { title: string; body?: string }[] = [];
+    const shown: { title: string; body?: string; badge?: string }[] = [];
     registration.showNotification = async (title, options) => {
-      shown.push({ title, body: options?.body });
+      shown.push({ title, body: options?.body, badge: options?.badge });
     };
     const pending: Promise<void>[] = [];
-    for (const data of [null, { json: () => ({ notification: { body: "Private dinner" } }) }]) {
+    const payloads = [
+      null,
+      {
+        json: () => ({
+          data: { kind: "expense" },
+          notification: {
+            title: "New expense added",
+            body: 'Anay added "Private dinner" (₹1,200.00) in Trip.',
+          },
+        }),
+      },
+      { json: () => ({ data: { kind: "expense" } }) },
+      {
+        json: () => ({
+          data: { kind: "comment" },
+          notification: {
+            title: "New comment on Private dinner",
+            body: "Priya: Paid the tip too",
+          },
+        }),
+      },
+      { json: () => ({ data: { kind: "repayment" } }) },
+      { json: () => ({ data: { kind: "toString" } }) },
+    ];
+    for (const data of payloads) {
       dispatchEvent(
         Object.assign(new Event("push"), {
           data,
@@ -55,6 +87,21 @@ test("a background push requests a generic notification with no open ledger", as
     await Promise.all(pending);
     return shown;
   });
-  const generic = { title: "BillMates", body: "You have new activity in BillMates." };
-  expect(alerts).toEqual([generic, generic]);
+  const fallback = { title: "New activity", body: "Open to view what changed." };
+  expect(alerts.map(({ title, body }) => ({ title, body }))).toEqual([
+    fallback,
+    {
+      title: "New expense added",
+      body: 'Anay added "Private dinner" (₹1,200.00) in Trip.',
+    },
+    { title: "New expense added", body: "Open to view the expense details." },
+    { title: "New comment on Private dinner", body: "Priya: Paid the tip too" },
+    { title: "Repayment recorded", body: "Open to view the repayment details." },
+    fallback,
+  ]);
+  for (const alert of alerts) {
+    expect(alert.badge).toBe("/badge-96.png");
+    expect(alert.title.toLowerCase()).not.toContain("billmates");
+    expect(alert.body?.toLowerCase() ?? "").not.toContain("billmates");
+  }
 });

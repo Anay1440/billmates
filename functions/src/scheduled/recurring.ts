@@ -10,6 +10,7 @@ import {
   type NotificationRecord,
 } from "@billmates/schemas";
 import { db } from "../admin";
+import { logger } from "../common/logger";
 import {
   buildExpenseInputFromSchedule,
   buildRetryKeyForOccurrence,
@@ -242,11 +243,13 @@ export async function runRecurringExpensesJob(
     await dispatchWebPushNotifications(pendingPush);
   }
 
-  return {
+  const summary: RecurringJobRunSummary = {
     scannedSchedules: dueSnap.size,
     postedOccurrences,
     pausedSchedules,
   };
+  logger.info("recurring.job_completed", summary);
+  return summary;
 }
 
 export const processRecurringExpenses = onSchedule(
@@ -255,6 +258,7 @@ export const processRecurringExpenses = onSchedule(
     region: "asia-south1",
   },
   async () => {
+    logger.info("recurring.job_started");
     await runRecurringExpensesJob();
   },
 );

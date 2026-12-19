@@ -1,6 +1,107 @@
 import { z } from "zod";
-import { resolvePersonReference, type NamedEntity } from "../../common/mcpHelpers";
+import {
+  loadAuthorizedGroup,
+  loadStandaloneContacts,
+  resolvePersonReference,
+  type NamedEntity,
+} from "../../common/mcpHelpers";
 import { errResult, parseAmountField, type McpToolContext } from "../../common/mcpTools";
+
+export const itemizedToolInput = z.object({
+  items: z.array(
+    z.object({
+      description: z.string().optional(),
+      amountMinor: z.number().int().min(0).optional(),
+      amount: z.union([z.number().min(0), z.string().min(1)]).optional(),
+      participantIds: z.array(z.string()).optional(),
+      participantNames: z.array(z.string()).optional(),
+    }),
+  ),
+  discountMinor: z.number().int().min(0).default(0),
+  taxMinor: z.number().int().min(0).default(0),
+  tipMinor: z.number().int().min(0).default(0),
+});
+
+export function resolveItemizedInput({
+  itemized,
+  effectiveCurrency,
+  resolveOne,
+}: {
+  itemized: z.infer<typeof itemizedToolInput>;
+  effectiveCurrency: string;
+  resolveOne: (
+    id: string | undefined,
+    name: string | undefined,
+  ) => { ok: true; personId: string } | { ok: false; message: string };
+}) {
+  const items = [];
+  for (const it of itemized.items) {
+    const itemAmt = parseAmountField(it.amountMinor, it.amount, effectiveCurrency, true);
+    if (itemAmt === null) return errResult("Invalid item amount.");
+    const pids: string[] = [];
+    for (const pid of it.participantIds ?? []) pids.push(pid);
+    for (const pname of it.participantNames ?? []) {
+      const r = resolveOne(undefined, pname);
+      if (!r.ok) return errResult(r.message);
+      if (!pids.includes(r.personId)) pids.push(r.personId);
+    }
+    items.push({
+      description: it.description,
+      amountMinor: itemAmt,
+      participantIds: pids,
+    });
+  }
+  return {
+    ok: true as const,
+    itemized: {
+      items,
+      discountMinor: itemized.discountMinor,
+      taxMinor: itemized.taxMinor,
+      tipMinor: itemized.tipMinor,
+    },
+  };
+}
+
+export async function resolveUpdateItemized({
+  grant,
+  expense,
+  itemized,
+  effectiveCurrency,
+}: {
+  grant: McpToolContext["grant"];
+  expense: { scopeType: "group" | "standalone" | "personal"; groupId: string | null };
+  itemized: z.infer<typeof itemizedToolInput>;
+  effectiveCurrency: string;
+}) {
+  let peoplePool: NamedEntity[] = [];
+  const needsNames = itemized.items.some((it) => (it.participantNames?.length ?? 0) > 0);
+  if (needsNames) {
+    if (expense.scopeType === "group" && expense.groupId) {
+      const resolvedGroup = await loadAuthorizedGroup(grant, { groupId: expense.groupId });
+      if (!resolvedGroup.ok) return errResult(resolvedGroup.message);
+      peoplePool = resolvedGroup.activeMembers.map((m) => ({
+        personId: m.personId,
+        uid: m.uid,
+        displayName: m.displayName,
+        username: m.username,
+      }));
+    } else if (expense.scopeType === "standalone") {
+      const contacts = await loadStandaloneContacts(grant.uid);
+      peoplePool = contacts.people;
+    }
+  }
+  return resolveItemizedInput({
+    itemized,
+    effectiveCurrency,
+    resolveOne: (id, name) => {
+      if (id) return { ok: true, personId: id };
+      if (!name) return { ok: false, message: "Provide personId or name." };
+      const res = resolvePersonReference(name, grant.uid, peoplePool);
+      if (!res.ok) return res;
+      return { ok: true, personId: res.person.personId };
+    },
+  });
+}
 
 export function resolveExpenseSplit({
   grant,
@@ -97,29 +198,13 @@ export function resolveExpenseSplit({
 
   let itemized;
   if (args.itemized) {
-    const items = [];
-    for (const it of args.itemized.items) {
-      const itemAmt = parseAmountField(it.amountMinor, it.amount, effectiveCurrency, true);
-      if (itemAmt === null) return errResult("Invalid item amount.");
-      const pids: string[] = [];
-      for (const pid of it.participantIds ?? []) pids.push(pid);
-      for (const pname of it.participantNames ?? []) {
-        const r = resolveOne(undefined, pname);
-        if (!r.ok) return errResult(r.message);
-        if (!pids.includes(r.personId)) pids.push(r.personId);
-      }
-      items.push({
-        description: it.description,
-        amountMinor: itemAmt,
-        participantIds: pids,
-      });
-    }
-    itemized = {
-      items,
-      discountMinor: args.itemized.discountMinor,
-      taxMinor: args.itemized.taxMinor,
-      tipMinor: args.itemized.tipMinor,
-    };
+    const resolvedItemized = resolveItemizedInput({
+      itemized: args.itemized,
+      effectiveCurrency,
+      resolveOne,
+    });
+    if (!("ok" in resolvedItemized)) return resolvedItemized;
+    itemized = resolvedItemized.itemized;
   }
 
   return {

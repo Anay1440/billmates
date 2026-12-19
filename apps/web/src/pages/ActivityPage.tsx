@@ -3,6 +3,7 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { PendingDraftsList } from "../components/PendingDraftsList";
 import { RecurringSchedulesCard } from "../components/RecurringSchedulesCard";
+import { SettlementDetailModal } from "../components/SettlementDetailModal";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { useActivityPageModel } from "./useActivityPageModel";
 
@@ -29,9 +30,14 @@ export function ActivityPage() {
     loading,
     inspectedExpense,
     setInspectedExpense,
+    inspectedSettlement,
+    setInspectedSettlement,
+    shortName,
     timeline,
     inspectedGroup,
   } = model;
+  const isMePerson = (personId: string) =>
+    personId === account.uid || account.claimedGuestIds.includes(personId);
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -124,6 +130,30 @@ export function ActivityPage() {
           })
         }
         onDeleted={() => undefined}
+      />
+
+      <SettlementDetailModal
+        settlement={inspectedSettlement}
+        canEdit={Boolean(
+          inspectedSettlement &&
+            (isMePerson(inspectedSettlement.fromPersonId) || isMePerson(inspectedSettlement.toPersonId)),
+        )}
+        fromLabel={
+          inspectedSettlement
+            ? isMePerson(inspectedSettlement.fromPersonId)
+              ? "You"
+              : shortName(inspectedSettlement.scopeId, inspectedSettlement.fromName)
+            : ""
+        }
+        toLabel={
+          inspectedSettlement
+            ? isMePerson(inspectedSettlement.toPersonId)
+              ? "You"
+              : shortName(inspectedSettlement.scopeId, inspectedSettlement.toName)
+            : ""
+        }
+        onClose={() => setInspectedSettlement(null)}
+        onUpdated={() => undefined}
       />
 
       <ConfirmDialog

@@ -1,5 +1,6 @@
 import { mcpScopeSchema, type McpScope } from "@billmates/schemas";
 import { db } from "../admin";
+import { logger } from "../common/logger";
 import {
   AUTH_CODE_TTL_MS,
   LAST_USED_UPDATE_INTERVAL_MS,
@@ -23,6 +24,7 @@ export async function verifyMcpAccessTokenValue(
     .doc(sha256Hex(token))
     .get();
   if (!tokenSnap.exists) {
+    logger.warn("oauth.verify_failed", { reason: "token_not_found" });
     return { ok: false, message: "Invalid access token." };
   }
 
@@ -32,6 +34,10 @@ export async function verifyMcpAccessTokenValue(
     typeof tokenData.expiresAtMs !== "number" ||
     tokenData.expiresAtMs <= nowMs
   ) {
+    logger.warn("oauth.verify_failed", {
+      reason: "token_expired",
+      grantId: String(tokenData.grantId ?? ""),
+    });
     return { ok: false, message: "Access token has expired." };
   }
 
@@ -39,17 +45,20 @@ export async function verifyMcpAccessTokenValue(
   const grantRef = db.collection("mcpConnections").doc(grantId);
   const grantSnap = await grantRef.get();
   if (!grantSnap.exists) {
+    logger.warn("oauth.verify_failed", { reason: "grant_not_found", grantId });
     return { ok: false, message: "Connection grant not found." };
   }
 
   const grantData = grantSnap.data() as Record<string, unknown>;
   if (grantData.status !== "active") {
+    logger.warn("oauth.verify_failed", { reason: "grant_revoked", grantId });
     return { ok: false, message: "Connection has been revoked." };
   }
 
   const uid = String(grantData.uid);
   const userSnap = await db.collection("users").doc(uid).get();
   if (!userSnap.exists || userSnap.data()?.accountStatus === "closing") {
+    logger.warn("oauth.verify_failed", { reason: "account_inactive", grantId, uid });
     return { ok: false, message: "Account is no longer active." };
   }
 
