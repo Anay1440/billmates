@@ -10,6 +10,7 @@ import {
   Sun,
   UsersRound,
 } from "lucide-react";
+import { BillMatesLogo } from "../common/BillMatesLogo";
 import { splitEqually } from "@billmates/core";
 import { previewAmount } from "@billmates/schemas";
 import {
@@ -54,13 +55,7 @@ export function LandingPage() {
           to="/"
           className="flex items-center gap-2.5 text-xl font-extrabold tracking-tight text-[var(--bm-text)]"
         >
-          <img
-            width="44"
-            height="44"
-            src="/icon-192.png"
-            alt="BillMates logo"
-            className="rounded-xl"
-          />
+          <BillMatesLogo size={44} />
           <span>BillMates</span>
         </Link>
         <div className="flex items-center gap-2 sm:gap-3">

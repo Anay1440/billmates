@@ -1,4 +1,5 @@
 import { Spinner } from "../common/ActionButton";
+import { BillMatesLogo } from "../common/BillMatesLogo";
 import { Select, SelectItem } from "../common/Controls";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router";
@@ -121,13 +122,7 @@ export function OnboardingPage() {
       <div className="mx-auto w-full max-w-xl rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 shadow-sm sm:p-8">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <img
-              src="/icon-192.png"
-              alt="BillMates logo"
-              width="40"
-              height="40"
-              className="rounded-xl"
-            />
+            <BillMatesLogo size={40} />
             <div>
               <h1 className="text-xl font-bold tracking-tight">
                 Set up your profile

@@ -8,6 +8,14 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+.bm-logo {
+  color: #000000;
+}
+
+:root[data-dark="true"] .bm-logo {
+  color: #ffffff;
+}
+
 /* Prevent iOS Safari / PWA auto-zoom when focusing inputs smaller than 16px,
    without disabling user pinch-to-zoom via viewport scaling restrictions. */
 @media (hover: none) and (pointer: coarse) {

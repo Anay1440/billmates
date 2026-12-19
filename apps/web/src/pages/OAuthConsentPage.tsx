@@ -2,6 +2,7 @@ import { groupSummarySchema, type GroupSummary, type OAuthClientInfoResult } fro
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { Check, ShieldCheck } from "lucide-react";
 import { ActionIcon } from "../common/ActionButton";
+import { BillMatesLogo } from "../common/BillMatesLogo";
 import { useEffect, useState, type FormEvent } from "react";
 import { Navigate, useLocation } from "react-router";
 import { Checkbox, Radio, RadioGroup } from "../common/Controls";
@@ -148,7 +149,7 @@ export function OAuthConsentPage() {
     <div className="min-h-screen bg-[var(--bm-bg)] text-[var(--bm-text)] flex items-center justify-center p-4">
       <main className="w-full max-w-lg rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 shadow-sm space-y-5">
         <div className="flex items-center gap-3">
-          <img src="/icon-192.png" alt="BillMates logo" width="40" height="40" className="rounded-xl" />
+          <BillMatesLogo size={40} />
           <div>
             <h1 className="text-xl font-bold tracking-tight">Authorize assistant access</h1>
             <p className="text-xs text-[var(--bm-text-muted)]">

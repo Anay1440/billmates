@@ -11,6 +11,7 @@ import { Link, NavLink, Navigate, Outlet, matchPath, useOutletContext } from "re
 import { type PendingExpenseDraft } from "../offline/db";
 import { AddExpenseSheet } from "./AddExpenseSheet";
 import { ShellNavigation } from "./ShellNavigation";
+import { BillMatesLogo } from "../common/BillMatesLogo";
 import { UserAvatar } from "../common/UserAvatar";
 import { useAuth } from "../context/AuthContext";
 import { useDevicePush } from "../pwa/useDevicePush";
@@ -121,7 +122,7 @@ function SessionShell() {
             to="/app/home"
             className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--bm-text)]"
           >
-            <img src="/icon-192.png" alt="BillMates logo" width="36" height="36" className="rounded-lg" />
+            <BillMatesLogo size={36} />
             <span>BillMates</span>
           </Link>
         </div>
@@ -187,7 +188,7 @@ function SessionShell() {
             to="/app/home"
             className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-[var(--bm-text)]"
           >
-            <img src="/icon-192.png" alt="BillMates logo" width="32" height="32" className="rounded-lg" />
+            <BillMatesLogo size={32} />
             <span>BillMates</span>
           </Link>
           <div className="flex items-center gap-2">

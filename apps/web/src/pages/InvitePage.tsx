@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useParams } from "react-router";
 import { Check, UserCheck, Users } from "lucide-react";
 import { ActionIcon } from "../common/ActionButton";
+import { BillMatesLogo } from "../common/BillMatesLogo";
 import type { InvitationPreview } from "@billmates/schemas";
 import { formatFirebaseError, useAuth } from "../context/AuthContext";
 
@@ -90,13 +91,7 @@ export function InvitePage() {
     <div className="min-h-screen bg-[var(--bm-bg)] text-[var(--bm-text)] flex items-center justify-center p-4">
       <main className="w-full max-w-md rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 shadow-sm space-y-5">
         <div className="flex items-center gap-3">
-          <img
-            src="/icon-192.png"
-            alt="BillMates logo"
-            width="40"
-            height="40"
-            className="rounded-xl"
-          />
+          <BillMatesLogo size={40} />
           <div>
             <h1 className="text-xl font-bold tracking-tight">
               BillMates invitation

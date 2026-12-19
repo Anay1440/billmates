@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
+import { BillMatesLogo } from "../common/BillMatesLogo";
 import { formatFirebaseError, useAuth } from "../context/AuthContext";
 
 export function AuthPage() {
@@ -107,13 +108,7 @@ export function AuthPage() {
 
         <div className="mt-4 rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 shadow-sm sm:p-8">
           <div className="flex items-center gap-3">
-            <img
-              src="/icon-192.png"
-              alt="BillMates logo"
-              width="40"
-              height="40"
-              className="rounded-xl"
-            />
+            <BillMatesLogo size={40} />
             <div>
               <h1 className="text-xl font-bold tracking-tight">
                 {mode === "register"
