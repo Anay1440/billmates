@@ -1,44 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="176 176 648 648" width="648" height="648">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="260 260 480 480" width="480" height="480">
   <style>
     .bm-stroke { stroke: #000000; }
-    .bm-fill { fill: #000000; }
     @media (prefers-color-scheme: dark) {
       .bm-stroke { stroke: #ffffff; }
-      .bm-fill { fill: #ffffff; }
     }
   </style>
-  <defs>
-    <clipPath id="inner-circle-clip">
-      <circle cx="500" cy="500" r="282" />
-    </clipPath>
-    <g id="pill-paths" fill="none" stroke-linecap="round">
-      <!-- Bottom-right outer ring (2 dashes) -->
-      <path d="M 696.4 587.4 A 215 215 0 0 1 654.7 649.3" />
-      <path d="M 492.5 714.9 A 215 215 0 0 1 419.5 699.3" />
-      <!-- Top-left outer ring (2 dashes) -->
-      <path d="M 303.6 412.6 A 215 215 0 0 1 345.3 350.7" />
-      <path d="M 507.5 285.1 A 215 215 0 0 1 580.5 300.7" />
-      <!-- Inner opposing arcs -->
-      <path d="M 390.1 484.6 A 111 111 0 0 1 500.0 389.0" />
-      <path d="M 609.9 515.4 A 111 111 0 0 1 500.0 611.0" />
-      <!-- Center tangent-matched wave dash -->
-      <path d="M 469.8 531.7 C 489.9 511.1, 510.1 488.9, 530.2 468.3" />
-      <!-- Outer diagonal wave dashes -->
-      <path d="M 622.0 398.0 A 175 175 0 0 1 698.0 390.0" />
-      <path d="M 762.0 406.0 A 175 175 0 0 1 824.1 452.5" />
-      <path d="M 378.0 602.0 A 175 175 0 0 1 302.0 610.0" />
-      <path d="M 238.0 594.0 A 175 175 0 0 1 175.9 547.5" />
-    </g>
-  </defs>
-  <g clip-path="url(#inner-circle-clip)">
-    <use href="#pill-paths" class="bm-stroke" stroke-width="49" />
-    <g class="bm-fill">
-      <!-- Outer ring dots (2 per side) -->
-      <circle cx="715.0" cy="500.0" r="24.5" />
-      <circle cx="580.5" cy="699.3" r="24.5" />
-      <circle cx="285.0" cy="500.0" r="24.5" />
-      <circle cx="419.5" cy="300.7" r="24.5" />
-    </g>
+  <g fill="none" class="bm-stroke" stroke-linecap="round" stroke-width="44">
+    <path d="M 390.1 484.6 A 111 111 0 0 1 500.0 389.0" />
+    <path d="M 609.9 515.4 A 111 111 0 0 1 500.0 611.0" />
+    <path d="M 476.0 525.2 C 492.0 508.7, 508.0 491.3, 524.0 474.8" />
   </g>
-  <circle cx="500" cy="500" r="300.5" fill="none" class="bm-stroke" stroke-width="37" />
+  <circle cx="500" cy="500" r="215" fill="none" class="bm-stroke" stroke-width="34" />
 </svg>

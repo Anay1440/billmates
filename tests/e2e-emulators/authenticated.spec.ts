@@ -121,7 +121,7 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await page.goto("/app/settings?section=profile");
   await page
     .getByLabel("Profile picture", { exact: true })
-    .setInputFiles("CroppedBillMates.png");
+    .setInputFiles("apps/web/public/icon-192.png");
   await expect(page.getByText("Profile picture saved.")).toBeVisible();
   await page.reload();
   await expect(
@@ -204,7 +204,7 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   ).toBeVisible();
   await page
     .getByLabel("Group picture", { exact: true })
-    .setInputFiles("CroppedBillMates.png");
+    .setInputFiles("apps/web/public/icon-192.png");
   await expect(page.getByText("Group picture saved.")).toBeVisible();
 
   await page.goBack();

@@ -78,7 +78,7 @@
 
 | Surface | First-release decision |
 | --- | --- |
-| Branding | Use the [official BillMates logo](../CroppedBillMates.png) as the source for web and PWA branding. |
+| Branding | Use the [official BillMates logo](../apps/web/public/icon.svg) as the source for web and PWA branding. |
 | Onboarding | After verification, collect display name, unique username, default currency and theme in a short first-run flow. Suggest a currency from the device locale, ask when uncertain and allow manual override. |
 | Visual style | Minimalist, with neutral surfaces, clear typography and a single accent color per theme. Ship multiple selectable themes from day one. |
 | Appearance | Offer Light, Dark and System independently of the selected theme. |

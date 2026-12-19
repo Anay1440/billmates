@@ -1,4 +1,4 @@
-<img src="CroppedBillMates.png" alt="BillMates logo" width="96">
+<img src="apps/web/public/icon.svg" alt="BillMates logo" width="96">
 
 # [BillMates](https://billmates.web.app)
 
