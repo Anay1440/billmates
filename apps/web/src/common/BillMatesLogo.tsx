@@ -14,10 +14,13 @@ export function BillMatesLogo({ size, className = "" }: BillMatesLogoProps) {
       aria-label="BillMates logo"
       className={`bm-logo shrink-0 ${className}`.trim()}
     >
-      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeWidth="44">
-        <path d="M 390.1 484.6 A 111 111 0 0 1 500.0 389.0" />
-        <path d="M 609.9 515.4 A 111 111 0 0 1 500.0 611.0" />
-        <path d="M 476.0 525.2 C 492.0 508.7, 508.0 491.3, 524.0 474.8" />
+      <g fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" transform="rotate(12 500 500)">
+        <path
+          strokeWidth="30"
+          d="M 424 402 H 588 C 608 460, 564 528, 572 594 L 531 568 L 490 594 L 449 568 L 408 594 C 400 528, 444 460, 424 402 Z"
+        />
+        <path strokeWidth="26" d="M 480 456 H 540" />
+        <path strokeWidth="26" d="M 470 510 H 514" />
       </g>
       <circle cx="500" cy="500" r="215" fill="none" stroke="currentColor" strokeWidth="34" />
     </svg>
