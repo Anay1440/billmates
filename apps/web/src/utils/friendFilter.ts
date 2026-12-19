@@ -1,8 +1,29 @@
 import { canonicalPairKey } from "@billmates/core";
-import type { ExpenseRecord, PublicProfile } from "@billmates/schemas";
+import type { ExpenseRecord } from "@billmates/schemas";
 import type { FriendCurrencyBalance } from "./friendBalances";
 
-export type FriendBalanceFilter = "all" | "unsettled";
+export type FriendFilter = "all" | "friends" | "unsettled" | "guests";
+
+export const FRIEND_FILTER_OPTIONS: readonly { id: FriendFilter; label: string }[] = [
+  { id: "all", label: "All" },
+  { id: "friends", label: "Friends" },
+  { id: "unsettled", label: "Unsettled" },
+  { id: "guests", label: "Guests" },
+];
+
+export function getFriendEmptyMessage(filter: FriendFilter, hasSearch: boolean): string {
+  if (hasSearch) return "No friends or guests match your search.";
+  switch (filter) {
+    case "all":
+      return "No friends or guests yet. Choose Add friend to send a request or share an invite.";
+    case "friends":
+      return "No friends yet.";
+    case "unsettled":
+      return "You are settled up with everyone.";
+    case "guests":
+      return "No guests yet.";
+  }
+}
 
 export function isFriendUnsettled(
   balances: readonly FriendCurrencyBalance[],
@@ -11,7 +32,7 @@ export function isFriendUnsettled(
 }
 
 export function matchesFriendQuery(
-  profile: Pick<PublicProfile, "displayName" | "username">,
+  profile: { displayName: string; username?: string },
   query: string,
 ): boolean {
   const terms = query
@@ -21,7 +42,7 @@ export function matchesFriendQuery(
     .map((term) => term.replace(/^@+/, ""))
     .filter(Boolean);
   if (terms.length === 0) return true;
-  const haystack = `${profile.displayName} ${profile.username}`.toLowerCase();
+  const haystack = `${profile.displayName} ${profile.username ?? ""}`.toLowerCase();
   return terms.every((term) => haystack.includes(term));
 }
 

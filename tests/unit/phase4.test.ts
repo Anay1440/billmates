@@ -16,6 +16,8 @@ import {
   createInvitationInputSchema,
   editExpenseInputSchema,
   recordSettlementInputSchema,
+  removeGuestInputSchema,
+  removeGuestResultSchema,
 } from "../../packages/schemas/src";
 
 describe("Phase 4 split methods, itemization, transitions and settlements", () => {
@@ -239,5 +241,14 @@ describe("Phase 4 split methods, itemization, transitions and settlements", () =
       decision: "approve",
     });
     expect(appr.decision).toBe("approve");
+
+    const remIn = removeGuestInputSchema.parse({ guestId: " guest_1 " });
+    expect(remIn.guestId).toBe("guest_1");
+    expect(() => removeGuestInputSchema.parse({ guestId: "   " })).toThrow();
+    const remOut = removeGuestResultSchema.parse({
+      guestId: "guest_1",
+      removed: true,
+    });
+    expect(remOut).toEqual({ guestId: "guest_1", removed: true });
   });
 });

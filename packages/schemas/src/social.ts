@@ -180,6 +180,17 @@ export const createGuestInputSchema = z.object({
 });
 export type CreateGuestInput = z.infer<typeof createGuestInputSchema>;
 
+export const removeGuestInputSchema = z.object({
+  guestId: z.string().trim().min(1),
+});
+export type RemoveGuestInput = z.infer<typeof removeGuestInputSchema>;
+
+export const removeGuestResultSchema = z.object({
+  guestId: z.string().min(1),
+  removed: z.boolean(),
+});
+export type RemoveGuestResult = z.infer<typeof removeGuestResultSchema>;
+
 export const createInvitationInputSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("friend"),

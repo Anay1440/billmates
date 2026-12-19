@@ -56,7 +56,7 @@ function FriendsRoute(props: Parameters<typeof useFriendsPageModel>[0] & { setti
     removeBusy,
     removeError,
     setRemoveError,
-    handleConfirmRemoveFriend,
+    handleConfirmRemove,
     handleCreateGuestInvite,
   } = model;
   useBackDismiss(Boolean(inviteGuest), () => setInviteGuest(null));
@@ -247,16 +247,24 @@ function FriendsRoute(props: Parameters<typeof useFriendsPageModel>[0] & { setti
 
       <ConfirmDialog
         open={Boolean(removeTarget)}
-        title={removeTarget ? `Remove ${removeTarget.displayName}?` : "Remove friend?"}
+        title={
+          removeTarget
+            ? `Remove ${removeTarget.displayName}?`
+            : "Remove?"
+        }
         description={
           removeTarget
-            ? `${removeTarget.displayName} will be removed from your friends list. Shared expenses, groups, and balances stay intact.`
+            ? removeTarget.kind === "guest"
+              ? `${removeTarget.displayName} will be removed from your guests list. Any pending claim invites will be revoked. Shared expenses, groups, and balances stay intact.`
+              : `${removeTarget.displayName} will be removed from your friends list. Shared expenses, groups, and balances stay intact.`
             : ""
         }
-        confirmLabel="Remove friend"
+        confirmLabel={
+          removeTarget?.kind === "guest" ? "Remove guest" : "Remove friend"
+        }
         busy={removeBusy}
         error={removeError}
-        onConfirm={() => void handleConfirmRemoveFriend()}
+        onConfirm={() => void handleConfirmRemove()}
         onCancel={() => {
           if (!removeBusy) {
             setRemoveTarget(null);

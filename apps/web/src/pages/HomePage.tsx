@@ -48,33 +48,28 @@ export function HomePage() {
         >
           Overall balance
         </h2>
-        <div className="mt-2 flex flex-wrap items-baseline justify-between gap-4">
-          <div className="min-w-0 flex-1">
-            <p
-              className={`text-3xl font-extrabold tracking-tight ${
-                overallNetFormatted?.tone === "positive"
-                  ? "text-[var(--bm-positive)]"
-                  : overallNetFormatted?.tone === "negative"
-                    ? "text-[var(--bm-negative)]"
-                    : defaultSummary.net > 0
-                      ? "text-[var(--bm-positive)]"
-                      : defaultSummary.net < 0
-                        ? "text-[var(--bm-negative)]"
-                        : ""
-              }`}
-            >
-              {overallHeadline}
-            </p>
-            <p className="mt-1 text-sm text-[var(--bm-text-muted)]">
-              You owe <span className="font-medium text-[var(--bm-negative)]">{overallOweSum.text}</span>
-              {" · "}
-              You are owed{" "}
-              <span className="font-medium text-[var(--bm-positive)]">{overallOwedSum.text}</span>
-            </p>
-          </div>
-          <span className="rounded-full bg-[var(--bm-accent-soft)] px-3 py-1 text-xs font-semibold text-[var(--bm-accent)]">
-            {account.defaultCurrency}
-          </span>
+        <div className="mt-2">
+          <p
+            className={`text-3xl font-extrabold tracking-tight ${
+              overallNetFormatted?.tone === "positive"
+                ? "text-[var(--bm-positive)]"
+                : overallNetFormatted?.tone === "negative"
+                  ? "text-[var(--bm-negative)]"
+                  : defaultSummary.net > 0
+                    ? "text-[var(--bm-positive)]"
+                    : defaultSummary.net < 0
+                      ? "text-[var(--bm-negative)]"
+                      : ""
+            }`}
+          >
+            {overallHeadline}
+          </p>
+          <p className="mt-1 text-sm text-[var(--bm-text-muted)]">
+            You owe <span className="font-medium text-[var(--bm-negative)]">{overallOweSum.text}</span>
+            {" · "}
+            You are owed{" "}
+            <span className="font-medium text-[var(--bm-positive)]">{overallOwedSum.text}</span>
+          </p>
         </div>
       </section>
 

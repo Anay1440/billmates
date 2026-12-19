@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   expenseInvolvesPair,
   friendPairScopeIds,
+  getFriendEmptyMessage,
   isFriendUnsettled,
   matchesFriendQuery,
 } from "../../apps/web/src/utils/friendFilter";
@@ -42,6 +43,25 @@ describe("friendFilter", () => {
       expect(matchesFriendQuery(profile, "priya sharma")).toBe(true);
       expect(matchesFriendQuery(profile, "dev")).toBe(false);
       expect(matchesFriendQuery(profile, "priya dev")).toBe(false);
+    });
+
+    it("matches display name when username is omitted for guests", () => {
+      expect(matchesFriendQuery({ displayName: "Asha Guest" }, "asha")).toBe(true);
+      expect(matchesFriendQuery({ displayName: "Asha Guest" }, "dev")).toBe(false);
+    });
+  });
+
+  describe("getFriendEmptyMessage", () => {
+    it("returns a search message when a query is active", () => {
+      expect(getFriendEmptyMessage("all", true)).toBe("No friends or guests match your search.");
+      expect(getFriendEmptyMessage("guests", true)).toBe("No friends or guests match your search.");
+    });
+
+    it("returns filter-specific messages without a query", () => {
+      expect(getFriendEmptyMessage("friends", false)).toBe("No friends yet.");
+      expect(getFriendEmptyMessage("unsettled", false)).toBe("You are settled up with everyone.");
+      expect(getFriendEmptyMessage("guests", false)).toBe("No guests yet.");
+      expect(getFriendEmptyMessage("all", false)).toContain("No friends or guests yet.");
     });
   });
 

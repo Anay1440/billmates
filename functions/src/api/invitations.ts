@@ -12,6 +12,7 @@ import { db } from "../admin";
 import { assertAccountNotClosing, parseInput } from "../common/auth";
 import { claimFriendInvitation } from "./claimFriendInvitation";
 export * from "./createInvitations";
+export { executeRemoveGuest } from "./removeGuest";
 
 export async function executeClaimInvitation(args: {
   actorUid: string;

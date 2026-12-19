@@ -32,6 +32,7 @@ export {
   createInvitation,
   getInvitationPreview,
   removeFriend,
+  removeGuest,
   respondFriendRequest,
   sendFriendRequest,
 } from "./api/friends";

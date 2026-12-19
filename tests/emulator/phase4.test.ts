@@ -1489,4 +1489,108 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       expect(exp3.participants.find((p) => p.personId === rohan.uid)?.shareMinor).toBe(10000);
     });
   }, 30000);
+
+  it("allows only the creator to remove an unclaimed guest and revokes pending claim invites", async () => {
+    const adminDb = getFirestore(getApps()[0] ?? initializeApp({ projectId }));
+    const owner = await createUser(`guestowner.${runId}@example.com`, true);
+    const other = await createUser(`guestother.${runId}@example.com`, true);
+    const claimantEmail = `guestclaim.${runId}@example.com`;
+    const claimant = await createUser(claimantEmail, true);
+
+    await Promise.all([
+      callFunction("completeOnboarding", owner.idToken, {
+        displayName: "Guest Owner",
+        username: `gowner_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", other.idToken, {
+        displayName: "Guest Other",
+        username: `gother_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", claimant.idToken, {
+        displayName: "Guest Claimant",
+        username: `gclaim_${runId}`,
+        defaultCurrency: "INR",
+      }),
+    ]);
+
+    const guestRes = await callFunction<
+      Record<string, unknown>,
+      { guestId: string }
+    >("createGuest", owner.idToken, { displayName: "Temp Guest" });
+    expect(guestRes.ok).toBe(true);
+    if (!guestRes.ok) return;
+    const { guestId } = guestRes.result;
+
+    // Create a pending guest_claim invite.
+    const invRes = await callFunction<
+      Record<string, unknown>,
+      { inviteId: string }
+    >("createInvitation", owner.idToken, {
+      kind: "guest_claim",
+      guestId,
+      invitedEmail: claimantEmail,
+    });
+    expect(invRes.ok).toBe(true);
+    if (!invRes.ok) return;
+    const { inviteId } = invRes.result;
+
+    // Another user cannot remove someone else's guest.
+    const denyRes = await callFunction("removeGuest", other.idToken, { guestId });
+    expect(denyRes).toMatchObject({ ok: false, code: "PERMISSION_DENIED" });
+
+    // Owner removes the guest; pending invitation is revoked.
+    const removeRes = await callFunction<
+      Record<string, unknown>,
+      { guestId: string; removed: boolean }
+    >("removeGuest", owner.idToken, { guestId });
+    expect(removeRes).toMatchObject({
+      ok: true,
+      result: { guestId, removed: true },
+    });
+    expect((await adminDb.collection("guests").doc(guestId).get()).exists).toBe(
+      false,
+    );
+    expect(
+      (await adminDb.collection("invitations").doc(inviteId).get()).data()?.status,
+    ).toBe("revoked");
+
+    // Removing again returns NOT_FOUND.
+    const againRes = await callFunction("removeGuest", owner.idToken, { guestId });
+    expect(againRes).toMatchObject({ ok: false, code: "NOT_FOUND" });
+
+    // A claimed guest cannot be removed.
+    const guest2Res = await callFunction<
+      Record<string, unknown>,
+      { guestId: string }
+    >("createGuest", owner.idToken, { displayName: "Claimed Guest" });
+    expect(guest2Res.ok).toBe(true);
+    if (!guest2Res.ok) return;
+    const guest2Id = guest2Res.result.guestId;
+
+    const inv2Res = await callFunction<
+      Record<string, unknown>,
+      { inviteId: string }
+    >("createInvitation", owner.idToken, {
+      kind: "guest_claim",
+      guestId: guest2Id,
+      invitedEmail: claimantEmail,
+    });
+    expect(inv2Res.ok).toBe(true);
+    if (!inv2Res.ok) return;
+
+    const claimRes = await callFunction("claimInvitation", claimant.idToken, {
+      inviteId: inv2Res.result.inviteId,
+    });
+    expect(claimRes.ok).toBe(true);
+
+    const removeClaimedRes = await callFunction("removeGuest", owner.idToken, {
+      guestId: guest2Id,
+    });
+    expect(removeClaimedRes).toMatchObject({
+      ok: false,
+      code: "FAILED_PRECONDITION",
+    });
+  }, 30000);
 });

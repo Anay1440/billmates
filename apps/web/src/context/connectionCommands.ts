@@ -6,6 +6,7 @@ import {
   invitationPreviewSchema,
   mcpApprovalRecordSchema,
   removeFriendResultSchema,
+  removeGuestResultSchema,
   type ApproveMcpActionInput,
   type ApproveMcpConsentInput,
   type ApproveMcpConsentResult,
@@ -22,6 +23,8 @@ import {
   type OAuthClientInfoResult,
   type RemoveFriendInput,
   type RemoveFriendResult,
+  type RemoveGuestInput,
+  type RemoveGuestResult,
   type RespondFriendRequestInput,
   type RevokeMcpConnectionInput,
   type SendFriendRequestInput,
@@ -42,6 +45,10 @@ export const removeFriend = async (input: RemoveFriendInput) => {
 export const createGuest = async (input: CreateGuestInput) => {
   const data = await callBackend<CreateGuestInput, GuestRecord>("createGuest", input);
   return guestRecordSchema.parse(data);
+};
+export const removeGuest = async (input: RemoveGuestInput) => {
+  const data = await callBackend<RemoveGuestInput, RemoveGuestResult>("removeGuest", input);
+  return removeGuestResultSchema.parse(data);
 };
 export const createInvitation = async (input: CreateInvitationInput) => {
   const data = await callBackend<CreateInvitationInput, CreateInvitationResult>("createInvitation", input);

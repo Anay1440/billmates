@@ -18,7 +18,7 @@ import { computeFriendBalances } from "../utils/friendBalances";
 import {
   isFriendUnsettled,
   matchesFriendQuery,
-  type FriendBalanceFilter,
+  type FriendFilter,
 } from "../utils/friendFilter";
 import { linkedFriendUids } from "../utils/memberSearch";
 
@@ -38,6 +38,7 @@ export function useFriendsPageModel({
     respondFriendRequest,
     removeFriend,
     createGuest,
+    removeGuest,
     createInvitation,
   } = useAuth();
 
@@ -69,17 +70,18 @@ export function useFriendsPageModel({
     title: string;
   } | null>(null);
 
-  // Remove friend confirm state
-  const [removeTarget, setRemoveTarget] = useState<{
-    pairId: string;
-    displayName: string;
-  } | null>(null);
+  // Remove friend / guest confirm state
+  const [removeTarget, setRemoveTarget] = useState<
+    | { kind: "friend"; pairId: string; displayName: string }
+    | { kind: "guest"; guestId: string; displayName: string }
+    | null
+  >(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
 
   // Friend directory search & quick filter state
   const [friendSearch, setFriendSearch] = useState("");
-  const [balanceFilter, setBalanceFilter] = useState<FriendBalanceFilter>("all");
+  const [friendFilter, setFriendFilter] = useState<FriendFilter>("all");
 
   useEffect(() => {
     if (adding) return;
@@ -141,16 +143,21 @@ export function useFriendsPageModel({
     }
   }
 
-  async function handleConfirmRemoveFriend() {
+  async function handleConfirmRemove() {
     if (!removeTarget) return;
     setRemoveError(null);
     setRemoveBusy(true);
     try {
-      await removeFriend({ pairId: removeTarget.pairId });
-      const wasViewingRemoved = Boolean(friendUid);
-      setRemoveTarget(null);
-      if (wasViewingRemoved) {
-        navigate("/app/friends", { replace: true });
+      if (removeTarget.kind === "guest") {
+        await removeGuest({ guestId: removeTarget.guestId });
+        setRemoveTarget(null);
+      } else {
+        await removeFriend({ pairId: removeTarget.pairId });
+        const wasViewingRemoved = Boolean(friendUid);
+        setRemoveTarget(null);
+        if (wasViewingRemoved) {
+          navigate("/app/friends", { replace: true });
+        }
       }
     } catch (err) {
       setRemoveError(formatFirebaseError(err));
@@ -233,19 +240,28 @@ export function useFriendsPageModel({
     });
   }
 
-  const unsettledCount = acceptedFriends.filter((f) => {
-    const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
-    return isFriendUnsettled(getFriendBalances(other.uid));
-  }).length;
+  const filteredFriends =
+    friendFilter === "guests"
+      ? []
+      : acceptedFriends.filter((f) => {
+          const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
+          if (!matchesFriendQuery(other, friendSearch)) return false;
+          if (friendFilter === "unsettled" && !isFriendUnsettled(getFriendBalances(other.uid))) {
+            return false;
+          }
+          return true;
+        });
 
-  const filteredFriends = acceptedFriends.filter((f) => {
-    const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
-    if (!matchesFriendQuery(other, friendSearch)) return false;
-    if (balanceFilter === "unsettled" && !isFriendUnsettled(getFriendBalances(other.uid))) {
-      return false;
-    }
-    return true;
-  });
+  const filteredGuests =
+    friendFilter === "friends"
+      ? []
+      : unclaimedGuests.filter((g) => {
+          if (!matchesFriendQuery({ displayName: g.displayName }, friendSearch)) return false;
+          if (friendFilter === "unsettled" && !isFriendUnsettled(getFriendBalances(g.guestId))) {
+            return false;
+          }
+          return true;
+        });
 
   const selectedFriendship = friendUid
     ? acceptedFriends.find((f) => {
@@ -331,18 +347,18 @@ export function useFriendsPageModel({
     setRemoveError,
     handleAddFriend,
     handleRespond,
-    handleConfirmRemoveFriend,
+    handleConfirmRemove,
     handleGenerateFriendQr,
     handleCreateGuestInvite,
     acceptedFriends,
     filteredFriends,
+    filteredGuests,
     selectedFriendship,
     friendUid,
-    unsettledCount,
     friendSearch,
     setFriendSearch,
-    balanceFilter,
-    setBalanceFilter,
+    friendFilter,
+    setFriendFilter,
     balancesLoading,
     balancesError,
     rateInfo,

@@ -546,7 +546,9 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     const requestPhoto = friend.locator('li img[src^="data:image/jpeg"]');
     await expect(requestPhoto).toBeVisible({ timeout: 10000 });
     await friend.getByRole("button", { name: "Accept", exact: true }).click();
-    await expect(friend.getByText("Your friends (1)")).toBeVisible();
+    await expect(
+      friend.getByRole("navigation", { name: "Friend list" }).getByRole("link"),
+    ).toHaveCount(1);
     const friendPhoto = friend.locator('nav[aria-label="Friend list"] img[src^="data:image/jpeg"]');
     await expect(friendPhoto).toBeVisible({ timeout: 10000 });
     await page.bringToFront();
@@ -565,7 +567,24 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
       friend.getByRole("alertdialog", { name: /^Remove .+\?$/ }),
     ).toBeVisible();
     await friend.getByRole("button", { name: "Remove friend" }).click();
-    await expect(friend.getByText("Your friends (0)")).toBeVisible({
+    await expect(
+      friend.getByRole("navigation", { name: "Friend list" }),
+    ).toHaveCount(0, {
+      timeout: 10000,
+    });
+
+    // Add and then remove a guest from the Friends directory.
+    await friend.getByRole("link", { name: "Add friend" }).click();
+    await friend.getByRole("combobox", { name: "Search for a friend or guest" }).fill("Temp Guest");
+    await friend.getByRole("option", { name: /Temp Guest.*guest/i }).click();
+    await expect(friend).toHaveURL(/\/app\/friends$/);
+    await expect(friend.getByText("Temp Guest")).toBeVisible({ timeout: 10000 });
+    await friend.getByRole("button", { name: "Remove Temp Guest" }).click();
+    await expect(
+      friend.getByRole("alertdialog", { name: "Remove Temp Guest?" }),
+    ).toBeVisible();
+    await friend.getByRole("button", { name: "Remove guest" }).click();
+    await expect(friend.getByText("Temp Guest")).toHaveCount(0, {
       timeout: 10000,
     });
   } finally {

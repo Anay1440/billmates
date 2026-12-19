@@ -15,6 +15,7 @@ import {
   executeClaimInvitation,
   executeCreateGuest,
   executeCreateInvitation,
+  executeRemoveGuest,
 } from "./invitations";
 
 export {
@@ -26,6 +27,7 @@ export {
   executeCreateGuest,
   executeCreateInvitation,
   executeClaimInvitation,
+  executeRemoveGuest,
 } from "./invitations";
 
 export const sendFriendRequest = onCall(
@@ -61,6 +63,14 @@ export const removeFriend = onCall({ invoker: "public" }, async (request) => {
 export const createGuest = onCall({ invoker: "public" }, async (request) => {
   const actor = requireVerifiedUser(request);
   return executeCreateGuest({
+    actorUid: actor.uid,
+    rawInput: request.data,
+  });
+});
+
+export const removeGuest = onCall({ invoker: "public" }, async (request) => {
+  const actor = requireVerifiedUser(request);
+  return executeRemoveGuest({
     actorUid: actor.uid,
     rawInput: request.data,
   });

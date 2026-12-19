@@ -124,6 +124,7 @@ export function FriendLedgerHeader({
               onClick={() => {
                 setRemoveError(null);
                 setRemoveTarget({
+                  kind: "friend",
                   pairId,
                   displayName: friend.displayName,
                 });
