@@ -84,7 +84,14 @@ On a secure origin with an active service worker, enable notifications in Settin
 
 Set production environment variables `FIREBASE_PROJECT_ID` (mapped to `PROJECT_ID`), `BILLMATES_RUNTIME_ACCOUNT`, `VITE_FIREBASE_CONFIG`, `GCP_WORKLOAD_IDENTITY_PROVIDER` (full provider resource name) and `GCP_SERVICE_ACCOUNT` (deployer email).
 
-Set the repository variable `BILLMATES_DEPLOY=true` to deploy every push to `main` after verification passes. Set it to `false` to pause releases. Pull requests only run verification. The deployer needs `cloudscheduler.jobs.get` and `cloudscheduler.jobs.update` for the existing recurring job. Bootstrap new callable Functions with an administrator before pushing if the deployer cannot grant invocation rights. Each qualifying main push validates, builds, deploys rules, indexes and Functions before Hosting, and retries public checks up to four times. Stage new indexes before rolling out dependent queries. See [recovery](release.md#recovery) for partial failures.
+Set the repository variable `BILLMATES_DEPLOY=true` to deploy every push to `main` after verification passes. Set it to `false` to pause releases. Pull requests only run verification. Stage new indexes before rolling out dependent queries. See [recovery](release.md#recovery) for partial failures.
+
+Configure the GitHub deployer once per project. Alongside Functions Developer and Cloud Run Viewer, grant the following custom roles to the deployer only.
+
+- `billmatesFunctionDeployer` includes `cloudfunctions.functions.setIamPolicy` for the Firebase CLI's new HTTPS function check and `run.services.setIamPolicy` for Gen 2 invocation. Restrict the project binding with the [IAM condition](https://docs.cloud.google.com/iam/docs/conditions-attribute-reference#api-attributes) `api.getAttribute('iam.googleapis.com/modifiedGrantsByRole', []).hasOnly(['roles/run.invoker', 'roles/cloudfunctions.invoker'])`. Keep the condition when editing IAM. The deployer can change invokers across this project. Never grant public invocation at project level.
+- `billmatesScheduleDeployer` includes `cloudscheduler.jobs.create`, `cloudscheduler.jobs.get` and `cloudscheduler.jobs.update`. Keep scheduled endpoints restricted to their scheduler identity.
+
+After deploying rules, indexes and Functions, CI runs `node scripts/release.mjs callables` before publishing Hosting. It discovers callable exports from the Functions build and sends OPTIONS requests from the configured Hosting origin. Four failed attempts stop publication. A 403 can mean the service was created without its invoker binding. Inspect that service's IAM and restore `roles/run.invoker` for `allUsers` only on intended public endpoints. Firebase authentication and authorization remain in the handlers. Rerun the check before publishing. Hosting has a separate smoke test after publication.
 
 ## Existing BillMates project
 

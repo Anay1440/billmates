@@ -166,7 +166,7 @@ Open a group and verify Obligations appears first. Switch to Balances. Only one 
 
 ### Release acceptance tests
 
-On a push to `main`, confirm the Actions run for that SHA passes verification, deploys the backend and then `hosting:primary`, and passes public smoke checks. Pull requests and failed verification must never deploy.
+On a push to `main` that adds a callable, confirm Actions creates it without a local deployment. Every callable must allow the primary site's POST preflight with authorization and content-type headers before `hosting:primary` publishes. A persistent 403 must stop the release before Hosting. Confirm the scheduled worker remains private and public smoke checks pass after publication. Pull requests and failed verification must never deploy.
 
 On a fresh browser profile, use the calculator without signing in. Tab to the total, check the focus ring and invalid input message, then change the number of people. Repeat for all three accents in both modes. Expand installation help without a native prompt. Copy the MCP URL from a page opened with a query and fragment. Only the current origin and `/mcp` should be copied. Deny clipboard permission and verify manual selection works.
 

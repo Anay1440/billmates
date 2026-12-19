@@ -4,11 +4,16 @@ import {
   validateDeployment,
 } from "../packages/schemas/src/deployment.ts";
 import { smokeTest } from "./smoke.ts";
+import { checkCallables } from "./callables.ts";
 
 const project = validateDeployment(process.env);
 const { targets } = JSON.parse(readFileSync(".firebaserc", "utf8"));
 const origin = primaryHostingOrigin(targets, project);
-if (process.argv[2] === "smoke") {
+if (process.argv[2] === "callables") {
+  const { default: functions } = await import("../functions/lib/index.cjs");
+  const count = await checkCallables(functions, project, origin);
+  console.log("Callable preflights passed for", count, "functions in", project);
+} else if (process.argv[2] === "smoke") {
   await smokeTest(origin);
   console.log("Public release checks passed for", project, origin);
 } else {

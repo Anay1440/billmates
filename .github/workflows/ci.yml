@@ -62,6 +62,13 @@ jobs:
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
           project_id: ${{ vars.FIREBASE_PROJECT_ID }}
       - run: pnpm exec firebase deploy --non-interactive --only firestore,storage,functions --project "$PROJECT_ID"
+      - name: Verify callable access before publishing Hosting
+        run: |
+          for attempt in 1 2 3 4; do
+            if node scripts/release.mjs callables; then break; fi
+            if [ "$attempt" = 4 ]; then exit 1; fi
+            sleep 15
+          done
       - run: pnpm exec firebase deploy --non-interactive --only hosting:primary --project "$PROJECT_ID"
       - name: Smoke test deployed site
         run: |
