@@ -4,6 +4,7 @@ import { Link } from "react-router";
 import { formatMinorInput } from "../common/AddExpenseSheetShared";
 import { ExpenseIcon } from "../common/ExpenseIcon";
 import { Select, SelectItem } from "../common/Controls";
+import { hasFinePointer } from "../common/inputModality";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
 export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
@@ -132,10 +133,10 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
             <ExpenseIcon compact description={description} category={effectiveCategory} />
           </span>
           <input
-            autoComplete="one-time-code"
+            autoComplete="off"
             id="sheet-description"
-            type="text"
-            autoFocus={!previousPanel.current}
+            type="search"
+            autoFocus={!previousPanel.current && hasFinePointer()}
             required
             maxLength={160}
             value={description}
@@ -152,7 +153,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
             <label htmlFor="sheet-amount" className="block text-sm font-medium text-[var(--bm-text-muted)]">
               {splitMethod === "itemized" ? "Itemized total" : "Amount"}
             </label>
-            <div className="mt-1.5 flex items-center gap-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2">
+            <div className="bm-input-shell mt-1.5 flex items-center gap-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2">
               <span className="text-base font-semibold text-[var(--bm-text-muted)]">
                 {currencyDef?.symbol ?? currency}
               </span>
@@ -169,7 +170,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
                   value={amount}
                   onChange={(event) => setAmount(event.target.value)}
                   placeholder="900"
-                  className="w-full bg-transparent text-xl font-bold text-[var(--bm-text)] focus:outline-none"
+                  className="w-full bg-transparent text-xl font-bold text-[var(--bm-text)]"
                 />
               )}
             </div>

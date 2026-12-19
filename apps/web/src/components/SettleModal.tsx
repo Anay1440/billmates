@@ -221,7 +221,7 @@ export function SettleModal({
               >
                 Amount
               </label>
-              <div className="mt-1 flex items-center gap-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2">
+              <div className="bm-input-shell mt-1 flex items-center gap-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2">
                 <span className="text-base font-semibold text-[var(--bm-text-muted)]">
                   {currencyDef?.symbol ?? currency}
                 </span>

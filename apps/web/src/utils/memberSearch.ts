@@ -27,12 +27,12 @@ export function filterFriendProfiles(
   limit = MAX_FRIEND_SUGGESTIONS,
 ): PublicProfile[] {
   const normalized = query.trim().replace(/^@+/, "").toLowerCase();
+  if (!normalized) return [];
   const matches: PublicProfile[] = [];
 
   for (const profile of friends) {
     if (excludeUids.has(profile.uid)) continue;
     if (
-      !normalized ||
       profile.displayName.toLowerCase().includes(normalized) ||
       profile.username.toLowerCase().includes(normalized)
     ) {
@@ -42,6 +42,18 @@ export function filterFriendProfiles(
   }
 
   return matches;
+}
+
+export function linkedFriendUids(
+  friends: readonly FriendshipRecord[],
+  currentUid: string,
+): Set<string> {
+  const uids = new Set<string>([currentUid]);
+  for (const record of friends) {
+    if (record.status === "declined") continue;
+    uids.add(record.senderUid === currentUid ? record.recipientUid : record.senderUid);
+  }
+  return uids;
 }
 
 export function shouldLookupProfile(query: string): boolean {

@@ -36,6 +36,15 @@ body {
   outline: none;
 }
 
+.bm-input-shell:focus-within {
+  outline: 3px solid var(--bm-focus);
+  outline-offset: 2px;
+}
+
+.bm-input-shell input:focus-visible {
+  outline: none;
+}
+
 /* Landing quick-split receipt card styling */
 .bm-slip {
   position: relative;

@@ -10,11 +10,12 @@ export type ComboboxOption =
 interface MemberComboboxListProps {
   listboxId: string;
   label: string;
-  trimmed: string;
   options: readonly ComboboxOption[];
   activeIndex: number;
   searching: boolean;
   lookupError: string | null;
+  selfMessage: string;
+  alreadyAddedLabel: string;
   remoteIsSelf: boolean;
   remoteAlreadyAdded: boolean;
   remoteProfile: PublicProfile | null;
@@ -25,11 +26,12 @@ interface MemberComboboxListProps {
 export function MemberComboboxList({
   listboxId,
   label,
-  trimmed,
   options,
   activeIndex,
   searching,
   lookupError,
+  selfMessage,
+  alreadyAddedLabel,
   remoteIsSelf,
   remoteAlreadyAdded,
   remoteProfile,
@@ -50,12 +52,6 @@ export function MemberComboboxList({
       aria-label={label}
       className="bm-popup absolute left-0 right-0 z-50 mt-1.5 max-h-72 overflow-y-auto p-1"
     >
-      {!trimmed && userOptions.length > 0 ? (
-        <div className="px-2.5 py-1 text-[11px] font-semibold uppercase tracking-wide text-[var(--bm-text-muted)]">
-          Friends
-        </div>
-      ) : null}
-
       {userOptions.map((option) => {
         const index = options.indexOf(option);
         const active = index === activeIndex;
@@ -102,15 +98,30 @@ export function MemberComboboxList({
             @{remoteProfile.username}
           </span>
           <span className="shrink-0 rounded-full bg-[var(--bm-surface-subtle)] px-2 py-0.5 text-[10px] font-semibold">
-            Already added
+            {alreadyAddedLabel}
           </span>
         </div>
       ) : null}
 
       {remoteIsSelf && userOptions.length === 0 ? (
-        <p className="px-3 py-2 text-xs text-[var(--bm-text-muted)]">
-          You are already included in this group.
-        </p>
+        remoteProfile ? (
+          <div className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs text-[var(--bm-text-muted)]">
+            <UserAvatar
+              displayName={remoteProfile.displayName}
+              avatarUrl={remoteProfile.avatarUrl}
+              size="sm"
+            />
+            <span className="min-w-0 flex-1 truncate">
+              <strong className="text-[var(--bm-text)]">{remoteProfile.displayName}</strong>{" "}
+              @{remoteProfile.username}
+            </span>
+            <span className="shrink-0 rounded-full bg-[var(--bm-surface-subtle)] px-2 py-0.5 text-[10px] font-semibold">
+              This is you
+            </span>
+          </div>
+        ) : (
+          <p className="px-3 py-2 text-xs text-[var(--bm-text-muted)]">{selfMessage}</p>
+        )
       ) : null}
 
       {searching && userOptions.length === 0 ? (
@@ -124,14 +135,7 @@ export function MemberComboboxList({
         <p className="px-3 py-2 text-xs text-[var(--bm-negative)]">{lookupError}</p>
       ) : null}
 
-      {!trimmed && userOptions.length === 0 ? (
-        <p className="px-3 py-2.5 text-xs text-[var(--bm-text-muted)]">
-          Type a name, @username, or exact email to add a member.
-        </p>
-      ) : null}
-
-      {trimmed &&
-      !searching &&
+      {!searching &&
       !lookupError &&
       !remoteIsSelf &&
       !remoteAlreadyAdded &&

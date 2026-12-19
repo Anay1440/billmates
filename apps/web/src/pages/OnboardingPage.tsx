@@ -122,7 +122,7 @@ export function OnboardingPage() {
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <img
-              src="/appicon.png"
+              src="/icon-192.png"
               alt="BillMates logo"
               width="40"
               height="40"

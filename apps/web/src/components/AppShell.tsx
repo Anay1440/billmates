@@ -121,7 +121,7 @@ function SessionShell() {
             to="/app/home"
             className="flex items-center gap-2.5 text-lg font-extrabold tracking-tight text-[var(--bm-text)]"
           >
-            <img src="/appicon.png" alt="BillMates logo" width="36" height="36" className="rounded-lg" />
+            <img src="/icon-192.png" alt="BillMates logo" width="36" height="36" className="rounded-lg" />
             <span>BillMates</span>
           </Link>
         </div>
@@ -187,7 +187,7 @@ function SessionShell() {
             to="/app/home"
             className="flex items-center gap-2 text-lg font-extrabold tracking-tight text-[var(--bm-text)]"
           >
-            <img src="/appicon.png" alt="BillMates logo" width="32" height="32" className="rounded-lg" />
+            <img src="/icon-192.png" alt="BillMates logo" width="32" height="32" className="rounded-lg" />
             <span>BillMates</span>
           </Link>
           <div className="flex items-center gap-2">

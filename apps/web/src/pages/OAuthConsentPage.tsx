@@ -148,7 +148,7 @@ export function OAuthConsentPage() {
     <div className="min-h-screen bg-[var(--bm-bg)] text-[var(--bm-text)] flex items-center justify-center p-4">
       <main className="w-full max-w-lg rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 shadow-sm space-y-5">
         <div className="flex items-center gap-3">
-          <img src="/appicon.png" alt="BillMates logo" width="40" height="40" className="rounded-xl" />
+          <img src="/icon-192.png" alt="BillMates logo" width="40" height="40" className="rounded-xl" />
           <div>
             <h1 className="text-xl font-bold tracking-tight">Authorize assistant access</h1>
             <p className="text-xs text-[var(--bm-text-muted)]">

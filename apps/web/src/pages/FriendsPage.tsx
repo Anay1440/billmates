@@ -54,9 +54,9 @@ export function FriendsPage(props: Parameters<typeof useFriendsPageModel>[0]) {
         <div
           role="group"
           aria-label="How to add a friend"
-          className="grid grid-cols-3 rounded-xl bg-[var(--bm-surface-subtle)] p-1"
+          className="grid grid-cols-2 rounded-xl bg-[var(--bm-surface-subtle)] p-1"
         >
-          {(["Search", "QR invite", "Guest"] as const).map((option) => (
+          {(["Search", "QR invite"] as const).map((option) => (
             <button
               key={option}
               type="button"

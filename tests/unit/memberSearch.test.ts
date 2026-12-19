@@ -4,6 +4,7 @@ import {
   acceptedFriendProfiles,
   filterFriendProfiles,
   guestDisplayNameFromQuery,
+  linkedFriendUids,
   MEMBER_SEARCH_DEBOUNCE_MS,
   shouldLookupProfile,
 } from "../../apps/web/src/utils/memberSearch";
@@ -71,14 +72,28 @@ describe("memberSearch", () => {
     expect(acceptedFriendProfiles(friends, me.uid)).toEqual([priya, dev]);
   });
 
-  it("filters friends by display name or username and excludes existing UIDs", () => {
+  it("filters friends only once a query is typed and excludes existing UIDs", () => {
     const profiles = [priya, dev];
 
-    expect(filterFriendProfiles(profiles, "", new Set())).toEqual([priya, dev]);
+    expect(filterFriendProfiles(profiles, "", new Set())).toEqual([]);
+    expect(filterFriendProfiles(profiles, "   ", new Set())).toEqual([]);
+    expect(filterFriendProfiles(profiles, "@", new Set())).toEqual([]);
     expect(filterFriendProfiles(profiles, "pri", new Set())).toEqual([priya]);
     expect(filterFriendProfiles(profiles, "@dev", new Set())).toEqual([dev]);
-    expect(filterFriendProfiles(profiles, "", new Set([priya.uid]))).toEqual([dev]);
+    expect(filterFriendProfiles(profiles, "pri", new Set([priya.uid]))).toEqual([]);
     expect(filterFriendProfiles(profiles, "zzz", new Set())).toEqual([]);
+  });
+
+  it("collects linked friend UIDs, excludes declined pairs and keeps self", () => {
+    const friends = [
+      makeFriendship("p1", me, priya, "accepted"),
+      makeFriendship("p2", dev, me, "pending"),
+      makeFriendship("p3", me, pendingUser, "declined"),
+    ];
+
+    expect(linkedFriendUids(friends, me.uid)).toEqual(
+      new Set([me.uid, priya.uid, dev.uid]),
+    );
   });
 
   it("gates remote profile lookup to plausible usernames or emails", () => {

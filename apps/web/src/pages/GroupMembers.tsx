@@ -112,9 +112,11 @@ export function GroupMembers({ model }: { model: GroupsPageModel }) {
                     />
                   ) : null}
 
-                  <span className="rounded-full bg-[var(--bm-surface-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--bm-text-muted)]">
-                    {member.kind === "guest" ? "Guest" : self ? "You" : "Member"}
-                  </span>
+                  {member.kind === "guest" ? (
+                    <span className="rounded-full bg-[var(--bm-surface-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--bm-text-muted)]">
+                      Guest
+                    </span>
+                  ) : null}
                 </div>
               </li>
             );

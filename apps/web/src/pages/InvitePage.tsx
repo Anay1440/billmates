@@ -91,7 +91,7 @@ export function InvitePage() {
       <main className="w-full max-w-md rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 shadow-sm space-y-5">
         <div className="flex items-center gap-3">
           <img
-            src="/appicon.png"
+            src="/icon-192.png"
             alt="BillMates logo"
             width="40"
             height="40"

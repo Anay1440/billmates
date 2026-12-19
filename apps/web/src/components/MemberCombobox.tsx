@@ -17,6 +17,8 @@ export interface MemberComboboxProps {
   id?: string;
   label?: string;
   placeholder?: string;
+  selfMessage?: string;
+  alreadyAddedLabel?: string;
   currentUid: string;
   friends: readonly FriendshipRecord[];
   existingUids: ReadonlySet<string>;
@@ -30,6 +32,8 @@ export function MemberCombobox({
   id,
   label = "Add member",
   placeholder = "Name, @username, or email",
+  selfMessage = "You are already included in this group.",
+  alreadyAddedLabel = "Already added",
   currentUid,
   friends,
   existingUids,
@@ -255,15 +259,16 @@ export function MemberCombobox({
         ) : null}
       </div>
 
-      {open ? (
+      {open && trimmed ? (
         <MemberComboboxList
           listboxId={listboxId}
           label={label}
-          trimmed={trimmed}
           options={options}
           activeIndex={activeIndex}
           searching={searching}
           lookupError={lookupError}
+          selfMessage={selfMessage}
+          alreadyAddedLabel={alreadyAddedLabel}
           remoteIsSelf={remoteIsSelf}
           remoteAlreadyAdded={remoteAlreadyAdded}
           remoteProfile={remoteMatchesCurrent}

@@ -1,8 +1,8 @@
 import {
   pairBalanceRecordSchema,
+  type GroupMemberInput,
   type GuestRecord,
   type PairBalanceRecord,
-  type PublicProfile,
 } from "@billmates/schemas";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { useEffect, useState, type FormEvent } from "react";
@@ -15,18 +15,15 @@ import { usePictures } from "../common/usePictures";
 import { formatFirebaseError, useAuth } from "../context/AuthContext";
 import { getServices } from "../firebase";
 import { computeFriendBalances } from "../utils/friendBalances";
+import { linkedFriendUids } from "../utils/memberSearch";
 
 export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
   const navigate = useNavigate();
-  const [method, setMethod] = useState<"Search" | "QR invite" | "Guest">("Search");
+  const [method, setMethod] = useState<"Search" | "QR invite">("Search");
   const { account, friends, guests, openAddExpense } = useAppShell();
   const { discoverProfile, sendFriendRequest, respondFriendRequest, createGuest, createInvitation } =
     useAuth();
 
-  const [queryText, setQueryText] = useState("");
-  const [loading, setLoading] = useState(false);
-  const [searched, setSearched] = useState(false);
-  const [result, setResult] = useState<PublicProfile | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [respondingRequest, setRespondingRequest] = useState<{
@@ -42,8 +39,7 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
   const [friendInviteUrl, setFriendInviteUrl] = useState<string | null>(null);
   const [qrBusy, setQrBusy] = useState(false);
 
-  // Guest creation & claim invitation
-  const [newGuestName, setNewGuestName] = useState("");
+  // Guest claim invitation
   const [guestBusy, setGuestBusy] = useState(false);
   const [inviteGuest, setInviteGuest] = useState<GuestRecord | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
@@ -85,33 +81,16 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     );
   }, [account.uid, adding]);
 
-  async function handleSearch(event: FormEvent) {
-    event.preventDefault();
-    setError(null);
-    setSearched(false);
-    if (!queryText.trim()) return;
-
-    setLoading(true);
-    try {
-      const response = await discoverProfile(queryText);
-      setResult(response.profile);
-      setSearched(true);
-    } catch (err) {
-      setError(formatFirebaseError(err));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleSendRequest(targetUid: string) {
+  async function handleAddFriend(member: GroupMemberInput) {
     setError(null);
     setActionBusy(true);
     try {
-      await sendFriendRequest({ targetUid });
+      if (member.kind === "guest") {
+        await createGuest({ displayName: member.displayName });
+      } else {
+        await sendFriendRequest({ targetUid: member.uid });
+      }
       navigate("/app/friends", { replace: true });
-      setResult(null);
-      setQueryText("");
-      setSearched(false);
     } catch (err) {
       setError(formatFirebaseError(err));
     } finally {
@@ -146,22 +125,6 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     }
   }
 
-  async function handleCreateGuest(event: FormEvent) {
-    event.preventDefault();
-    if (!newGuestName.trim()) return;
-    setError(null);
-    setGuestBusy(true);
-    try {
-      await createGuest({ displayName: newGuestName.trim() });
-      setNewGuestName("");
-      navigate("/app/friends", { replace: true });
-    } catch (err) {
-      setError(formatFirebaseError(err));
-    } finally {
-      setGuestBusy(false);
-    }
-  }
-
   async function handleCreateGuestInvite(event: FormEvent) {
     event.preventDefault();
     if (!inviteGuest) return;
@@ -184,6 +147,7 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
   const acceptedFriends = friends.filter((f) => f.status === "accepted");
   const incomingRequests = friends.filter((f) => f.status === "pending" && f.recipientUid === account.uid);
   const outgoingRequests = friends.filter((f) => f.status === "pending" && f.senderUid === account.uid);
+  const existingFriendUids = linkedFriendUids(friends, account.uid);
   const pictures = usePictures(
     adding
       ? []
@@ -262,13 +226,10 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     setMethod,
     account,
     friends,
+    discoverProfile,
+    existingFriendUids,
     guests,
     openAddExpense,
-    queryText,
-    setQueryText,
-    loading,
-    searched,
-    result,
     error,
     setError,
     actionBusy,
@@ -276,8 +237,6 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     friendInviteUrl,
     setFriendInviteUrl,
     qrBusy,
-    newGuestName,
-    setNewGuestName,
     guestBusy,
     inviteGuest,
     setInviteGuest,
@@ -289,11 +248,9 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     setGuestInviteError,
     settleTarget,
     setSettleTarget,
-    handleSearch,
-    handleSendRequest,
+    handleAddFriend,
     handleRespond,
     handleGenerateFriendQr,
-    handleCreateGuest,
     handleCreateGuestInvite,
     acceptedFriends,
     incomingRequests,

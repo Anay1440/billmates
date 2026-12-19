@@ -103,12 +103,15 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   const addExpenseDialog = page.getByRole("dialog", { name: "Add expense" });
   await expect(addExpenseDialog).toBeVisible();
   const descriptionInput = addExpenseDialog.getByLabel("Description");
-  await expect(descriptionInput).toBeFocused();
   if (testInfo.project.use.hasTouch) {
+    // Touch devices skip autofocus so the on-screen keyboard does not cover the sheet.
+    await expect(descriptionInput).not.toBeFocused();
     const descriptionFontSize = await descriptionInput.evaluate((el) =>
       parseFloat(getComputedStyle(el).fontSize),
     );
     expect(descriptionFontSize).toBeGreaterThanOrEqual(16);
+  } else {
+    await expect(descriptionInput).toBeFocused();
   }
   await page.keyboard.press("Escape");
   await expect(addExpenseDialog).toBeHidden();
@@ -385,13 +388,15 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
       .getByRole("link", { name: "Friends" })
       .click();
   }
-  await expect(page.getByLabel("Username or exact email")).toHaveCount(0);
+  const addFriendSearch = page.getByRole("combobox", {
+    name: "Search for a friend or guest",
+  });
+  await expect(addFriendSearch).toHaveCount(0);
   await page.getByRole("link", { name: "Add friend" }).press("Enter");
   await expect(page.getByRole("heading", { name: /Your friends/ })).toHaveCount(
     0,
   );
-  await page.getByLabel("Username or exact email").fill(email);
-  await page.getByRole("button", { name: "Find profile" }).click();
+  await addFriendSearch.fill(email);
   await expect(
     page
       .getByRole("region", { name: "Profile discovery" })
@@ -481,10 +486,12 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     await page.bringToFront();
     await page.getByRole("navigation").getByRole("link", { name: "Friends" }).click();
     await page.getByRole("link", { name: "Add friend" }).click();
-    await page.getByLabel("Username or exact email").fill(friendEmail);
-    await expect(page.getByLabel("Username or exact email")).toHaveValue(friendEmail);
-    await page.getByRole("button", { name: "Find profile" }).click();
-    await page.getByRole("button", { name: "Send friend request" }).click();
+    const friendSearch = page.getByRole("combobox", {
+      name: "Search for a friend or guest",
+    });
+    await friendSearch.fill(friendEmail);
+    await expect(friendSearch).toHaveValue(friendEmail);
+    await page.getByRole("option", { name: /Priya E2E/ }).click();
     await expect(page).toHaveURL(/\/app\/friends$/);
     await friend.bringToFront();
     await expect(friend.getByRole("button", { name: "Accept", exact: true })).toBeVisible({ timeout: 10000 });
@@ -650,10 +657,19 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
   // 7. Personal expense with custom category & tags + Friend QR invitation.
   await page.goto("/app/friends");
   await page.getByRole("link", { name: "Add friend" }).click();
-  await page.getByRole("button", { name: "Guest", exact: true }).click();
-  await expect(page.getByLabel("New guest display name")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Guest", exact: true }),
+  ).toHaveCount(0);
+  const guestSearch = page.getByRole("combobox", {
+    name: "Search for a friend or guest",
+  });
+  await expect(guestSearch).toBeVisible();
+  await guestSearch.fill("Dev Guest");
+  await expect(
+    page.getByRole("option", { name: /Dev Guest/ }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "QR invite", exact: true }).click();
-  await expect(page.getByLabel("New guest display name")).toHaveCount(0);
+  await expect(guestSearch).toHaveCount(0);
   await page.getByRole("button", { name: "Friend QR invite" }).click();
   await expect(
     page.getByRole("region", { name: "Friend QR invitation" }),

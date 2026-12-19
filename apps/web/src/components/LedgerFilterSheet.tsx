@@ -178,7 +178,7 @@ export function LedgerFilterSheet({
               onApply(draft);
               onClose();
             }}
-            className="rounded-xl bg-[var(--bm-accent)] px-4 py-2 text-sm font-semibold text-white hover:opacity-90 cursor-pointer disabled:opacity-50"
+            className="rounded-xl bg-[var(--bm-accent)] px-4 py-2 text-sm font-semibold text-[var(--bm-on-accent)] hover:opacity-90 cursor-pointer disabled:opacity-50"
           >
             Apply filters
           </button>

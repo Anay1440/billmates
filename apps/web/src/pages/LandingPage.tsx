@@ -57,7 +57,7 @@ export function LandingPage() {
           <img
             width="44"
             height="44"
-            src="/appicon.png"
+            src="/icon-192.png"
             alt="BillMates logo"
             className="rounded-xl"
           />
