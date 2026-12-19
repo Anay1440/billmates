@@ -1,7 +1,8 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
 
 import { connectAssistant } from "./common/mcp";
-import { verifyEmailInEmulator } from "./common/verification";
+import { waitForOverlayDismissal } from "./common/navigation";
+import { registerAndOnboard } from "./common/verification";
 
 // Minimal 1x1 PNG buffer for browser receipt upload testing.
 const VALID_PNG_BYTES = Buffer.from([
@@ -9,31 +10,6 @@ const VALID_PNG_BYTES = Buffer.from([
   0x48, 0x44, 0x52, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06,
   0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4, 0x89,
 ]);
-
-async function registerAndOnboard(
-  page: Page,
-  email: string,
-  displayName: string,
-  username: string,
-) {
-  await page.goto("/auth?mode=register");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("StrongPass123!");
-  await page
-    .locator("form")
-    .getByRole("button", { name: "Create account" })
-    .click();
-  await expect(page).toHaveURL(/\/verify-email/);
-  await verifyEmailInEmulator(email);
-  await page.getByRole("button", { name: "I’ve verified my email" }).click();
-  await expect(page).toHaveURL(/\/onboarding/);
-  await page.getByLabel("Display name").fill(displayName);
-  await page.getByLabel("Unique username").fill(username);
-  await page.getByLabel("Default currency").click();
-  await page.getByRole("option", { name: /^INR/ }).click();
-  await page.getByRole("button", { name: "Finish setup" }).click();
-  await expect(page).toHaveURL(/\/app\/home/);
-}
 
 test("Phase 5 offline queue, dropped-response retry deduplication, schedules, comments, receipts and account deletion", async ({
   browser,
@@ -72,7 +48,7 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   ).toBeVisible();
   await sheet.getByRole("button", { name: "Close add expense" }).click();
   await expect(sheet).toBeHidden();
-  await page.waitForFunction(() => !history.state?.__bmOverlayId);
+  await waitForOverlayDismissal(page);
   // 2. Ensure service worker & Dexie snapshots are ready, then go offline and save an expense.
   await page.goto("/app/home");
   await expect(page.getByText("Offline Trip")).toBeVisible();

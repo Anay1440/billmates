@@ -123,6 +123,7 @@ Open a group and verify Obligations appears first. Switch to Balances. Only one 
 
 - **Pictures** — Add, replace or remove a picture in Settings → Profile. Verify it in exact search, friend requests, accepted friends, Payers & split and Payments & shares on a saved expense. Remove it and check that existing rows show initials. Verify that an active member can change the group picture in group settings and see it in Groups and the group header. Archived groups and former members cannot change it.
 - **Friend requests** — A pending or declined request never appears in the accepted friends list. The sender cannot accept on behalf of the recipient. A repeated acceptance creates no duplicate.
+- **Guest removal** — Add a guest from Add friend, then select Guests in the Friends directory. Choose Remove beside the guest and confirm. Removing the last guest shows “No guests yet.” Shared expenses and balances stay intact.
 - **History** — A new Goa trip member sees the earlier lunch without acquiring a share. Priya’s standalone taxi remains private.
 - **Soft deletion** — Delete the ₹400 taxi before any repayment. Priya’s standalone debt falls by ₹200. A retry leaves the balance unchanged. The expense remains visible in history as deleted.
 - **Archive** — Archive Goa trip with ₹300 outstanding. Keep that balance and the lunch history. Reject all group changes except unarchiving through the app, MCP, imports, offline replay and scheduled jobs. A ₹100 repayment fails while archived and succeeds after unarchiving, leaving ₹200 outstanding.

@@ -1,12 +1,25 @@
 import { connectAssistant } from "./common/mcp";
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
-import { verifyEmailInEmulator } from "./common/verification";
+import { waitForOverlayDismissal } from "./common/navigation";
+import { registerAndOnboard, verifyEmailInEmulator } from "./common/verification";
 
-test("completes verification, uncertain-locale onboarding, group creation, discovery and theme settings", async ({
+async function saveProfilePicture(page: Page) {
+  await page.goto("/app/settings?section=profile");
+  await page
+    .getByLabel("Profile picture", { exact: true })
+    .setInputFiles("apps/web/public/icon-192.png");
+  await expect(page.getByText("Profile picture saved.")).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Profile picture options" }),
+  ).toBeVisible();
+}
+
+test("completes verification, uncertain-locale onboarding, group creation and assistant setup", async ({
   browser,
 }, testInfo) => {
-  test.setTimeout(60_000);
+  test.setTimeout(testInfo.project.use.browserName === "webkit" ? 120_000 : 60_000);
   const isPhone = testInfo.project.use.isMobile;
   const unique = `${testInfo.project.name}_${Date.now().toString(36)}`;
   const email = `e2e.${unique}@example.com`;
@@ -116,17 +129,9 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await page.keyboard.press("Escape");
   await expect(addExpenseDialog).toBeHidden();
   await expect(addExpenseTrigger).toBeFocused();
-  await page.waitForFunction(() => !history.state?.__bmOverlayId);
+  await waitForOverlayDismissal(page);
 
-  await page.goto("/app/settings?section=profile");
-  await page
-    .getByLabel("Profile picture", { exact: true })
-    .setInputFiles("apps/web/public/icon-192.png");
-  await expect(page.getByText("Profile picture saved.")).toBeVisible();
-  await page.reload();
-  await expect(
-    page.getByRole("button", { name: "Profile picture options" }),
-  ).toBeVisible();
+  await saveProfilePicture(page);
 
   // 5. Create a minimal group with sample test members (Priya & Dev).
   if (isPhone) {
@@ -265,14 +270,19 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await expect(done).toBeDisabled();
   await devShare.fill("300");
   await done.click();
-  await expenseDialog.getByRole("combobox", { name: "Paid by" }).click();
+  const payerSelect = expenseDialog.getByRole("combobox", { name: "Paid by" });
+  await payerSelect.click();
   await page.getByRole("option", { name: "Multiple payers" }).click();
-  await expenseDialog.getByLabel("Paid by Anay E2E").fill("895");
+  // The picker restores focus asynchronously and can interrupt input on WebKit.
+  await expect(payerSelect).toBeFocused();
+  const payment = expenseDialog.getByLabel("Paid by Anay E2E");
+  await payment.fill("895");
+  await expect(payment).toHaveValue("895");
   await expect(expenseDialog.getByRole("alert")).toContainText(
     "₹5 remaining",
   );
   await expect(done).toBeDisabled();
-  await expenseDialog.getByLabel("Paid by Anay E2E").fill("900");
+  await payment.fill("900");
   await done.click();
   await expenseDialog.getByLabel("Amount").fill("901");
   await expect(
@@ -422,7 +432,22 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await page.getByRole("button", { name: "Refresh connections" }).click();
   await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 
-  // 6. Test Friends profile discovery (returns public profile without email).
+  await context.close();
+});
+
+test("checks discovery, appearance, live friend pictures and friend and guest removal", async ({
+  browser,
+  page,
+}, testInfo) => {
+  test.setTimeout(testInfo.project.use.browserName === "webkit" ? 120_000 : 60_000);
+  const isPhone = testInfo.project.use.isMobile;
+  const unique = testInfo.project.name + "_" + Date.now().toString(36);
+  const email = "friends." + unique + "@example.com";
+  const username = "user_" + unique;
+  await registerAndOnboard(page, email, "Anay E2E", username, "EUR");
+  await saveProfilePicture(page);
+
+  // Profile discovery returns the public profile without email.
   if (isPhone) {
     await page
       .getByRole("navigation", { name: "Mobile navigation" })
@@ -455,7 +480,7 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
       .getByRole("region", { name: "Profile discovery" })
       .locator('img[src^="data:image/jpeg"]'),
   ).toBeVisible();
-  // 7. Test Settings -> Appearance independent theme & mode switching + reload persistence.
+  // Test Settings -> Appearance independent theme & mode switching + reload persistence.
   if (isPhone) {
     await page.getByRole("link", { name: "Profile and settings" }).click();
   } else {
@@ -513,20 +538,7 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
       userAgent: testInfo.project.use.userAgent,
     });
     const friendEmail = "friend." + email;
-    await friend.goto("/auth?mode=register");
-    await friend.getByLabel("Email address").fill(friendEmail);
-    await friend.getByLabel("Password", { exact: true }).fill("StrongPass123!");
-    await friend
-      .locator("form")
-      .getByRole("button", { name: "Create account" })
-      .click();
-    await expect(friend).toHaveURL(/verify-email/);
-    await verifyEmailInEmulator(friendEmail);
-    await friend.getByRole("button", { name: "I’ve verified my email" }).click();
-    await friend.getByLabel("Display name").fill("Priya E2E");
-    await friend.getByLabel("Unique username").fill("pal_" + unique);
-    await friend.getByRole("button", { name: "Finish setup" }).click();
-    await expect(friend).toHaveURL(/app\/home/);
+    await registerAndOnboard(friend, friendEmail, "Priya E2E", "pal_" + unique);
     await friend.getByRole("navigation").getByRole("link", { name: "Friends" }).click();
     await expect(friend.getByRole("heading", { name: "Friends", exact: true })).toBeVisible();
     // Keep one live Firestore connection per person, including on mobile WebKit.
@@ -569,6 +581,7 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
       friend.getByRole("alertdialog", { name: /^Remove .+\?$/ }),
     ).toBeVisible();
     await friend.getByRole("button", { name: "Remove friend" }).click();
+    await expect(friend).toHaveURL(/\/app\/friends$/);
     await expect(
       friend.getByRole("navigation", { name: "Friend list" }),
     ).toHaveCount(0, {
@@ -580,13 +593,14 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     await friend.getByRole("combobox", { name: "Search for a friend or guest" }).fill("Temp Guest");
     await friend.getByRole("option", { name: /Temp Guest.*guest/i }).click();
     await expect(friend).toHaveURL(/\/app\/friends$/);
+    await friend.getByRole("button", { name: "Guests", exact: true }).click();
     await expect(friend.getByText("Temp Guest")).toBeVisible({ timeout: 10000 });
     await friend.getByRole("button", { name: "Remove Temp Guest" }).click();
     await expect(
       friend.getByRole("alertdialog", { name: "Remove Temp Guest?" }),
     ).toBeVisible();
     await friend.getByRole("button", { name: "Remove guest" }).click();
-    await expect(friend.getByText("Temp Guest")).toHaveCount(0, {
+    await expect(friend.getByText("No guests yet.")).toBeVisible({
       timeout: 10000,
     });
   } finally {
@@ -596,8 +610,6 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   expect(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBe(true);
-
-  await context.close();
 });
 
 test("supports Phase 4 expense panels, personal expense, edits, soft deletion, settlements, undo, archive and QR invites", async ({

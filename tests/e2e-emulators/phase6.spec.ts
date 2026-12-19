@@ -1,31 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
-import { verifyEmailInEmulator } from "./common/verification";
-
-async function registerAndOnboard(
-  page: Page,
-  email: string,
-  displayName: string,
-  username: string,
-) {
-  await page.goto("/auth?mode=register");
-  await page.getByLabel("Email address").fill(email);
-  await page.getByLabel("Password", { exact: true }).fill("StrongPass123!");
-  await page
-    .locator("form")
-    .getByRole("button", { name: "Create account" })
-    .click();
-  await expect(page).toHaveURL(/\/verify-email/);
-  await verifyEmailInEmulator(email);
-  await page.getByRole("button", { name: "I’ve verified my email" }).click();
-  await expect(page).toHaveURL(/\/onboarding/);
-  await page.getByLabel("Display name").fill(displayName);
-  await page.getByLabel("Unique username").fill(username);
-  await page.getByLabel("Default currency").click();
-  await page.getByRole("option", { name: /^INR/ }).click();
-  await page.getByRole("button", { name: "Finish setup" }).click();
-  await expect(page).toHaveURL(/\/app\/home/);
-}
+import { waitForOverlayDismissal } from "./common/navigation";
+import { registerAndOnboard } from "./common/verification";
 
 async function openImport(page: Page, project: string) {
   const unique = `${project}_${Date.now().toString(36)}`;
@@ -151,6 +127,7 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   await expect(page.getByText("+$50")).toBeVisible();
   await expect(page.getByText("-$50")).toBeVisible();
   await page.getByRole("button", { name: "Close expense details" }).click();
+  await waitForOverlayDismissal(page);
 
   // 4. Visit Home and confirm USD balance stays separate without cluttered helper text.
   await page.goto("/app/home");

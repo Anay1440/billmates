@@ -1,4 +1,4 @@
-import { expect } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 const authBase = "http://127.0.0.1:9099";
 type Verification = { email: string; oobCode: string; requestType: string };
@@ -37,4 +37,30 @@ export async function verifyEmailInEmulator(email: string) {
     },
   );
   expect(result.ok, "Auth emulator accepted the verification code").toBe(true);
+}
+
+export async function registerAndOnboard(
+  page: Page,
+  email: string,
+  displayName: string,
+  username: string,
+  currency: "INR" | "EUR" = "INR",
+) {
+  await page.goto("/auth?mode=register");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("Password", { exact: true }).fill("StrongPass123!");
+  await page
+    .locator("form")
+    .getByRole("button", { name: "Create account" })
+    .click();
+  await expect(page).toHaveURL(/\/verify-email/);
+  await verifyEmailInEmulator(email);
+  await page.getByRole("button", { name: "I’ve verified my email" }).click();
+  await expect(page).toHaveURL(/\/onboarding/);
+  await page.getByLabel("Display name").fill(displayName);
+  await page.getByLabel("Unique username").fill(username);
+  await page.getByLabel("Default currency").click();
+  await page.getByRole("option", { name: new RegExp("^" + currency) }).click();
+  await page.getByRole("button", { name: "Finish setup" }).click();
+  await expect(page).toHaveURL(/\/app\/home/);
 }

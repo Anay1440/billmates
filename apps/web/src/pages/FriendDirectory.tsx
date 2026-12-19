@@ -1,4 +1,4 @@
-import { Check, ChevronRight, Mail, Search, X } from "lucide-react";
+import { Check, ChevronRight, Mail, Search, UserMinus, X } from "lucide-react";
 import { Link } from "react-router";
 import { IconButton } from "../common/ActionButton";
 import { UserAvatar } from "../common/UserAvatar";
@@ -17,6 +17,8 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
     setInviteEmail,
     setGuestInviteUrl,
     setGuestInviteError,
+    setRemoveError,
+    setRemoveTarget,
     handleRespond,
     filteredFriends,
     filteredGuests,
@@ -134,7 +136,7 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
                 </div>
                 <div className="mt-0.5">{renderFriendBalances(g.guestId)}</div>
               </div>
-              <div className="shrink-0">
+              <div className="flex shrink-0 gap-2">
                 <IconButton
                   label="Invite to claim"
                   icon={Mail}
@@ -144,6 +146,19 @@ export function FriendDirectory({ model }: { model: FriendsPageModel }) {
                     setInviteEmail("");
                     setGuestInviteUrl(null);
                     setGuestInviteError(null);
+                  }}
+                />
+                <IconButton
+                  label={`Remove ${g.displayName}`}
+                  icon={UserMinus}
+                  variant="danger"
+                  onClick={() => {
+                    setRemoveError(null);
+                    setRemoveTarget({
+                      kind: "guest",
+                      guestId: g.guestId,
+                      displayName: g.displayName,
+                    });
                   }}
                 />
               </div>
