@@ -5,6 +5,10 @@ test("installation help and assistant setup work by keyboard without clipboard a
 }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", { value: undefined });
+    Object.defineProperty(document, "execCommand", {
+      value: () => false,
+      configurable: true,
+    });
   });
   await page.goto("/?invite=private#fragment");
   await page.getByText("Installation steps").press("Enter");
@@ -79,7 +83,9 @@ test("copies the public endpoint and handles the optional installation prompt", 
     "data-copied",
     new URL("/mcp", page.url()).href,
   );
-  await expect(page.getByText("Server URL copied.")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Server URL copied" }),
+  ).toBeVisible();
 
   await page.evaluate(() => {
     const event = Object.assign(

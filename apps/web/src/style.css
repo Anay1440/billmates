@@ -45,6 +45,17 @@ body {
   outline: none;
 }
 
+/* Hide the native clear button on type="search" inputs used to suppress
+   Chrome PWA autofill bars, while keeping it on real search inputs. */
+input[type="search"]:not([data-search-clear])::-webkit-search-decoration,
+input[type="search"]:not([data-search-clear])::-webkit-search-cancel-button,
+input[type="search"]:not([data-search-clear])::-webkit-search-results-button,
+input[type="search"]:not([data-search-clear])::-webkit-search-results-decoration {
+  -webkit-appearance: none;
+  appearance: none;
+  display: none;
+}
+
 /* Landing quick-split receipt card styling */
 .bm-slip {
   position: relative;

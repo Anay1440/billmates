@@ -79,6 +79,7 @@ export function AddExpenseSheet(props: Parameters<typeof useAddExpenseSheetModel
         </div>
 
         <form
+          autoComplete="off"
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             if (panel !== "Expense") {

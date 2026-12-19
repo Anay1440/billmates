@@ -95,6 +95,7 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
             <input
               autoComplete="off"
               type="search"
+              data-search-clear
               aria-label="Search group ledger"
               placeholder="Search expense, payer, repayment or tag"
               value={search}

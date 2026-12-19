@@ -39,7 +39,7 @@ export function ExpenseReceipts({ model }: { model: ExpenseDetailModalModel }) {
         <form onSubmit={handleAddComment} className="mt-2.5 flex gap-2">
           <input
             autoComplete="off"
-            type="text"
+            type="search"
             maxLength={2000}
             aria-label="Add a comment"
             value={commentBody}
