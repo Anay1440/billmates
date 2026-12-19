@@ -33,9 +33,14 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     splitMethod,
     multiPayer,
     payerId,
+    setPayerId,
+    setMultiPayer,
     contributionsInput,
     participantIds,
     setParticipantIds,
+    standalonePool,
+    standaloneFriendIds,
+    setStandaloneFriendIds,
     exactInput,
     percentInput,
     weightInput,
@@ -92,14 +97,51 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
   const splitError = !descriptiveOnly && !previewResult.ok ? previewResult.message : null;
   const invalidSplit = splitError !== null;
 
-  function isMe(personId: string): boolean {
-    return personId === accountUid || claimedGuestIds.includes(personId);
-  }
+  const isMe = (personId: string): boolean =>
+    personId === accountUid || claimedGuestIds.includes(personId);
+
+  const selectedFriendIds =
+    scopeType === "standalone"
+      ? standalonePool
+          .map((p) => p.personId)
+          .filter((id) => !isMe(id) && standaloneFriendIds.includes(id))
+      : [];
+  const hasMultipleStandaloneFriends =
+    scopeType === "standalone" && selectedFriendIds.length > 1;
 
   function toggleParticipant(personId: string) {
-    setParticipantIds((prev) =>
-      prev.includes(personId) ? prev.filter((id) => id !== personId) : [...prev, personId],
-    );
+    const next = participantIds.includes(personId)
+      ? participantIds.filter((id) => id !== personId)
+      : [...participantIds, personId];
+    setParticipantIds(next);
+  }
+
+  function toggleStandaloneFriend(friendPersonId: string) {
+    const hasFriend = standaloneFriendIds.includes(friendPersonId);
+    const nextFriends = hasFriend
+      ? standaloneFriendIds.filter((id) => id !== friendPersonId)
+      : [...standaloneFriendIds, friendPersonId];
+    setStandaloneFriendIds(nextFriends);
+    const next = hasFriend
+      ? participantIds.filter((id) => id !== friendPersonId)
+      : Array.from(new Set([accountUid, ...participantIds, friendPersonId]));
+    setParticipantIds(next);
+    if (hasFriend) {
+      setItems((prev) =>
+        prev.map((row) => ({
+          ...row,
+          participantIds: row.participantIds.filter((id) => id !== friendPersonId),
+        })),
+      );
+    }
+    const nextFriendCount = nextFriends.filter((id) => !isMe(id)).length;
+    if (nextFriendCount > 1) {
+      setMultiPayer(false);
+      setPayerId(accountUid);
+    } else if (hasFriend && payerId === friendPersonId) {
+      setMultiPayer(false);
+      setPayerId(accountUid);
+    }
   }
 
   function addItemRow() {
@@ -220,8 +262,11 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     previewResult,
     splitError,
     invalidSplit,
+    hasMultipleStandaloneFriends,
+    selectedFriendIds,
     isMe,
     toggleParticipant,
+    toggleStandaloneFriend,
     addItemRow,
     allCategoryOptions,
     effectiveCategory,

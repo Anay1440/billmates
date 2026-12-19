@@ -106,4 +106,53 @@ describe("expense draft validation", () => {
     ).toBe(false);
     expect(preview({ ...draft, discountInput: "11" }).ok).toBe(false);
   });
+  it("enforces standalone payer rules for single vs multiple friends", () => {
+    expect(
+      preview({
+        scopeType: "standalone",
+        splitMethod: "equal",
+        selected: ["a", "b"],
+        payerId: "a",
+      }).ok,
+    ).toBe(true);
+    expect(
+      preview({
+        scopeType: "standalone",
+        splitMethod: "equal",
+        selected: ["a", "b"],
+        payerId: "b",
+      }).ok,
+    ).toBe(true);
+    expect(
+      preview({
+        scopeType: "standalone",
+        splitMethod: "equal",
+        selected: ["a", "b", "c"],
+        payerId: "a",
+      }).ok,
+    ).toBe(true);
+    expect(
+      preview({
+        scopeType: "standalone",
+        splitMethod: "equal",
+        selected: ["a", "b", "c"],
+        payerId: "b",
+      }),
+    ).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("multiple friends"),
+    });
+    expect(
+      preview({
+        scopeType: "standalone",
+        splitMethod: "equal",
+        selected: ["a", "b", "c"],
+        multiPayer: true,
+        contributionsInput: { a: "6", b: "4" },
+      }),
+    ).toMatchObject({
+      ok: false,
+      message: expect.stringContaining("multiple friends"),
+    });
+  });
 });

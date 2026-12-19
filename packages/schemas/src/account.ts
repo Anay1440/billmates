@@ -238,6 +238,12 @@ export const addGroupMemberInputSchema = z.object({
 });
 export type AddGroupMemberInput = z.infer<typeof addGroupMemberInputSchema>;
 
+export const addGroupMembersInputSchema = z.object({
+  groupId: z.string().trim().min(1),
+  members: z.array(groupMemberInputSchema).min(1, "Select at least one member to add").max(30),
+});
+export type AddGroupMembersInput = z.infer<typeof addGroupMembersInputSchema>;
+
 export const removeGroupMemberInputSchema = z.object({
   groupId: z.string().trim().min(1),
   personId: z.string().trim().min(1),

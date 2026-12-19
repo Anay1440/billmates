@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { db } from "../admin";
 import { logger } from "../common/logger";
 import { exchangeOAuthToken } from "./exchangeOAuthToken";
+import { deleteMcpGrantAndTokens } from "./deleteMcpGrant";
 import {
   isAllowedRedirectUri,
   oauthError,
@@ -191,10 +192,7 @@ export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
         (accessSnap.data()?.grantId as string | undefined) ??
         (refreshSnap.data()?.grantId as string | undefined);
       if (grantId) {
-        await db.collection("mcpConnections").doc(grantId).update({
-          status: "revoked",
-          revokedAt: new Date().toISOString(),
-        });
+        await deleteMcpGrantAndTokens(grantId);
         logger.info("oauth.token_revoked", { grantId });
       }
     }

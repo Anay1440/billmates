@@ -1,7 +1,6 @@
-import { ExternalLink, Link2Off, RefreshCw } from "lucide-react";
+import { Link2Off, RefreshCw } from "lucide-react";
 import { IconButton, Spinner } from "../common/ActionButton";
-import { AssistantSetup } from "../components/AssistantSetup";
-import { assistantLinks } from "./assistantLinks";
+import { AssistantSetupTabs } from "../components/AssistantSetupTabs";
 import type { SettingsPageModel } from "./useSettingsPageModel";
 
 export function AssistantSettings({ model }: { model: SettingsPageModel }) {
@@ -51,14 +50,8 @@ export function AssistantSettings({ model }: { model: SettingsPageModel }) {
                     <span className="rounded-full bg-[var(--bm-surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--bm-text-muted)]">
                       {conn.scopes.includes("mcp:write") ? "Read & write" : "Read-only"}
                     </span>
-                    <span
-                      className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
-                        conn.status === "active"
-                          ? "bg-[var(--bm-accent-soft)] text-[var(--bm-accent)]"
-                          : "bg-[var(--bm-surface-subtle)] text-[var(--bm-text-muted)]"
-                      }`}
-                    >
-                      {conn.status === "active" ? "Active" : "Revoked"}
+                    <span className="rounded-full bg-[var(--bm-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--bm-accent)]">
+                      Active
                     </span>
                   </div>
                   <div className="mt-1 text-xs text-[var(--bm-text-muted)]">
@@ -71,17 +64,15 @@ export function AssistantSettings({ model }: { model: SettingsPageModel }) {
                       : "Not used yet"}
                   </div>
                 </div>
-                {conn.status === "active" ? (
-                  <IconButton
-                    label="Revoke"
-                    icon={Link2Off}
-                    size={15}
-                    variant="danger"
-                    disabled={!!revokingId || loadingConnections}
-                    loading={revokingId === conn.grantId}
-                    onClick={() => void handleRevokeConnection(conn.grantId)}
-                  />
-                ) : null}
+                <IconButton
+                  label="Revoke"
+                  icon={Link2Off}
+                  size={15}
+                  variant="danger"
+                  disabled={!!revokingId || loadingConnections}
+                  loading={revokingId === conn.grantId}
+                  onClick={() => void handleRevokeConnection(conn.grantId)}
+                />
               </li>
             ))}
           </ul>
@@ -102,44 +93,7 @@ export function AssistantSettings({ model }: { model: SettingsPageModel }) {
         )}
       </section>
 
-      <section
-        aria-labelledby="settings-add-connected-app-heading"
-        className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6"
-      >
-        <h2 id="settings-add-connected-app-heading" className="text-base font-bold">
-          Add another connected app
-        </h2>
-        <AssistantSetup>
-          Copy the server URL for Gemini or ChatGPT. Claude can fill it in for you.
-          Review your groups and permissions before approving access.
-        </AssistantSetup>
-        <div className="mt-4 grid grid-cols-3 gap-2">
-          {assistantLinks(window.location.origin).map(({ name, icon, href }) => (
-            <a
-              key={name}
-              href={href}
-              tabIndex={0}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="relative flex flex-col items-center gap-1.5 rounded-xl border border-[var(--bm-border)] py-3 text-xs font-semibold hover:bg-[var(--bm-surface-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bm-accent)] sm:text-sm"
-            >
-              <img src={`/assistants/${icon}.svg`} alt="" className="size-8 rounded-lg bg-white p-1" />
-              <span>
-                <span className="sr-only">Open </span>
-                {name}
-              </span>
-              <ExternalLink
-                aria-hidden="true"
-                size={12}
-                className="absolute right-1.5 top-1.5 text-[var(--bm-text-muted)]"
-              />
-            </a>
-          ))}
-        </div>
-        <p className="mt-2 text-xs text-[var(--bm-text-muted)]">
-          If setup is missing in the app, try the website on a computer. Availability varies by account and region.
-        </p>
-      </section>
+      <AssistantSetupTabs />
     </div>
   );
 }

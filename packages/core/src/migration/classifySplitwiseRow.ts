@@ -121,10 +121,11 @@ export function classifySplitwiseRow({
     return;
   }
   if (isAmbiguousRepayment) {
+    const generalSettlement = lowerCategory === "general" && /\bsettlement\b/i.test(descriptionRaw);
     if (
       netAllocations.length === 2 &&
       credit.netMinor === amountMinor &&
-      /^(payment|repayment|settlement)$/.test(lowerCategory)
+      (generalSettlement || /^(payment|repayment|settlement)$/.test(lowerCategory))
     ) {
       const recipient = netAllocations.find((a) => a.netMinor < 0)!;
       rowIssues.push({

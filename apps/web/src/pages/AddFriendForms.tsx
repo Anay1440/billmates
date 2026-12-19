@@ -1,5 +1,6 @@
 import { QrCode } from "lucide-react";
 import { ActionIcon } from "../common/ActionButton";
+import { CopyableUrlField } from "../common/CopyableUrlField";
 import { QrCodeSvg } from "../common/QrCodeSvg";
 import { MemberCombobox } from "../components/MemberCombobox";
 import type { FriendsPageModel } from "./useFriendsPageModel";
@@ -25,7 +26,7 @@ export function AddFriendForms({ model }: { model: FriendsPageModel }) {
           {friendInviteUrl ? (
             <section
               aria-label="Friend QR invitation"
-              className="rounded-2xl border border-[var(--bm-accent)] bg-[var(--bm-surface)] p-5 space-y-3"
+              className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 space-y-3"
             >
               <div className="flex items-center justify-between">
                 <h2 className="text-sm font-bold">Shareable friend invite & QR</h2>
@@ -42,13 +43,18 @@ export function AddFriendForms({ model }: { model: FriendsPageModel }) {
                 Friend links never grant guest history.
               </p>
               <div className="flex flex-col items-center gap-3 sm:flex-row">
-                <QrCodeSvg value={friendInviteUrl} label="Friend invite QR code" />
-                <input
-                  type="text"
-                  readOnly
-                  aria-label="Friend invitation URL"
+                <QrCodeSvg
                   value={friendInviteUrl}
-                  className="w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-subtle)] px-3 py-2 text-xs"
+                  label="Friend invite QR code"
+                  caption="Scan to connect on BillMates"
+                />
+                <CopyableUrlField
+                  value={friendInviteUrl}
+                  ariaLabel="Friend invitation URL"
+                  copyLabel="Copy friend invitation URL"
+                  copiedLabel="Friend invitation URL copied"
+                  className="w-full min-w-0 flex-1"
+                  inputClassName="text-xs"
                 />
               </div>
             </section>

@@ -20,7 +20,15 @@ import { resolveGroupView } from "../utils/groupView";
 import { DEFAULT_LEDGER_FILTERS, type LedgerFilters } from "../common/ledgerEntries";
 import { PendingMember } from "./GroupsPageShared";
 
-export function useGroupState({ settings = false }: { settings?: boolean }) {
+export type GroupSettingsSection = "settings" | "members" | "import-export";
+
+export function useGroupState({
+  settings = false,
+  settingsSection = "settings",
+}: {
+  settings?: boolean;
+  settingsSection?: GroupSettingsSection;
+}) {
   const navigate = useNavigate();
   const { groupId } = useParams<{ groupId?: string }>();
   const [searchParams] = useSearchParams();
@@ -29,6 +37,7 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
     createGroup,
     updateGroup,
     addGroupMember,
+    addGroupMembers,
     removeGroupMember,
     leaveGroup,
     archiveGroup,
@@ -77,7 +86,6 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
   const [groupSettlements, setGroupSettlements] = useState<SettlementRecord[]>([]);
   const [groupSchedules, setGroupSchedules] = useState<RecurringExpenseRecord[]>([]);
   const [resumableImportJob, setResumableImportJob] = useState<ImportJobSummary | null>(null);
-  const [migrationOpen, setMigrationOpen] = useState(false);
 
   // Create group form state
   const [groupName, setGroupName] = useState("");
@@ -90,10 +98,8 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
   // Manage existing group state
 
   const settingsOpen = settings && isActiveMember;
-  const [settingsTab, setSettingsTab] = useState<"settings" | "members">("settings");
-  useEffect(() => {
-    setSettingsTab("settings");
-  }, [groupId, settingsOpen]);
+  const activeSettingsSection: GroupSettingsSection =
+    settingsOpen && !isPersonalGroup ? settingsSection : "settings";
   const [editName, setEditName] = useState("");
   const [editCurrency, setEditCurrency] = useState<CurrencyCode>(account.defaultCurrency);
   const [editSimplifyDebts, setEditSimplifyDebts] = useState(true);
@@ -144,6 +150,7 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
     createGroup,
     updateGroup,
     addGroupMember,
+    addGroupMembers,
     removeGroupMember,
     leaveGroup,
     archiveGroup,
@@ -198,8 +205,6 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
     setGroupSchedules,
     resumableImportJob,
     setResumableImportJob,
-    migrationOpen,
-    setMigrationOpen,
     groupName,
     setGroupName,
     groupCurrency,
@@ -213,8 +218,7 @@ export function useGroupState({ settings = false }: { settings?: boolean }) {
     submitting,
     setSubmitting,
     settingsOpen,
-    settingsTab,
-    setSettingsTab,
+    settingsSection: activeSettingsSection,
     editName,
     setEditName,
     editCurrency,

@@ -811,6 +811,18 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
     });
     expect(leaveRes.ok).toBe(true);
 
+    // Former member Dev CANNOT record a repayment/settlement in this group.
+    const formerSettleRes = await callFunction("recordSettlement", dev.idToken, {
+      scopeType: "group",
+      groupId: grpId,
+      fromPersonId: dev.uid,
+      toPersonId: anay.uid,
+      amountMinor: 5000,
+      currency: "INR",
+      retryKey: "p4-former-settle",
+    });
+    expect(formerSettleRes.ok).toBe(false);
+
     // Priya fixes typo in dinner description (permitted), creates rev_2.
     const typoEdit = await callFunction("editExpense", priya.idToken, {
       expenseId: dinnerId,
@@ -1254,6 +1266,85 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
     }
   }, 30000);
 
+  it("adds multiple members atomically with addGroupMembers", async () => {
+    const runId = randomBytes(3).toString("hex");
+    const [owner, friend, stranger] = await Promise.all([
+      createUser(`p4.batch.owner.${runId}@example.com`, true),
+      createUser(`p4.batch.friend.${runId}@example.com`, true),
+      createUser(`p4.batch.stranger.${runId}@example.com`, true),
+    ]);
+    await Promise.all([
+      callFunction("completeOnboarding", owner.idToken, {
+        displayName: "Batch Owner",
+        username: `p4bo_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", friend.idToken, {
+        displayName: "Batch Friend",
+        username: `p4bf_${runId}`,
+        defaultCurrency: "INR",
+      }),
+      callFunction("completeOnboarding", stranger.idToken, {
+        displayName: "Batch Stranger",
+        username: `p4bs_${runId}`,
+        defaultCurrency: "INR",
+      }),
+    ]);
+
+    const reqRes = await callFunction<Record<string, unknown>, { pairId: string }>(
+      "sendFriendRequest",
+      owner.idToken,
+      { targetUid: friend.uid },
+    );
+    expect(reqRes.ok).toBe(true);
+    if (!reqRes.ok) return;
+    await callFunction("respondFriendRequest", friend.idToken, {
+      pairId: reqRes.result.pairId,
+      decision: "accept",
+    });
+
+    const created = await callFunction<
+      Record<string, unknown>,
+      { group: { groupId: string } }
+    >("createGroup", owner.idToken, {
+      name: "Batch Group",
+      defaultCurrency: "INR",
+      members: [],
+    });
+    expect(created.ok).toBe(true);
+    if (!created.ok) return;
+    const groupId = created.result.group.groupId;
+
+    // Atomic rejection: if any target user is not a friend, nobody is added.
+    const rejectedBatch = await callFunction("addGroupMembers", owner.idToken, {
+      groupId,
+      members: [
+        { kind: "user", uid: friend.uid },
+        { kind: "guest", displayName: "Temp Guest" },
+        { kind: "user", uid: stranger.uid },
+      ],
+    });
+    expect(rejectedBatch).toMatchObject({ ok: false, code: "FAILED_PRECONDITION" });
+
+    // Valid batch adds friend + guest in one call and updates memberCount once.
+    const acceptedBatch = await callFunction<
+      Record<string, unknown>,
+      { group: { memberCount: number; activeMemberUids: string[] }; members: unknown[] }
+    >("addGroupMembers", owner.idToken, {
+      groupId,
+      members: [
+        { kind: "user", uid: friend.uid },
+        { kind: "guest", displayName: "Dev" },
+      ],
+    });
+    expect(acceptedBatch.ok).toBe(true);
+    if (acceptedBatch.ok) {
+      expect(acceptedBatch.result.members).toHaveLength(2);
+      expect(acceptedBatch.result.group.memberCount).toBe(3);
+      expect(acceptedBatch.result.group.activeMemberUids).toContain(friend.uid);
+    }
+  }, 30000);
+
   it("supports itemized splits on update_expense via MCP", async () => {
     const runId = randomBytes(3).toString("hex");
     const [maya, rohan] = await Promise.all([
@@ -1357,6 +1448,7 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       expect(exp2.version).toBe(2);
       expect(exp2.splitMethod).toBe("itemized");
       expect(exp2.totalMinor).toBe(100000);
+      expect(exp2.participants).toContainEqual(expect.objectContaining({ personId: maya.uid, paidMinor: 100000 }));
       expect(exp2.participants.find((p) => p.personId === maya.uid)?.shareMinor).toBe(40000);
       expect(exp2.participants.find((p) => p.personId === rohan.uid)?.shareMinor).toBe(60000);
 
@@ -1392,6 +1484,7 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       expect(exp3.version).toBe(3);
       expect(exp3.splitMethod).toBe("itemized");
       expect(exp3.totalMinor).toBe(50000);
+      expect(exp3.participants).toContainEqual(expect.objectContaining({ personId: maya.uid, paidMinor: 50000 }));
       expect(exp3.participants.find((p) => p.personId === maya.uid)?.shareMinor).toBe(40000);
       expect(exp3.participants.find((p) => p.personId === rohan.uid)?.shareMinor).toBe(10000);
     });

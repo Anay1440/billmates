@@ -15,9 +15,20 @@ import { usePictures } from "../common/usePictures";
 import { formatFirebaseError, useAuth } from "../context/AuthContext";
 import { getServices } from "../firebase";
 import { computeFriendBalances } from "../utils/friendBalances";
+import {
+  isFriendUnsettled,
+  matchesFriendQuery,
+  type FriendBalanceFilter,
+} from "../utils/friendFilter";
 import { linkedFriendUids } from "../utils/memberSearch";
 
-export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
+export function useFriendsPageModel({
+  adding = false,
+  friendUid,
+}: {
+  adding?: boolean;
+  friendUid?: string;
+}) {
   const navigate = useNavigate();
   const [method, setMethod] = useState<"Search" | "QR invite">("Search");
   const { account, friends, guests, openAddExpense } = useAppShell();
@@ -65,6 +76,10 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
   } | null>(null);
   const [removeBusy, setRemoveBusy] = useState(false);
   const [removeError, setRemoveError] = useState<string | null>(null);
+
+  // Friend directory search & quick filter state
+  const [friendSearch, setFriendSearch] = useState("");
+  const [balanceFilter, setBalanceFilter] = useState<FriendBalanceFilter>("all");
 
   useEffect(() => {
     if (adding) return;
@@ -132,7 +147,11 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     setRemoveBusy(true);
     try {
       await removeFriend({ pairId: removeTarget.pairId });
+      const wasViewingRemoved = Boolean(friendUid);
       setRemoveTarget(null);
+      if (wasViewingRemoved) {
+        navigate("/app/friends", { replace: true });
+      }
     } catch (err) {
       setRemoveError(formatFirebaseError(err));
     } finally {
@@ -196,6 +215,45 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
 
   const myPersonIds = new Set<string>([account.uid, ...account.claimedGuestIds]);
 
+  function getFriendOtherIds(personId: string): Set<string> {
+    const otherIds = new Set<string>([personId]);
+    for (const guest of guests) {
+      if (guest.claimedByUid === personId) {
+        otherIds.add(guest.guestId);
+      }
+    }
+    return otherIds;
+  }
+
+  function getFriendBalances(personId: string) {
+    return computeFriendBalances({
+      pairBalances,
+      myIds: myPersonIds,
+      otherIds: getFriendOtherIds(personId),
+    });
+  }
+
+  const unsettledCount = acceptedFriends.filter((f) => {
+    const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
+    return isFriendUnsettled(getFriendBalances(other.uid));
+  }).length;
+
+  const filteredFriends = acceptedFriends.filter((f) => {
+    const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
+    if (!matchesFriendQuery(other, friendSearch)) return false;
+    if (balanceFilter === "unsettled" && !isFriendUnsettled(getFriendBalances(other.uid))) {
+      return false;
+    }
+    return true;
+  });
+
+  const selectedFriendship = friendUid
+    ? acceptedFriends.find((f) => {
+        const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
+        return other.uid === friendUid;
+      }) ?? null
+    : null;
+
   function renderFriendBalances(personId: string) {
     if (balancesError) {
       return <span className="text-xs text-[var(--bm-text-muted)]">Balance unavailable</span>;
@@ -203,17 +261,7 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     if (balancesLoading) {
       return <span className="text-xs text-[var(--bm-text-muted)]">Loading balance…</span>;
     }
-    const otherIds = new Set<string>([personId]);
-    for (const guest of guests) {
-      if (guest.claimedByUid === personId) {
-        otherIds.add(guest.guestId);
-      }
-    }
-    const matches = computeFriendBalances({
-      pairBalances,
-      myIds: myPersonIds,
-      otherIds,
-    });
+    const matches = getFriendBalances(personId);
     if (matches.length === 0) {
       return <span className="text-xs text-[var(--bm-text-muted)]">Settled</span>;
     }
@@ -287,6 +335,20 @@ export function useFriendsPageModel({ adding = false }: { adding?: boolean }) {
     handleGenerateFriendQr,
     handleCreateGuestInvite,
     acceptedFriends,
+    filteredFriends,
+    selectedFriendship,
+    friendUid,
+    unsettledCount,
+    friendSearch,
+    setFriendSearch,
+    balanceFilter,
+    setBalanceFilter,
+    balancesLoading,
+    balancesError,
+    rateInfo,
+    myPersonIds,
+    getFriendOtherIds,
+    getFriendBalances,
     incomingRequests,
     outgoingRequests,
     pictures,

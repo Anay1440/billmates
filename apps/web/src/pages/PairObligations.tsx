@@ -6,8 +6,7 @@ export function PairObligations({ model }: { model: GroupsPageModel }) {
   const { selectedGroup, members, groupBalances, groupRateInfo, isMePerson, shortName } = model;
   if (!selectedGroup) return null;
   return (
-    <div className="rounded-xl bg-[var(--bm-surface-subtle)] px-4 py-3 text-xs space-y-1">
-      <div className="font-semibold text-[var(--bm-text)]">Suggested transfers (simplified)</div>
+    <div className="space-y-1">
       {groupObligationsByPair(
         Array.from(new Set(groupBalances.map((b) => b.currency))).flatMap((currency) =>
           simplifyBalances(groupBalances.filter((b) => b.currency === currency)).map((t) => {

@@ -13,6 +13,7 @@ export function ActivityTimeline({ model }: { model: ActivityPageModel }) {
     setUndoError,
     setPendingUndo,
     setInspectedExpense,
+    setInspectedSettlement,
     shortName,
     timeline,
   } = model;
@@ -69,11 +70,12 @@ export function ActivityTimeline({ model }: { model: ActivityPageModel }) {
         if (entry.kind === "settlement") {
           const s = entry.item;
           return (
-            <li
-              key={`set_${s.settlementId}`}
-              className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-4"
-            >
-              <div className="flex flex-wrap items-start justify-between gap-2">
+            <li key={`set_${s.settlementId}`}>
+              <button
+                type="button"
+                onClick={() => setInspectedSettlement(s)}
+                className="flex w-full flex-wrap items-start justify-between gap-2 rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-4 text-left hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
+              >
                 <div>
                   <div
                     className={`text-sm font-bold ${
@@ -84,12 +86,12 @@ export function ActivityTimeline({ model }: { model: ActivityPageModel }) {
                     {s.status === "deleted" ? " [Undone]" : ""}
                   </div>
                   <div className="mt-1 text-xs text-[var(--bm-text-muted)]">
-                    {s.groupName ?? "Outside groups"} · Repayment
+                    {s.groupName ?? "Non-group"} · Repayment
                     {s.note ? ` · ${s.note}` : ""}
                   </div>
                 </div>
                 <div className="text-xs font-bold">{formatMinorUnits(s.amountMinor, s.currency)}</div>
-              </div>
+              </button>
             </li>
           );
         }
@@ -110,7 +112,7 @@ export function ActivityTimeline({ model }: { model: ActivityPageModel }) {
             ? myEntry.paidMinor - myEntry.shareMinor
             : 0;
         const scopeLabel =
-          expense.groupName ?? (expense.scopeType === "personal" ? "Personal" : "Outside groups");
+          expense.groupName ?? (expense.scopeType === "personal" ? "Personal" : "Non-group");
 
         return (
           <li key={`exp_${expense.expenseId}`}>

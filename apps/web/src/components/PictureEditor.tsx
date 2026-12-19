@@ -1,62 +1,40 @@
 import { useEffect, useRef, useState } from "react";
 import { Camera, Trash2 } from "lucide-react";
 import { ActionIcon } from "../common/ActionButton";
+import { createUuid } from "../common/retryKey";
 import { isPersonalGroupId } from "@billmates/core";
-import { PICTURE_SIZE, type SetPictureInput } from "@billmates/schemas";
+import type { SetPictureInput } from "@billmates/schemas";
 import { callBackend, formatFirebaseError } from "../context/AuthContext";
 import { UserAvatar } from "../common/UserAvatar";
+import { cropAndCompressPicture, PICTURE_ACCEPT } from "./pictureUtils";
 
-async function cropPicture(file: File) {
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-    file.size > 10 * 1024 ** 2
-  ) {
-    throw new Error("Choose a JPEG, PNG or WebP up to 10 MB.");
-  }
-  const image = await createImageBitmap(file).catch(() => {
-    throw new Error("Unable to open this picture. Try another file.");
-  });
-  try {
-    const side = Math.min(image.width, image.height);
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = PICTURE_SIZE;
-    const ctx = canvas.getContext("2d");
-    if (!ctx) throw new Error("Unable to prepare picture.");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, PICTURE_SIZE, PICTURE_SIZE);
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(
-      image,
-      (image.width - side) / 2,
-      (image.height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      PICTURE_SIZE,
-      PICTURE_SIZE,
-    );
-    return canvas.toDataURL("image/jpeg", 0.9).split(",")[1]!;
-  } finally {
-    image.close();
-  }
-}
+type SavePhase = "idle" | "processing" | "uploading" | "removing";
+
+const PHASE_LABELS: Record<Exclude<SavePhase, "idle">, string> = {
+  processing: "Optimizing picture…",
+  uploading: "Uploading picture…",
+  removing: "Removing picture…",
+};
 
 export function PictureEditor({
   name,
   avatarUrl,
   groupId,
+  className = "my-4",
 }: {
   name: string;
   avatarUrl?: string | null;
   groupId?: string;
+  className?: string;
 }) {
   const input = useRef<HTMLInputElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const [busy, setBusy] = useState(false);
+  const [phase, setPhase] = useState<SavePhase>("idle");
+  const [progress, setProgress] = useState<number | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const busy = phase !== "idle";
   const label = groupId ? "Group picture" : "Profile picture";
 
   useEffect(() => {
@@ -82,33 +60,48 @@ export function PictureEditor({
 
   async function save(file: File | null) {
     setMenuOpen(false);
-    setBusy(true);
     setError("");
     setStatus("");
+    setPhase(file ? "processing" : "removing");
+    setProgress(null);
+    let ticker: number | undefined;
     try {
-      const jpeg = file ? await cropPicture(file) : null;
+      const jpeg = file ? await cropAndCompressPicture(file) : null;
+      if (file) {
+        setPhase("uploading");
+        setProgress(45);
+        ticker = window.setInterval(() => {
+          setProgress((current) =>
+            current === null ? 45 : Math.min(90, current + 8),
+          );
+        }, 180);
+      }
       await callBackend<SetPictureInput, unknown>("setPicture", {
         groupId,
         jpeg,
-        retryKey: crypto.randomUUID(),
+        retryKey: createUuid(),
       });
       setStatus(label + (file ? " saved." : " removed."));
     } catch (err) {
       setError(formatFirebaseError(err));
     } finally {
-      setBusy(false);
+      if (ticker !== undefined) window.clearInterval(ticker);
+      setPhase("idle");
+      setProgress(null);
     }
   }
 
+  const phaseLabel = phase === "idle" ? "" : PHASE_LABELS[phase];
+
   return (
-    <div className="my-4 flex items-center gap-3">
+    <div className={`${className} flex items-center gap-3`.trim()}>
       <div ref={menuRef} className="relative shrink-0">
         <input
           ref={input}
           hidden
           type="file"
           aria-label={label}
-          accept="image/jpeg,image/png,image/webp"
+          accept={PICTURE_ACCEPT}
           onChange={(event) => {
             const file = event.target.files?.[0];
             event.target.value = "";
@@ -118,6 +111,7 @@ export function PictureEditor({
         <button
           type="button"
           disabled={busy}
+          aria-busy={busy || undefined}
           aria-label={avatarUrl ? `${label} options` : `Add ${label.toLowerCase()}`}
           aria-haspopup={avatarUrl ? "menu" : undefined}
           aria-expanded={avatarUrl ? menuOpen : undefined}
@@ -125,9 +119,15 @@ export function PictureEditor({
             if (avatarUrl) setMenuOpen((prev) => !prev);
             else input.current?.click();
           }}
-          className="group relative block rounded-full cursor-pointer disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bm-accent)]"
+          className="group relative block rounded-full cursor-pointer disabled:cursor-wait focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--bm-accent)]"
         >
           <UserAvatar displayName={name} avatarUrl={avatarUrl} size="lg" />
+          {busy && (
+            <span
+              aria-hidden="true"
+              className="absolute inset-0 rounded-full bg-[var(--bm-surface)]/45 transition-opacity"
+            />
+          )}
           <span
             aria-hidden="true"
             className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border border-[var(--bm-border)] bg-[var(--bm-surface)] text-[var(--bm-accent)] shadow-sm transition group-hover:scale-105"
@@ -167,18 +167,42 @@ export function PictureEditor({
           </div>
         )}
       </div>
-      <div className="min-w-0">
-        <p className="text-xs font-medium text-[var(--bm-text)]">
-          {busy ? "Saving…" : `Click picture to ${avatarUrl ? "change or remove" : "add"}`}
-        </p>
-        <p className="text-xs text-[var(--bm-text-muted)]">
-          {isPersonalGroupId(groupId)
-            ? "Only visible to you."
-            : groupId
-              ? "Visible to group members."
-              : "Visible in profile searches."}{" "}
-          Pictures are cropped to the center.
-        </p>
+      <div className="min-w-0 flex-1">
+        {busy ? (
+          <div className="space-y-1.5" role="status" aria-live="polite">
+            <p className="text-xs font-medium text-[var(--bm-text)]">{phaseLabel}</p>
+            <div
+              role="progressbar"
+              aria-label={phaseLabel}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={progress ?? undefined}
+              className="h-2 w-full max-w-56 overflow-hidden rounded-full border border-[var(--bm-border)] bg-[var(--bm-surface-subtle)]"
+            >
+              {progress === null ? (
+                <div className="h-full rounded-full bg-[var(--bm-accent)] bm-progress-indeterminate" />
+              ) : (
+                <div
+                  className="h-full rounded-full bg-[var(--bm-accent)] transition-[width] duration-200 ease-out"
+                  style={{ width: `${progress}%` }}
+                />
+              )}
+            </div>
+          </div>
+        ) : (
+          <>
+            <p className="text-xs font-medium text-[var(--bm-text)]">
+              Edit Picture
+            </p>
+            <p className="text-xs text-[var(--bm-text-muted)]">
+              {isPersonalGroupId(groupId)
+                ? "Only visible to you."
+                : groupId
+                  ? "Visible to group members."
+                  : "Visible in profile searches."}{" "}
+            </p>
+          </>
+        )}
         {error && (
           <p role="alert" className="text-xs text-[var(--bm-negative)]">
             {error}

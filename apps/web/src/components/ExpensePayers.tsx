@@ -6,6 +6,8 @@ import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
 export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
   const {
+    accountUid,
+    scopeType,
     showPanel,
     amount,
     setAmount,
@@ -18,11 +20,23 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
     setPayerId,
     contributionsInput,
     setContributionsInput,
+    participantIds,
     peoplePool,
     personPicture,
     previewResult,
+    hasMultipleStandaloneFriends,
     isMe,
   } = model;
+  const payerPool =
+    scopeType === "standalone"
+      ? hasMultipleStandaloneFriends
+        ? peoplePool.filter((person) => isMe(person.personId))
+        : peoplePool.filter(
+            (person) =>
+              isMe(person.personId) || participantIds.includes(person.personId),
+          )
+      : peoplePool;
+  const allowMultiPayer = !hasMultipleStandaloneFriends && payerPool.length > 1;
   return (
     <>
       {splitMethod !== "itemized" && (
@@ -49,8 +63,15 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
 
           <Select
             id="sheet-payer"
-            value={multiPayer ? MULTI_PAYER_VALUE : payerId}
+            value={
+              hasMultipleStandaloneFriends
+                ? accountUid
+                : multiPayer
+                  ? MULTI_PAYER_VALUE
+                  : payerId
+            }
             onValueChange={(next) => {
+              if (hasMultipleStandaloneFriends) return;
               if (next === MULTI_PAYER_VALUE) {
                 setMultiPayer(true);
               } else {
@@ -58,10 +79,10 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
                 setPayerId(next);
               }
             }}
-            disabled={membersLoading || peoplePool.length === 0}
+            disabled={membersLoading || payerPool.length === 0 || hasMultipleStandaloneFriends}
             className="w-52 max-w-[65%] rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2.5 text-sm text-[var(--bm-text)]"
           >
-            {peoplePool.map((person) => (
+            {payerPool.map((person) => (
               <SelectItem key={person.personId} value={person.personId} textValue={person.displayName}>
                 <span className="inline-flex items-center gap-2">
                   {personPicture(person)}
@@ -69,18 +90,26 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
                 </span>
               </SelectItem>
             ))}
-            <SelectItem value={MULTI_PAYER_VALUE} textValue="Multiple payers">
-              <span className="inline-flex items-center gap-2">
-                <Users size={15} className="text-[var(--bm-accent)]" />
-                Multiple payers
-              </span>
-            </SelectItem>
+            {allowMultiPayer ? (
+              <SelectItem value={MULTI_PAYER_VALUE} textValue="Multiple payers">
+                <span className="inline-flex items-center gap-2">
+                  <Users size={15} className="text-[var(--bm-accent)]" />
+                  Multiple payers
+                </span>
+              </SelectItem>
+            ) : null}
           </Select>
         </div>
 
-        {multiPayer ? (
+        {hasMultipleStandaloneFriends ? (
+          <p className="text-xs text-[var(--bm-text-muted)]">
+            Only you can be the payer when splitting a non-group expense with multiple friends.
+          </p>
+        ) : null}
+
+        {multiPayer && allowMultiPayer ? (
           <div className="space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3">
-            {peoplePool.map((person) => (
+            {payerPool.map((person) => (
               <div key={person.personId} className="flex items-center justify-between gap-3 text-xs">
                 <span className="flex min-w-0 items-center gap-2 font-medium wrap-anywhere">
                   {personPicture(person)}

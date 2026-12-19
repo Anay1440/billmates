@@ -30,6 +30,7 @@ import {
 } from "./connectionCommands";
 import {
   addGroupMember,
+  addGroupMembers,
   archiveGroup,
   createExpense,
   createGroup,
@@ -67,6 +68,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     createGroup,
     updateGroup,
     addGroupMember,
+    addGroupMembers,
     removeGroupMember,
     leaveGroup,
     archiveGroup,

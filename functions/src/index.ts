@@ -9,6 +9,7 @@ export {
 } from "./api/account";
 export {
   addGroupMember,
+  addGroupMembers,
   archiveGroup,
   createGroup,
   leaveGroup,

@@ -184,7 +184,7 @@ export function OnboardingPage() {
             >
               Unique username
             </label>
-            <div className="mt-1.5 flex items-center rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3.5">
+            <div className="bm-input-shell mt-1.5 flex items-center rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3.5">
               <span className="text-sm font-semibold text-[var(--bm-text-muted)]">
                 @
               </span>

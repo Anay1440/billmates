@@ -53,7 +53,7 @@ export function ExpenseDetailModal(props: Parameters<typeof useExpenseDetailModa
                   ) : null}
                 </div>
                 <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
-                  {expense.groupName ?? (expense.scopeType === "personal" ? "Personal" : "Outside groups")} ·{" "}
+                  {expense.groupName ?? (expense.scopeType === "personal" ? "Personal" : "Non-group")} ·{" "}
                   {formatMinorUnits(expense.totalMinor, expense.currency)} ·{" "}
                   {expense.splitMethod === "imported_net"
                     ? "imported net entry"

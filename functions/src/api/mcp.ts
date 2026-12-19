@@ -13,6 +13,7 @@ import {
 import { db } from "../admin";
 import { assertAccountNotClosing, parseInput, requireVerifiedUser } from "../common/auth";
 import { AUTH_CODE_TTL_MS, sha256Hex } from "../mcp/oauth";
+import { deleteMcpGrantAndTokens } from "../mcp/deleteMcpGrant";
 
 export const getOAuthClientInfo = onCall(
   { invoker: "public" },
@@ -158,19 +159,13 @@ export const revokeMcpConnection = onCall(
   async (request) => {
     const actor = requireVerifiedUser(request);
     const input = parseInput(revokeMcpConnectionInputSchema, request.data);
-    const nowIso = new Date().toISOString();
 
     const ref = db.collection("mcpConnections").doc(input.grantId);
     const snap = await ref.get();
     if (!snap.exists || snap.data()?.uid !== actor.uid) {
       throw new HttpsError("not-found", "Connected app not found.");
     }
-    if (snap.data()?.status !== "revoked") {
-      await ref.update({
-        status: "revoked",
-        revokedAt: nowIso,
-      });
-    }
+    await deleteMcpGrantAndTokens(input.grantId);
     return { grantId: input.grantId, status: "revoked" as const };
   },
 );
@@ -194,7 +189,9 @@ export const listMcpConnections = onCall({ invoker: "public" }, async (request) 
   const snapshot = await page.limit(26).get();
   const rows = snapshot.docs.slice(0, 25);
   return listMcpConnectionsResultSchema.parse({
-    connections: rows.map((row) => row.data()),
+    connections: rows
+      .map((row) => row.data())
+      .filter((conn) => conn.status === "active"),
     nextGrantId: snapshot.size > 25 ? rows.at(-1)!.id : null,
   });
 });

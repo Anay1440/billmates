@@ -19,7 +19,8 @@ export function useConnections(uid: string, enabled: boolean) {
       const response = await callBackend("listMcpConnections", { afterGrantId: after });
       if (request !== generation.current) return;
       const { connections: list, nextGrantId } = listMcpConnectionsResultSchema.parse(response);
-      setConnections((previous) => after ? [...previous, ...list] : list);
+      const activeList = list.filter((row) => row.status === "active");
+      setConnections((previous) => after ? [...previous, ...activeList] : activeList);
       setCursor(nextGrantId ?? undefined);
     } catch {
       if (request === generation.current) setError("Unable to load connected apps. Try refreshing.");
@@ -40,9 +41,9 @@ export function useConnections(uid: string, enabled: boolean) {
     setRevokingId(grantId);
     setError(null);
     try {
-      const result = await revokeMcpConnection({ grantId });
+      await revokeMcpConnection({ grantId });
       if (request === generation.current) {
-        setConnections((rows) => rows.map((row) => row.grantId === grantId ? { ...row, ...result } : row));
+        setConnections((rows) => rows.filter((row) => row.grantId !== grantId));
       }
     } catch {
       if (request === generation.current) setError("Could not revoke access. Try again.");

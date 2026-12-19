@@ -6,26 +6,20 @@ import type {
   ImportPreviewResult,
 } from "@billmates/schemas";
 import { useEffect, useState } from "react";
-import { useBackDismiss } from "../common/useBackDismiss";
-import { useEscapeKey } from "../common/useEscapeKey";
 import { formatFirebaseError, useAuth } from "../context/AuthContext";
 import { downloadExportResult } from "../utils/exportDownload";
 
 export function useGroupMigrationModalModel({
-  open,
   group,
   members,
   isActiveMember,
   initialResumeJob,
-  onClose,
   onImported,
 }: {
-  open: boolean;
   group: GroupSummary | null;
   members: readonly GroupMember[];
   isActiveMember: boolean;
   initialResumeJob?: ImportJobSummary | null;
-  onClose: () => void;
   onImported?: (message: string) => void;
 }) {
   const { previewImport, createImportJob, processImportJob, exportAccountData } = useAuth();
@@ -45,18 +39,14 @@ export function useGroupMigrationModalModel({
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!open) return;
     setError(null);
     setExportStatus(null);
     if (initialResumeJob) {
       setActiveJob(initialResumeJob);
     }
-  }, [open, initialResumeJob]);
+  }, [group?.groupId, initialResumeJob]);
 
-  useBackDismiss(open, onClose);
-  useEscapeKey(open, onClose);
-
-  if (!open || !group) return null;
+  if (!group) return null;
 
   const activeMembers = members.filter((m) => m.status === "active");
 
@@ -208,7 +198,6 @@ export function useGroupMigrationModalModel({
     group,
     members,
     isActiveMember,
-    onClose,
     fileName,
     content,
     participantMappings,

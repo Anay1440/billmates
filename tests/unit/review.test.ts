@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { canReplayDraft } from "../../apps/web/src/offline/syncEngine";
 import { buildExpenseInputFromSchedule } from "../../functions/src/common/recurringHelpers";
-import { standaloneAccess } from "../../functions/src/common/standalonePeople";
+import { assertStandalonePayerRule, standaloneAccess } from "../../functions/src/common/standalonePeople";
 
 describe("ledger review regressions", () => {
   it("recovers abandoned offline claims but respects an active upload and review failures", () => {
@@ -50,5 +50,50 @@ describe("ledger review regressions", () => {
       scopeId: "standalone_alice__guest_c",
       authorizedUids: ["cara", "alice"],
     });
+  });
+  it("requires actor to be sole payer for multi-friend standalone expenses", () => {
+    expect(() =>
+      assertStandalonePayerRule({
+        actorPersonId: "me",
+        participantIds: ["me", "priya"],
+        participants: [
+          { personId: "me", paidMinor: 0 },
+          { personId: "priya", paidMinor: 500 },
+        ],
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertStandalonePayerRule({
+        actorPersonId: "me",
+        participantIds: ["me", "priya", "dev"],
+        participants: [
+          { personId: "me", paidMinor: 900 },
+          { personId: "priya", paidMinor: 0 },
+          { personId: "dev", paidMinor: 0 },
+        ],
+      }),
+    ).not.toThrow();
+    expect(() =>
+      assertStandalonePayerRule({
+        actorPersonId: "me",
+        participantIds: ["me", "priya", "dev"],
+        participants: [
+          { personId: "me", paidMinor: 0 },
+          { personId: "priya", paidMinor: 900 },
+          { personId: "dev", paidMinor: 0 },
+        ],
+      }),
+    ).toThrow(/sole payer/i);
+    expect(() =>
+      assertStandalonePayerRule({
+        actorPersonId: "me",
+        participantIds: ["me", "priya", "dev"],
+        participants: [
+          { personId: "me", paidMinor: 600 },
+          { personId: "priya", paidMinor: 300 },
+          { personId: "dev", paidMinor: 0 },
+        ],
+      }),
+    ).toThrow(/sole payer/i);
   });
 });

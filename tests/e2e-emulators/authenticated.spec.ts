@@ -168,7 +168,7 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     .getByRole("button", { name: "Settings" })
     .click();
   await expect(
-    page.getByRole("heading", { name: "Who owes whom" }),
+    page.getByRole("group", { name: "Balance view" }),
   ).toHaveCount(0);
   const settingsSimplify = page.getByRole("switch", { name: "Simplify debts" });
   await expect(settingsSimplify).toBeChecked();
@@ -193,10 +193,15 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   expect(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBe(true);
-  await page.getByRole("button", { name: /^Members \(3\)/ }).click();
+  await page.getByRole("link", { name: /^Members \(3\)/ }).click();
+  await expect(page).toHaveURL(/\/app\/groups\/[^/]+\/settings\/members$/);
   await expect(page.getByText("Priya")).toBeVisible();
   await expect(page.getByText("Dev")).toBeVisible();
-  await page.getByText("Back to group settings").click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\/groups\/[^/]+\/settings$/);
+  await expect(
+    page.getByRole("heading", { name: "Group settings" }),
+  ).toBeVisible();
   await page
     .getByLabel("Group picture", { exact: true })
     .setInputFiles("CroppedBillMates.png");
@@ -204,8 +209,9 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
 
   await page.goBack();
   await expect(
-    page.getByRole("heading", { name: "Who owes whom" }),
+    page.getByRole("button", { name: "Obligations", pressed: true }),
   ).toBeVisible();
+  await expect(page.getByText("All settled up in Goa trip.")).toBeVisible();
   await expect(page.getByText("Group settings", { exact: true })).toHaveCount(
     0,
   );
@@ -317,9 +323,8 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     page.getByRole("button", { name: "Obligations" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Is owed ₹600")).toHaveCount(0);
-  await expect(
-    page.getByText("Suggested transfers (simplified)"),
-  ).toBeVisible();
+  await expect(page.getByText(/^Priya owes you ₹300/)).toBeVisible();
+  await expect(page.getByText(/^Dev owes you ₹300/)).toBeVisible();
   await page.getByRole("button", { name: "Balances" }).click();
   await expect(page.getByText("Is owed ₹600")).toBeVisible();
   await expect(page.getByText("Anay (You)", { exact: true })).toBeVisible();
@@ -357,20 +362,65 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await page.getByRole("link", { name: /Connected apps/ }).click();
   await expect(page.getByText("Playwright MCP")).toBeVisible();
   const setup = page.getByRole("region", { name: "Add another connected app" });
-  await setup.getByRole("button", { name: "Copy server URL" }).focus();
-  for (const name of ["Gemini", "ChatGPT", "Claude"]) {
-    const link = setup.getByRole("link", { name: `Open ${name}` });
-    await page.keyboard.press("Tab");
-    await expect(link).toBeFocused();
-    await expect(link).toHaveAttribute("target", "_blank");
-    await expect(link.locator("img")).toHaveJSProperty("complete", true);
-    await expect(link.locator("img")).not.toHaveJSProperty("naturalWidth", 0);
+  const endpoint = await setup.getByLabel("Server URL", { exact: true }).inputValue();
+  const geminiPath = `gemini.google.com/customize/connectors?mcp_url=${encodeURIComponent(endpoint).replace("%3A", ":")}`;
+  const tablist = setup.getByRole("tablist", { name: "Assistants" });
+  await tablist.getByRole("tab", { name: "Gemini" }).focus();
+
+  for (const name of ["Gemini", "ChatGPT", "Claude", "Muse", "WhatsApp"]) {
+    const tab = tablist.getByRole("tab", { name });
+    await expect(tab).toHaveAttribute("aria-selected", "true");
+    await expect(tab.locator("img")).toHaveJSProperty("complete", true);
+    await expect(tab.locator("img")).not.toHaveJSProperty("naturalWidth", 0);
+
+    const panel = setup.getByRole("tabpanel", { name });
+    await expect(panel.getByRole("heading", { name: "Instructions" })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Supported", exact: true })).toBeVisible();
+    await expect(panel.getByRole("heading", { name: "Not supported" })).toBeVisible();
+
+    await panel.getByRole("button", { name: `Set up ${name}` }).click();
+    const dialog = page.getByRole("dialog", { name: `Set up ${name}` });
+    await expect(dialog).toBeVisible();
+
+    if (name === "Gemini" || name === "ChatGPT") {
+      const path = name === "Gemini" ? geminiPath : "chatgpt.com/plugins";
+      const link = dialog.getByRole("link", { name: `Open ${name} web setup` });
+      const href = await link.getAttribute("href");
+      if (testInfo.project.name === "phone") {
+        expect(href).toContain(`intent://${path}#Intent;scheme=https;package=com.android.chrome;`);
+      } else {
+        expect(href?.split("#")[0]).toBe(`https://${path}`);
+      }
+      await expect(link).toHaveAttribute("target", testInfo.project.name === "phone" ? "_self" : "_blank");
+    } else if (name === "Claude") {
+      const link = dialog.getByRole("link", { name: isPhone ? "Open Claude app" : "Open Claude web setup" });
+      await expect(link).toHaveAttribute("target", isPhone ? "_self" : "_blank");
+      const webLink = isPhone ? dialog.getByRole("link", { name: "Set up Claude on the web" }) : link;
+      const href = await webLink.evaluate((el: HTMLAnchorElement) => el.href);
+      expect(new URL(href).searchParams.get("connectorUrl")).toBe(endpoint);
+    } else if (name === "Muse") {
+      const link = dialog.getByRole("link", { name: "Open Muse web chat" });
+      await expect(link).toHaveAttribute("href", "https://muse.ai/chat");
+      await expect(link).toHaveAttribute("target", "_blank");
+    } else if (name === "WhatsApp") {
+      const link = dialog.getByRole("link", { name: isPhone ? "Open WhatsApp app" : "Open WhatsApp Web" });
+      await expect(link).toHaveAttribute("href", isPhone ? "whatsapp://" : "https://web.whatsapp.com/");
+      await expect(link).toHaveAttribute("target", isPhone ? "_self" : "_blank");
+      await expect(dialog.getByRole("link", { name: "check setup on your primary phone" }))
+        .toHaveAttribute("href", "https://faq.whatsapp.com/1516007700293140");
+    }
+
+    await dialog.getByRole("button", { name: "Close setup dialog" }).click();
+    await expect(dialog).toBeHidden();
+    if (name !== "WhatsApp") {
+      await tab.focus();
+      await page.keyboard.press("ArrowRight");
+    }
   }
-  const claude = setup.getByRole("link", { name: "Open Claude" });
-  const href = await claude.evaluate((link: HTMLAnchorElement) => link.href);
-  expect(new URL(href).searchParams.get("connectorUrl")).toBe(await setup.getByLabel("Server URL", { exact: true }).inputValue());
   await page.getByRole("button", { name: "Revoke" }).click();
-  await expect(page.getByText("Revoked")).toBeVisible();
+  await expect(page.getByText("No assistants connected yet.")).toBeVisible();
+  await page.getByRole("button", { name: "Refresh connections" }).click();
+  await expect(page.getByRole("button", { name: "Revoke" })).toHaveCount(0);
 
   // 6. Test Friends profile discovery (returns public profile without email).
   if (isPhone) {
@@ -392,6 +442,7 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
   await expect(page.getByRole("heading", { name: /Your friends/ })).toHaveCount(
     0,
   );
+  await addFriendSearch.focus();
   await addFriendSearch.fill(email);
   await expect(
     page
@@ -485,16 +536,18 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     const friendSearch = page.getByRole("combobox", {
       name: "Search for a friend or guest",
     });
+    await friendSearch.focus();
     await friendSearch.fill(friendEmail);
     await expect(friendSearch).toHaveValue(friendEmail);
     await page.getByRole("option", { name: /Priya E2E/ }).click();
     await expect(page).toHaveURL(/\/app\/friends$/);
     await friend.bringToFront();
     await expect(friend.getByRole("button", { name: "Accept", exact: true })).toBeVisible({ timeout: 10000 });
-    const friendPhoto = friend.locator('li img[src^="data:image/jpeg"]');
-    await expect(friendPhoto).toBeVisible({ timeout: 10000 });
+    const requestPhoto = friend.locator('li img[src^="data:image/jpeg"]');
+    await expect(requestPhoto).toBeVisible({ timeout: 10000 });
     await friend.getByRole("button", { name: "Accept", exact: true }).click();
     await expect(friend.getByText("Your friends (1)")).toBeVisible();
+    const friendPhoto = friend.locator('nav[aria-label="Friend list"] img[src^="data:image/jpeg"]');
     await expect(friendPhoto).toBeVisible({ timeout: 10000 });
     await page.bringToFront();
     await page.goto("/app/settings?section=profile");
@@ -503,6 +556,10 @@ test("completes verification, uncertain-locale onboarding, group creation, disco
     await expect(page.getByText("Profile picture removed.")).toBeVisible();
     await friend.bringToFront();
     await expect(friendPhoto).toHaveCount(0);
+    await friend.getByRole("navigation", { name: "Friend list" }).getByRole("link").first().click();
+    await expect(friend).toHaveURL(/\/app\/friends\/.+/);
+    await friend.getByRole("button", { name: "Settings" }).click();
+    await expect(friend).toHaveURL(/\/app\/friends\/.+\/settings/);
     await friend.getByRole("button", { name: /^Remove / }).click();
     await expect(
       friend.getByRole("alertdialog", { name: /^Remove .+\?$/ }),
@@ -604,12 +661,12 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
   // 4. Record a repayment and undo/delete it from the repayment detail modal.
   await page
     .getByRole("region", { name: "Selected group details" })
-    .getByRole("button", { name: "Record repayment" })
+    .getByRole("button", { name: "Settle", exact: true })
     .click();
-  const settleDialog = page.getByRole("dialog", { name: "Record repayment" });
+  const settleDialog = page.getByRole("dialog", { name: "Record settlement" });
   await settleDialog.getByLabel("Amount").fill("100");
   await settleDialog
-    .getByRole("button", { name: "Record repayment", exact: true })
+    .getByRole("button", { name: "Record settlement", exact: true })
     .click();
   await expect(settleDialog).toBeHidden();
   await expect(page.getByRole("status")).toHaveCount(0);
@@ -668,7 +725,9 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
     name: "Search for a friend or guest",
   });
   await expect(guestSearch).toBeVisible();
+  await guestSearch.focus();
   await guestSearch.fill("Dev Guest");
+  await expect(guestSearch).toHaveValue("Dev Guest");
   await expect(
     page.getByRole("option", { name: /Dev Guest/ }),
   ).toBeVisible();
@@ -678,7 +737,9 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
   await expect(
     page.getByRole("region", { name: "Friend QR invitation" }),
   ).toBeVisible();
-  await expect(page.getByAltText("Friend invite QR code")).toBeVisible();
+  await expect(
+    page.getByRole("img", { name: "Friend invite QR code" }),
+  ).toBeVisible();
 
   await context.close();
 });

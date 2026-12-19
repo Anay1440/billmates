@@ -1,3 +1,5 @@
+import { Banknote } from "lucide-react";
+import { IconButton } from "../common/ActionButton";
 import { formatSignedMultiCurrency, groupBalancesByPerson } from "../common/multiCurrency";
 import { MemberBalances } from "./MemberBalances";
 import { PairObligations } from "./PairObligations";
@@ -7,6 +9,7 @@ export function GroupBalances({ model }: { model: GroupsPageModel }) {
   const {
     selectedGroup,
     isActiveMember,
+    members,
     obligations,
     setObligations,
     groupBalances,
@@ -14,13 +17,18 @@ export function GroupBalances({ model }: { model: GroupsPageModel }) {
     groupRateInfo,
     isMePerson,
     shortName,
+    setSettleOpen,
   } = model;
   if (!selectedGroup) return null;
+  const isSettled =
+    obligations && !(selectedGroup.simplifyDebts && isActiveMember)
+      ? pairBalances.every((p) => p.amountMinor === 0)
+      : groupBalances.every((b) => b.netMinor === 0);
+  const canRecordRepayment = isActiveMember && !selectedGroup.archived && members.length >= 2 && !isSettled;
   return (
     <>
       <div>
-        <div className="flex items-center justify-between gap-2 mb-3">
-          <h3 className="text-sm font-bold">{obligations ? "Who owes whom" : "Balances"}</h3>
+        <div className="mb-3 flex items-center justify-between gap-2">
           <div
             role="group"
             aria-label="Balance view"
@@ -38,12 +46,17 @@ export function GroupBalances({ model }: { model: GroupsPageModel }) {
               </button>
             ))}
           </div>
+          {canRecordRepayment ? (
+            <IconButton
+              label="Settle"
+              showLabelOnDesktop
+              icon={Banknote}
+              size={16}
+              onClick={() => setSettleOpen(true)}
+            />
+          ) : null}
         </div>
-        {(
-          obligations && !(selectedGroup.simplifyDebts && isActiveMember)
-            ? pairBalances.every((p) => p.amountMinor === 0)
-            : groupBalances.every((b) => b.netMinor === 0)
-        ) ? (
+        {isSettled ? (
           <p className="mt-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-subtle)] px-4 py-3 text-xs text-[var(--bm-text-muted)]">
             All settled up in {selectedGroup.name}.
           </p>
@@ -86,15 +99,14 @@ export function GroupBalances({ model }: { model: GroupsPageModel }) {
                 })}
               </ul>
             ) : (
-              <>
-                {" "}
+              <div className="rounded-xl bg-[var(--bm-surface-subtle)] px-4 py-3 text-xs">
                 {selectedGroup.simplifyDebts && isActiveMember ? (
                   <PairObligations model={model} />
                 ) : (
                   <MemberBalances model={model} />
                 )}
-              </>
-            )}{" "}
+              </div>
+            )}
           </div>
         )}
       </div>

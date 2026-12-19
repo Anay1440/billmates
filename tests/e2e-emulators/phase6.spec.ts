@@ -27,17 +27,10 @@ async function registerAndOnboard(
   await expect(page).toHaveURL(/\/app\/home/);
 }
 
-test("Phase 6 Splitwise preview & import, group/settings export, and Home converted estimate", async ({
-  browser,
-}, testInfo) => {
-  const unique = `${testInfo.project.name}_${Date.now().toString(36)}`;
+async function openImport(page: Page, project: string) {
+  const unique = `${project}_${Date.now().toString(36)}`;
   const email = `p6.${unique}@example.com`;
   const username = `p6_${unique}`;
-
-  const context = await browser.newContext({
-    locale: "en-IN",
-  });
-  const page = await context.newPage();
 
   // 1. Register & create a group with Priya & Dev.
   await registerAndOnboard(page, email, "Anay P6", username);
@@ -49,12 +42,62 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
     page.getByRole("heading", { name: /Migration Trip/ }),
   ).toBeVisible();
 
-  // 2. Open Import / Export modal, preview a Splitwise CSV with an imported_net row + held repayment.
-  await page.getByRole("button", { name: "Import / Export" }).click();
+  // 2. Open Import / Export page from group settings (not a dialog), preview a Splitwise CSV with an imported_net row + held repayment.
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("link", { name: /Import \/ Export/ }).click();
+  await expect(page).toHaveURL(
+    /\/app\/groups\/[^/]+\/settings\/import-export$/,
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(
     page.getByRole("heading", { name: "Import & export" }),
   ).toBeVisible();
+}
 
+test("filter Splitwise rows without changing the import plan", async ({ page }, testInfo) => {
+  await openImport(page, testInfo.project.name);
+  const splitwiseCsv = [
+    "Date,Description,Category,Cost,Currency,Anay P6,Priya,Dev",
+    "2026-04-01,Hotel Booking,Lodging,100.00,USD,50.00,-50.00,0.00",
+    "2026-04-02,Priya settled up,Payment,12.00,USD,-10.00,10.00,0.00",
+    "2026-04-03,Bad cost,Food,oops,USD,-10,10,0",
+    "2026-04-04,Total balance, , ,USD,50,-50,0",
+  ].join("\n");
+
+  await page.getByLabel("Choose CSV / JSON").setInputFiles({
+    name: "filters.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(splitwiseCsv),
+  });
+  await expect(page.getByText(/1 ready · 1 held · 1 invalid · 1 skipped/)).toBeVisible();
+  await expect(page.getByText(/Hotel Booking/)).toHaveCount(0);
+  for (const [status, description] of [
+    [/held \(1\)/i, /Priya settled up/],
+    [/invalid \(1\)/i, /Bad cost/],
+    [/skipped \(1\)/i, /Total balance/],
+  ] as const) {
+    await expect(page.getByText(description)).toBeVisible();
+    await page.getByRole("checkbox", { name: status }).uncheck();
+    await expect(page.getByText(description)).toHaveCount(0);
+  }
+  await expect(page.getByText("No rows match the selected filters.")).toBeVisible();
+  const ready = page.getByRole("checkbox", { name: /ready \(1\)/i });
+  await ready.focus();
+  await ready.press("Space");
+  await expect(page.getByText(/Hotel Booking/)).toBeVisible();
+  await ready.uncheck();
+  await expect(page.getByRole("button", { name: "Import 1 ready row(s)" })).toBeEnabled();
+});
+
+test("Phase 6 Splitwise preview & import, group/settings export, and Home converted estimate", async ({
+  browser,
+}, testInfo) => {
+  const context = await browser.newContext({
+    locale: "en-IN",
+  });
+  const page = await context.newPage();
+
+  await openImport(page, testInfo.project.name);
   const splitwiseCsv = [
     "Date,Description,Category,Cost,Currency,Anay P6,Priya,Dev",
     "2026-04-01,Hotel Booking,Lodging,100.00,USD,50.00,-50.00,0.00",
@@ -78,7 +121,9 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   await expect(page.getByText("Detected: Splitwise CSV")).toBeVisible();
   await expect(page.getByText(/1 ready · 1 held/)).toBeVisible();
   await page.getByRole("checkbox", { name: /Assume one payer/ }).uncheck();
+  await page.getByRole("checkbox", { name: /ready \(1\)/i }).check();
   await expect(page.getByText("imported net", { exact: true })).toBeVisible();
+  await page.getByRole("checkbox", { name: /ready \(1\)/i }).uncheck();
 
   await page.getByRole("button", { name: "Import 1 ready row(s)" }).click();
   await expect(page.getByText("Imported successfully")).toBeVisible({
@@ -86,13 +131,16 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   });
 
   await expect(page.getByText("Detected: Splitwise CSV")).toHaveCount(0);
-  // Trigger group JSON export download cleanly inside modal.
+  // Trigger group JSON export download cleanly on the page.
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export JSON" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^billmates-group-.*\.json$/);
 
-  await page.getByRole("button", { name: "Close import and export" }).click();
+  // Back button returns to group settings rather than jumping straight to the group.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/app\/groups\/[^/]+\/settings$/);
+  await page.getByRole("link", { name: "Back to group" }).click();
 
   // 3. Inspect the imported_net expense in the group list and verify ExpenseDetailModal labeling.
   await expect(

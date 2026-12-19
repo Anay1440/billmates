@@ -4,13 +4,11 @@ import { getAuth, connectAuthEmulator } from "firebase/auth";
 import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
 import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
 import { getStorage, connectStorageEmulator } from "firebase/storage";
-import { emulatorHost } from "./common/emulatorHost";
+import { emulatorHost, isLocalBuild } from "./common/emulatorHost";
 
 // Load lazily on routes that need Firebase. Local builds never use live credentials.
 function initializeServices() {
-  const local =
-    import.meta.env.MODE !== "production" ||
-    !import.meta.env.VITE_FIREBASE_CONFIG;
+  const local = isLocalBuild();
   const projectId = "demo-billmates";
   const app = initializeApp(
     local

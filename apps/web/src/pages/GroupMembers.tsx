@@ -1,12 +1,13 @@
-import { Mail, UserMinus } from "lucide-react";
-import { useMemo } from "react";
+import { Mail, UserMinus, UserPlus } from "lucide-react";
+import { useMemo, useState } from "react";
 import { IconButton } from "../common/ActionButton";
-import { MemberCombobox } from "../components/MemberCombobox";
+import { AddMembersModal } from "../components/AddMembersModal";
 import { useAuth } from "../context/AuthContext";
 import type { GroupsPageModel } from "./useGroupsPageModel";
 
 export function GroupMembers({ model }: { model: GroupsPageModel }) {
   const { sendFriendRequest } = useAuth();
+  const [addMembersOpen, setAddMembersOpen] = useState(false);
   const {
     account,
     friends,
@@ -23,7 +24,7 @@ export function GroupMembers({ model }: { model: GroupsPageModel }) {
     setInviteError,
     setConfirmState,
     setConfirmError,
-    handleAddMemberPayload,
+    handleAddMembers,
     isMePerson,
   } = model;
 
@@ -38,30 +39,27 @@ export function GroupMembers({ model }: { model: GroupsPageModel }) {
   }, [account.uid, members]);
 
   if (!selectedGroup) return null;
+  const activeCount = members.filter((m) => m.status === "active").length;
+  const canAddMembers = settingsOpen && !selectedGroup.archived && isActiveMember;
+
   return (
     <div className="space-y-4 border-t border-[var(--bm-border)] pt-5">
-      <h2 className="text-lg font-bold">Members ({members.filter((m) => m.status === "active").length})</h2>
-      {settingsOpen && !selectedGroup.archived ? (
-        <div className="space-y-2">
-          <label htmlFor="group-add-member" className="block text-xs font-semibold">
-            Add member to {selectedGroup.name}
-          </label>
-          <MemberCombobox
-            id="group-add-member"
-            label={`Add member to ${selectedGroup.name}`}
-            currentUid={account.uid}
-            friends={friends}
-            existingUids={existingUids}
-            busy={manageBusy}
-            requireFriendship
-            discoverProfile={discoverProfile}
-            onSendFriendRequest={async (profile) => {
-              await sendFriendRequest({ targetUid: profile.uid });
-            }}
-            onSelectMember={(member) => handleAddMemberPayload(member)}
+      <div className="flex items-center justify-between gap-3">
+        <h2 className="text-lg font-bold">Members ({activeCount})</h2>
+        {canAddMembers ? (
+          <IconButton
+            label="Add member"
+            desktopLabel="Add member"
+            showLabelOnDesktop
+            icon={UserPlus}
+            size={15}
+            variant="primary"
+            disabled={manageBusy}
+            onClick={() => setAddMembersOpen(true)}
           />
-        </div>
-      ) : null}
+        ) : null}
+      </div>
+
       {membersLoading ? (
         <p className="mt-2 text-sm text-[var(--bm-text-muted)]">Loading members…</p>
       ) : (
@@ -129,6 +127,22 @@ export function GroupMembers({ model }: { model: GroupsPageModel }) {
           })}
         </ul>
       )}
+
+      {canAddMembers ? (
+        <AddMembersModal
+          open={addMembersOpen}
+          groupName={selectedGroup.name}
+          currentUid={account.uid}
+          friends={friends}
+          existingUids={existingUids}
+          discoverProfile={discoverProfile}
+          onSendFriendRequest={async (profile) => {
+            await sendFriendRequest({ targetUid: profile.uid });
+          }}
+          onConfirmAdd={handleAddMembers}
+          onClose={() => setAddMembersOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

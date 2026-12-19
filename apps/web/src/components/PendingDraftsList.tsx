@@ -121,7 +121,7 @@ export function PendingDraftsList({
                   {draft.displaySummary.groupName ??
                     (draft.displaySummary.scopeType === "personal"
                       ? "Personal"
-                      : "Outside groups")}{" "}
+                      : "Non-group")}{" "}
                   ·{" "}
                   {formatMinorUnits(
                     draft.displaySummary.amountMinor,

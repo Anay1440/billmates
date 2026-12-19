@@ -48,7 +48,9 @@ export function buildSplitwisePreview(args: {
     const lowerDescription = descriptionRaw.toLowerCase();
     const lowerCategory = categoryRaw.toLowerCase();
     const summaryLabel = /^(?:(?:grand\s+)?total(?:\s+balance)?|summary):?$/;
-    const isSummary = !dateRaw && (summaryLabel.test(lowerDescription) || summaryLabel.test(lowerCategory));
+    const isSummary =
+      (!dateRaw && (summaryLabel.test(lowerDescription) || summaryLabel.test(lowerCategory))) ||
+      (!costRaw && !categoryRaw && /^total\s+balance:?$/.test(lowerDescription));
     const isAmbiguousRepayment =
       /\b(payment|repayment|settlement|settled)\b/.test(lowerDescription) ||
       /\b(payment|repayment|settlement|settled)\b/.test(lowerCategory);

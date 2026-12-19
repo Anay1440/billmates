@@ -110,7 +110,7 @@ export function SettleModal({
       return;
     }
     if (!fromPersonId || !toPersonId || fromPersonId === toPersonId) {
-      setError("Select two different people for the repayment.");
+      setError("Select two different people for the settlement.");
       return;
     }
 
@@ -151,13 +151,13 @@ export function SettleModal({
         <div className="flex items-center justify-between gap-3">
           <div>
             <h2 id="settle-modal-title" className="text-lg font-bold">
-              Record repayment
+              Record settlement
             </h2>
             <p className="text-xs text-[var(--bm-text-muted)]">{scopeTitle}</p>
           </div>
           <button
             type="button"
-            aria-label="Close record repayment"
+            aria-label="Close record settlement"
             onClick={onClose}
             className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[var(--bm-border)] hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
           >
@@ -296,7 +296,7 @@ export function SettleModal({
               }}
             >
               {submitting ? <Spinner size={14} /> : null}
-              <span>{submitting ? "Saving…" : "Record repayment"}</span>
+              <span>{submitting ? "Saving…" : "Record settlement"}</span>
             </button>
           </div>
         </form>

@@ -4,16 +4,20 @@ See [confirmed assistant behavior](product.md#assistant-experience). The impleme
 
 ## Connecting an assistant
 
-1. In Settings → Connected apps → Add another connected app, copy the server URL or use the Claude shortcut. Enter the hosted URL in the assistant's connection settings if needed. Sign in to BillMates with a verified account.
+1. In Settings → Connected apps → Add another connected app, select an assistant tab (Gemini, ChatGPT, Claude, Muse or WhatsApp) to review its instructions, what is supported and what is not supported. Click **Set up <assistant>** to open the setup pop-up with the server URL and redirect to the app or web setup page accordingly. Sign in to BillMates with a verified account.
 2. Show the requesting app, requested permissions and group selection. Preselect read/write, allow read-only and require explicit approval before issuing any grant.
 3. Keep the OAuth grant active until revoked. Use short-lived access tokens and renewable credentials. Token expiry does not impose an inactivity timeout on the connection. Exclude personal API tokens from the first release.
 4. In Settings, Connected apps shows the client, permissions, groups and last use. The web-only `listMcpConnections` callable returns up to 25 grants belonging to the verified account and checks ownership of the pagination cursor. Use Refresh connections to see changes made elsewhere. Revocation must stop the next request and token refresh even if a previously issued access token has time remaining.
 
-The shortcuts use HTTPS links. The device may open an installed app. If setup is unavailable there, use a desktop browser.
+Gemini and ChatGPT target web setup on every device. Android uses [Chrome intents](https://developer.chrome.com/docs/android/intents) with the same HTTPS pages as fallbacks. On iOS, Gemini links directly to web setup and ChatGPT uses its [universal link exclusion](https://chatgpt.com/.well-known/apple-app-site-association). Browser and device policies can affect routing. If the mobile page lacks setup controls, request the desktop site or use a computer.
 
-- [Gemini](https://support.google.com/gemini/answer/17209137) opens Connected Apps. Paste the URL under Custom apps on the web. Google limits availability by account and region.
+Claude uses its connector link on iOS and an Android intent targeting the Claude app with a prefilled browser fallback. Use **Set up Claude on the web** to go straight to the form on mobile.
+
+- [Gemini](https://gemini.google.com/customize/connectors?mcp_url=https:%2F%2Fbillmates.web.app%2Fmcp) opens Customize → Connectors with the current site's MCP endpoint in `mcp_url`. If the field is empty after sign-in, paste the server URL. [Google limits availability](https://support.google.com/gemini/answer/17209137) by account and region.
 - [ChatGPT](https://developers.openai.com/api/docs/guides/custom-mcp-server) opens Plugins. Choose Add custom MCP server and paste the URL.
-- [Claude](https://github.com/anthropics/claude-ai-mcp/issues/74) opens the custom connector dialog with BillMates and the current site's public MCP URL. If sign-in drops the details, add a custom web connector manually.
+- [Muse](https://muse.ai/chat) opens chat where supported. Paste the server URL and [ask Muse to create a custom connector](https://www.meta.com/en-gb/help/superintelligence/1687253048996149/). A prefilled setup link and live BillMates compatibility are unverified.
+- WhatsApp opens the mobile app or WhatsApp Web. Select your Muse conversation there. BillMates cannot check availability or select a personal Muse chat directly.
+- [Claude web setup](https://github.com/anthropics/claude-ai-mcp/issues/74) opens the custom connector dialog with BillMates and the current site's public MCP URL. If sign-in drops the details, add a custom web connector manually.
 
 Use Firebase Auth to sign people into BillMates. For remote access, design a separate [MCP authorization flow](https://modelcontextprotocol.io/specification/latest/basic/authorization) with OAuth discovery, authorization code with PKCE, consent and revocation. Verify token audience and scopes and map the grant to the signed-in Firebase user. Never accept a caller-supplied user ID as proof of identity.
 

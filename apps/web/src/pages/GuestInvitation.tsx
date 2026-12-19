@@ -65,6 +65,7 @@ export function GuestInvitation({ model }: { model: GroupsPageModel }) {
               <QrCodeSvg
                 value={createdInviteUrl}
                 label={`QR invitation for ${inviteGuestTarget.displayName}`}
+                caption={`Scan for ${inviteGuestTarget.displayName}`}
               />
             </div>
             <input

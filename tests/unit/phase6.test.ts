@@ -133,6 +133,30 @@ describe("Phase 6 migration, CSV/JSON parsing and currency estimates", () => {
     expect(parsed.records[1]?.amountMinor).toBe(10000);
   });
 
+  it.each([true, false])("recognizes General settlements and dated totals (infer payer %s)", (assumeSinglePayer) => {
+    const { rows } = buildSplitwisePreview({
+      assumeSinglePayer,
+      people: ["Alex", "Sam", "Jo"].map((personId) => ({
+        personId, displayName: personId, status: "active" as const,
+      })),
+      content: [
+        "Date,Description,Category,Cost,Currency,Alex,Sam,Jo",
+        "2026-01-01,Alex settlement,General,10,USD,10,-10,0",
+        "2026-01-02,Settlement from Sam,General,8,USD,-8,8,0",
+        "2026-01-03,Settlement,General,10,USD,-8,8,0",
+        "2026-01-04,Settlement,General,10,USD,-5,-5,10",
+        "2026-01-05,Settlement,Travel,10,USD,-10,10,0",
+        "2026-01-06,Total balance, ,10,USD,-10,10,0",
+        "2026-01-07,Total balance, , ,USD,-8,8,0",
+      ].join("\n"),
+    });
+    expect(rows.map((r) => r.status)).toEqual(["ready", "ready", "held", "held", "held", "ready", "skipped"]);
+    expect(rows.slice(0, 2).map((r) => r.kind)).toEqual(["repayment", "repayment"]);
+    expect(rows[0]?.issues[0]?.message).toBe("Alex paid Sam");
+    expect(rows[1]?.issues[0]?.message).toBe("Sam paid Alex");
+    expect(rows[6]?.kind).toBe("summary");
+  });
+
   it("infers only single-credit expenses and resolves payments by signed amount", () => {
     const preview = buildSplitwisePreview({
       assumeSinglePayer: true,

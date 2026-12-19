@@ -1,4 +1,5 @@
 import { formatMinorUnits } from "@billmates/core";
+import { useState } from "react";
 import { Spinner } from "../common/ActionButton";
 import { FORMAT_LABELS } from "./GroupMigrationModalShared";
 import { Select, SelectItem } from "../common/Controls";
@@ -20,7 +21,9 @@ export function ImportPreview({ model }: { model: GroupMigrationModalModel }) {
     handleMappingChange,
     handleCommitImport,
   } = model;
+  const [visible, setVisible] = useState({ held: true, invalid: true, skipped: true, ready: false });
   if (!preview) return null;
+  const rows = preview.rows.filter((row) => visible[row.status]);
   return (
     <section className="space-y-4">
       <div className="rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-4 space-y-3">
@@ -138,8 +141,24 @@ export function ImportPreview({ model }: { model: GroupMigrationModalModel }) {
         ) : null}
 
         {preview.rows.length > 0 ? (
+          <fieldset className="flex flex-wrap gap-x-4">
+            <legend className="text-xs font-bold">Show rows</legend>
+            {(["held", "invalid", "skipped", "ready"] as const).map((status) => (
+              <label key={status} className="flex min-h-11 items-center gap-2 text-xs capitalize cursor-pointer">
+                <input
+                  type="checkbox"
+                  className="size-4 accent-[var(--bm-accent)]"
+                  checked={visible[status]}
+                  onChange={() => setVisible((prev) => ({ ...prev, [status]: !prev[status] }))}
+                />
+                {status} ({preview.counts[status]})
+              </label>
+            ))}
+          </fieldset>
+        ) : null}
+        {rows.length > 0 ? (
           <ul className="max-h-60 divide-y divide-[var(--bm-border)] overflow-y-auto rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)]">
-            {preview.rows.map((row) => (
+            {rows.map((row) => (
               <li key={row.rowId} className="px-3.5 py-2.5 text-xs space-y-1">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold">
@@ -171,7 +190,13 @@ export function ImportPreview({ model }: { model: GroupMigrationModalModel }) {
               </li>
             ))}
           </ul>
-        ) : null}
+        ) : (
+          <p role="status" className="text-xs text-[var(--bm-text-muted)]">
+            {preview.counts.ready === preview.rows.length && preview.rows.length > 0
+              ? "All rows are ready. Select Ready to review them."
+              : "No rows match the selected filters."}
+          </p>
+        )}
 
         <div className="flex justify-end gap-2 pt-1">
           <button

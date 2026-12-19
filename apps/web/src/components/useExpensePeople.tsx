@@ -40,6 +40,7 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
     setDeletingAttachmentId,
     setAttachmentError,
     standalonePool,
+    standaloneFriendIds,
   } = state;
   const currencyScope = useRef<string | null>(null);
   const initializedGroup = useRef<string | null>(null);
@@ -193,7 +194,8 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
       ];
     }
     if (scopeType === "standalone") {
-      return standalonePool;
+      const allowedIds = new Set([accountUid, ...standaloneFriendIds]);
+      return standalonePool.filter((person) => allowedIds.has(person.personId));
     }
     return groupMembers
       .filter((m) => m.status === "active")
@@ -203,10 +205,14 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
         displayName: m.displayName,
         status: m.status,
       }));
-  }, [scopeType, accountUid, accountName, standalonePool, groupMembers]);
+  }, [scopeType, accountUid, accountName, standalonePool, standaloneFriendIds, groupMembers]);
 
   const pictures = usePictures(
-    open && (panel === "Split" || panel === "SplitMethod") ? peoplePool.map((person) => person.uid) : [],
+    open && panel === "Expense" && scopeType === "standalone"
+      ? standalonePool.map((person) => person.uid)
+      : open && (panel === "Split" || panel === "SplitMethod")
+        ? peoplePool.map((person) => person.uid)
+        : [],
   );
   function personPicture(person: SheetPerson) {
     return (

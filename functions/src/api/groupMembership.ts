@@ -2,10 +2,12 @@ import { isPersonalGroupId } from "@billmates/core";
 import type { GroupMember, GroupSummary } from "@billmates/schemas";
 import {
   addGroupMemberInputSchema,
+  addGroupMembersInputSchema,
   groupMemberSchema,
   groupSummarySchema,
   guestRecordSchema,
   updateGroupInputSchema,
+  type GroupMemberInput,
 } from "@billmates/schemas";
 import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
@@ -63,12 +65,12 @@ export async function executeUpdateGroup(args: {
   });
 }
 
-export async function executeAddGroupMember(args: {
+async function runAddGroupMembers(args: {
   actorUid: string;
-  rawInput: unknown;
-}): Promise<{ group: GroupSummary; member: GroupMember }> {
-  const input = parseInput(addGroupMemberInputSchema, args.rawInput);
-  if (isPersonalGroupId(input.groupId)) {
+  groupId: string;
+  members: readonly GroupMemberInput[];
+}): Promise<{ group: GroupSummary; members: GroupMember[] }> {
+  if (isPersonalGroupId(args.groupId)) {
     throw new HttpsError(
       "failed-precondition",
       "Nobody can be added to the Personal group.",
@@ -76,26 +78,35 @@ export async function executeAddGroupMember(args: {
   }
   const now = new Date().toISOString();
 
+  const requestedUserUids = Array.from(
+    new Set(
+      args.members
+        .filter((m): m is { kind: "user"; uid: string } => m.kind === "user")
+        .map((m) => m.uid),
+    ),
+  );
+  const guestInputs = args.members.filter(
+    (m): m is { kind: "guest"; displayName: string } => m.kind === "guest",
+  );
+
   return db.runTransaction(async (tx) => {
-    const groupRef = db.collection("groups").doc(input.groupId);
-    const balancesQuery = db.collection("balances").where("groupId", "==", input.groupId);
-    const pairBalancesQuery = db.collection("pairBalances").where("groupId", "==", input.groupId);
+    const groupRef = db.collection("groups").doc(args.groupId);
+    const balancesQuery = db.collection("balances").where("groupId", "==", args.groupId);
+    const pairBalancesQuery = db.collection("pairBalances").where("groupId", "==", args.groupId);
 
-    const targetProfileRef =
-      input.member.kind === "user" ? db.collection("profiles").doc(input.member.uid) : null;
-    const friendshipRef =
-      input.member.kind === "user" && input.member.uid !== args.actorUid
-        ? friendshipRefForPair(args.actorUid, input.member.uid)
-        : null;
+    const profileRefs = requestedUserUids.map((uid) => db.collection("profiles").doc(uid));
+    const friendshipRefs = requestedUserUids.map((uid) =>
+      uid !== args.actorUid ? friendshipRefForPair(args.actorUid, uid) : null,
+    );
 
-    const [groupSnap, membersSnap, balancesSnap, pairBalancesSnap, targetProfileSnap, friendshipSnap] =
+    const [groupSnap, membersSnap, balancesSnap, pairBalancesSnap, profileSnaps, friendshipSnaps] =
       await Promise.all([
         tx.get(groupRef),
         tx.get(groupRef.collection("members")),
         tx.get(balancesQuery),
         tx.get(pairBalancesQuery),
-        targetProfileRef ? tx.get(targetProfileRef) : Promise.resolve(null),
-        friendshipRef ? tx.get(friendshipRef) : Promise.resolve(null),
+        Promise.all(profileRefs.map((ref) => tx.get(ref))),
+        Promise.all(friendshipRefs.map((ref) => (ref ? tx.get(ref) : Promise.resolve(null)))),
       ]);
 
     if (!groupSnap.exists) {
@@ -114,27 +125,28 @@ export async function executeAddGroupMember(args: {
     }
 
     const existingMembers = membersSnap.docs.map((d) => groupMemberSchema.parse(d.data()));
+    const savedMembers: GroupMember[] = [];
+    const membersToWrite: GroupMember[] = [];
+    const addedUids: string[] = [];
+    const newGuestDocs: Array<ReturnType<typeof guestRecordSchema.parse>> = [];
 
-    let savedMember: GroupMember;
-    let addedUid: string | null = null;
-    let newGuestDoc: ReturnType<typeof guestRecordSchema.parse> | null = null;
-
-    if (input.member.kind === "user") {
-      if (!targetProfileSnap?.exists) {
+    for (const [idx, profileSnap] of profileSnaps.entries()) {
+      if (!profileSnap.exists) {
         throw new HttpsError("not-found", "User profile not found.");
       }
-      const profile = targetProfileSnap.data() as Record<string, unknown>;
-      const targetUid = targetProfileSnap.id;
+      const profile = profileSnap.data() as Record<string, unknown>;
+      const targetUid = profileSnap.id;
       const existing = existingMembers.find((m) => m.uid === targetUid);
       if (existing && existing.status === "active") {
-        return { group, member: existing };
+        savedMembers.push(existing);
+        continue;
       }
       if (targetUid !== args.actorUid) {
-        assertAcceptedFriendship(friendshipSnap);
+        assertAcceptedFriendship(friendshipSnaps[idx] ?? null);
       }
 
       const personId = existing?.personId ?? targetUid;
-      savedMember = groupMemberSchema.parse({
+      const memberDoc = groupMemberSchema.parse({
         personId,
         kind: "user",
         uid: targetUid,
@@ -145,36 +157,54 @@ export async function executeAddGroupMember(args: {
         leftAt: null,
         addedBy: args.actorUid,
       });
-      addedUid = targetUid;
-    } else {
+      savedMembers.push(memberDoc);
+      membersToWrite.push(memberDoc);
+      addedUids.push(targetUid);
+    }
+
+    for (const guest of guestInputs) {
       const personId = `guest_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
-      savedMember = groupMemberSchema.parse({
+      const memberDoc = groupMemberSchema.parse({
         personId,
         kind: "guest",
         uid: null,
-        displayName: input.member.displayName,
+        displayName: guest.displayName,
         username: null,
         status: "active",
         joinedAt: now,
         leftAt: null,
         addedBy: args.actorUid,
       });
-      newGuestDoc = guestRecordSchema.parse({
-        guestId: personId,
-        displayName: input.member.displayName,
-        createdBy: args.actorUid,
-        groupIds: [group.groupId],
-        claimedByUid: null,
-        claimedAt: null,
-        createdAt: now,
-        updatedAt: now,
-      });
+      savedMembers.push(memberDoc);
+      membersToWrite.push(memberDoc);
+      newGuestDocs.push(
+        guestRecordSchema.parse({
+          guestId: personId,
+          displayName: guest.displayName,
+          createdBy: args.actorUid,
+          groupIds: [group.groupId],
+          claimedByUid: null,
+          claimedAt: null,
+          createdAt: now,
+          updatedAt: now,
+        }),
+      );
     }
 
-    const nextActiveUids = addedUid ? Array.from(new Set([...activeUids, addedUid])) : activeUids;
-    const nextMemberUids = addedUid ? Array.from(new Set([...group.memberUids, addedUid])) : group.memberUids;
+    if (membersToWrite.length === 0) {
+      return { group, members: savedMembers };
+    }
+
+    const writtenPersonIds = new Set(membersToWrite.map((m) => m.personId));
+    const nextActiveUids =
+      addedUids.length > 0 ? Array.from(new Set([...activeUids, ...addedUids])) : activeUids;
+    const nextMemberUids =
+      addedUids.length > 0
+        ? Array.from(new Set([...group.memberUids, ...addedUids]))
+        : group.memberUids;
     const activeCount =
-      existingMembers.filter((m) => m.status === "active" && m.personId !== savedMember.personId).length + 1;
+      existingMembers.filter((m) => m.status === "active" && !writtenPersonIds.has(m.personId))
+        .length + membersToWrite.length;
 
     const updatedGroup = groupSummarySchema.parse({
       ...group,
@@ -185,23 +215,50 @@ export async function executeAddGroupMember(args: {
     });
 
     tx.set(groupRef, updatedGroup);
-    tx.set(groupRef.collection("members").doc(savedMember.personId), savedMember);
-    if (newGuestDoc) {
-      tx.set(db.collection("guests").doc(newGuestDoc.guestId), newGuestDoc);
+    for (const memberDoc of membersToWrite) {
+      tx.set(groupRef.collection("members").doc(memberDoc.personId), memberDoc);
     }
-    if (addedUid) {
+    for (const guestDoc of newGuestDocs) {
+      tx.set(db.collection("guests").doc(guestDoc.guestId), guestDoc);
+    }
+    if (addedUids.length > 0) {
       for (const balDoc of balancesSnap.docs) {
         tx.update(balDoc.ref, {
-          authorizedUids: FieldValue.arrayUnion(addedUid),
+          authorizedUids: FieldValue.arrayUnion(...addedUids),
         });
       }
       for (const pairDoc of pairBalancesSnap.docs) {
         tx.update(pairDoc.ref, {
-          authorizedUids: FieldValue.arrayUnion(addedUid),
+          authorizedUids: FieldValue.arrayUnion(...addedUids),
         });
       }
     }
 
-    return { group: updatedGroup, member: savedMember };
+    return { group: updatedGroup, members: savedMembers };
   });
+}
+
+export async function executeAddGroupMembers(args: {
+  actorUid: string;
+  rawInput: unknown;
+}): Promise<{ group: GroupSummary; members: GroupMember[] }> {
+  const input = parseInput(addGroupMembersInputSchema, args.rawInput);
+  return runAddGroupMembers({
+    actorUid: args.actorUid,
+    groupId: input.groupId,
+    members: input.members,
+  });
+}
+
+export async function executeAddGroupMember(args: {
+  actorUid: string;
+  rawInput: unknown;
+}): Promise<{ group: GroupSummary; member: GroupMember }> {
+  const input = parseInput(addGroupMemberInputSchema, args.rawInput);
+  const result = await runAddGroupMembers({
+    actorUid: args.actorUid,
+    groupId: input.groupId,
+    members: [input.member],
+  });
+  return { group: result.group, member: result.members[0]! };
 }

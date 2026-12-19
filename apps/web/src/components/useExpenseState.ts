@@ -106,6 +106,7 @@ export function useExpenseState({
   const [contributionsInput, setContributionsInput] = useState<Record<string, string>>({});
 
   const [participantIds, setParticipantIds] = useState<string[]>([]);
+  const [standaloneFriendIds, setStandaloneFriendIds] = useState<string[]>([]);
   const [exactInput, setExactInput] = useState<Record<string, string>>({});
   const [percentInput, setPercentInput] = useState<Record<string, string>>({});
   const [weightInput, setWeightInput] = useState<Record<string, string>>({});
@@ -225,6 +226,8 @@ export function useExpenseState({
     setContributionsInput,
     participantIds,
     setParticipantIds,
+    standaloneFriendIds,
+    setStandaloneFriendIds,
     exactInput,
     setExactInput,
     percentInput,

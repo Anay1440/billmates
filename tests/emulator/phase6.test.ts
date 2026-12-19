@@ -204,10 +204,10 @@ describe("Phase 6 migration, bounded imports, exports, exchange rates & rules", 
     const splitwiseCsv = [
       "Date,Description,Category,Cost,Currency,Anay,Priya,Dev",
       '2026-04-01,"Hotel, Goa",Lodging,100.00,USD,50.00,-50.00,0.00',
-      "2026-04-02,Priya paid Anay,Payment,20.00,USD,-20.00,20.00,0.00",
+      "2026-04-02,Settlement from Priya,General,20.00,USD,-20.00,20.00,0.00",
       "2026-04-03,Unbalanced dinner,Food,50.00,USD,30.00,-10.00,0.00",
       "2026-04-04,Cab to airport,Transport,600.00,INR,400.00,-200.00,-200.00",
-      ",Total balance,,170.00,USD,80.00,-40.00,-200.00",
+      "2026-04-05,Total balance, , ,USD,30.00,-30.00,0.00",
     ].join("\n");
 
     for (const [index, content] of [

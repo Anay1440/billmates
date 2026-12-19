@@ -199,6 +199,14 @@ export function validateExpenseSplit(d: SplitDraft): Result {
       );
       if (!involved.has(d.accountUid) || involved.size < 2)
         throw new Error("Include yourself and at least one friend or guest.");
+      if (involved.size > 2) {
+        const payers = contributions.filter((c) => c.paidMinor > 0);
+        if (payers.length !== 1 || payers[0]?.personId !== d.accountUid) {
+          throw new Error(
+            "When splitting with multiple friends, you must be the payer.",
+          );
+        }
+      }
     }
     return { ok: true, totalMinor, shares, payload };
   } catch (err) {

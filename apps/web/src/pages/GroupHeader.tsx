@@ -1,8 +1,9 @@
-import { Archive, ArchiveRestore, Banknote, FileSpreadsheet, LogOut, Plus, Settings2 } from "lucide-react";
+import { Archive, ArchiveRestore, LogOut, Plus, Settings2 } from "lucide-react";
 import { IconButton } from "../common/ActionButton";
 import { formatGroupSubtitle } from "../common/personalGroup";
 import { UserAvatar } from "../common/UserAvatar";
 import { GroupBalances } from "./GroupBalances";
+import { GroupImportExport } from "./GroupImportExport";
 import { GroupMembers } from "./GroupMembers";
 import { GroupPreferences } from "./GroupPreferences";
 import type { GroupsPageModel } from "./useGroupsPageModel";
@@ -17,48 +18,62 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
     isActiveMember,
     members,
     resumableImportJob,
-    setMigrationOpen,
     settingsOpen,
-    settingsTab,
+    settingsSection,
     manageError,
     manageBusy,
     manageAction,
-    setSettleOpen,
     setConfirmState,
     setConfirmError,
     handleUnarchive,
   } = model;
   if (!selectedGroup) return null;
+  const isSettingsView = settingsOpen && settingsSection === "settings";
   return (
-    <div className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6 space-y-5">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <div className="flex flex-wrap items-center gap-2">
-            {!settingsOpen && (
-              <UserAvatar displayName={selectedGroup.name} avatarUrl={selectedGroup.avatarUrl} size="lg" />
-            )}
-            <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{selectedGroup.name}</h1>
-            {selectedGroup.archived ? (
-              <span className="rounded-full bg-[var(--bm-surface-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--bm-text-muted)]">
-                Archived (read-only)
-              </span>
-            ) : null}
-            {!isActiveMember ? (
-              <span className="rounded-full bg-[var(--bm-surface-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--bm-text-muted)]">
-                Former member
-              </span>
-            ) : null}
+    <div
+      className={
+        isSettingsView
+          ? "space-y-5"
+          : "rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6 space-y-5"
+      }
+    >
+      <div
+        className={
+          isSettingsView
+            ? "flex flex-nowrap items-center justify-between gap-3 px-1"
+            : "flex flex-nowrap items-center justify-between gap-3"
+        }
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          {!settingsOpen && (
+            <UserAvatar displayName={selectedGroup.name} avatarUrl={selectedGroup.avatarUrl} size="lg" />
+          )}
+          <div className="min-w-0 flex-1">
+            <h1 className="truncate text-2xl font-bold tracking-tight">{selectedGroup.name}</h1>
+            <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="text-xs text-[var(--bm-text-muted)]">
+                {formatGroupSubtitle(selectedGroup, true)}
+              </p>
+              {selectedGroup.archived ? (
+                <span className="rounded-full bg-[var(--bm-surface-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--bm-text-muted)]">
+                  Archived (read-only)
+                </span>
+              ) : null}
+              {!isActiveMember ? (
+                <span className="rounded-full bg-[var(--bm-surface-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--bm-text-muted)]">
+                  Former member
+                </span>
+              ) : null}
+            </div>
           </div>
-          <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
-            {formatGroupSubtitle(selectedGroup, true)}
-          </p>
         </div>
 
         {!settingsOpen && (
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             {!selectedGroup.archived && isActiveMember ? (
               <IconButton
                 label="Add expense"
+                showLabelOnDesktop
                 icon={Plus}
                 size={16}
                 variant="primary"
@@ -73,30 +88,13 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
               />
             ) : null}
 
-            {!isPersonalGroup && !selectedGroup.archived && members.length >= 2 ? (
-              <IconButton
-                label="Record repayment"
-                icon={Banknote}
-                size={16}
-                onClick={() => setSettleOpen(true)}
-              />
-            ) : null}
-
             {isActiveMember ? (
               <IconButton
                 label="Settings"
+                showLabelOnDesktop
                 icon={Settings2}
                 size={16}
                 onClick={() => navigate("/app/groups/" + groupId + "/settings")}
-              />
-            ) : null}
-
-            {!isPersonalGroup ? (
-              <IconButton
-                label="Import / Export"
-                icon={FileSpreadsheet}
-                size={16}
-                onClick={() => setMigrationOpen(true)}
               />
             ) : null}
           </div>
@@ -111,7 +109,7 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
           </span>
           <button
             type="button"
-            onClick={() => setMigrationOpen(true)}
+            onClick={() => navigate("/app/groups/" + groupId + "/settings/import-export")}
             className="rounded-xl px-3 py-1.5 font-semibold cursor-pointer"
             style={{
               backgroundColor: "var(--bm-accent)",
@@ -130,6 +128,7 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
           </span>
           <IconButton
             label="Unarchive group"
+            showLabelOnDesktop
             icon={ArchiveRestore}
             size={16}
             variant="primary"
@@ -149,35 +148,65 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
         </div>
       ) : null}
 
-      {settingsOpen && settingsTab === "settings" ? <GroupPreferences model={model} /> : null}
+      {settingsOpen && settingsSection === "settings" ? <GroupPreferences model={model} /> : null}
 
-      {((settingsOpen && settingsTab === "members" && !isPersonalGroup) || !isActiveMember) && (
+      {((settingsOpen && settingsSection === "members" && !isPersonalGroup) || !isActiveMember) && (
         <GroupMembers model={model} />
       )}
-      {settingsOpen && settingsTab === "settings" && !selectedGroup.archived && !isPersonalGroup && (
-        <div className="flex flex-wrap gap-3 border-t border-[var(--bm-border)] pt-5">
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmError(null);
-              setConfirmState({ kind: "archive" });
-            }}
-            className="inline-flex items-center gap-1 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-1.5 text-xs font-semibold hover:bg-[var(--bm-surface-elevated)] cursor-pointer"
-          >
-            <Archive size={12} />
-            <span>Archive group</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setConfirmError(null);
-              setConfirmState({ kind: "leave" });
-            }}
-            className="inline-flex items-center gap-1 rounded-xl border border-[var(--bm-negative)] px-3 py-1.5 text-xs font-semibold text-[var(--bm-negative)] cursor-pointer"
-          >
-            <LogOut size={12} />
-            <span>Leave group</span>
-          </button>
+      {settingsOpen && settingsSection === "import-export" && !isPersonalGroup ? (
+        <GroupImportExport
+          key={selectedGroup.groupId}
+          group={selectedGroup}
+          members={members}
+          isActiveMember={isActiveMember}
+          initialResumeJob={resumableImportJob}
+        />
+      ) : null}
+      {isSettingsView && !selectedGroup.archived && !isPersonalGroup && (
+        <div className="space-y-2">
+          <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--bm-text-muted)]">
+            Danger zone
+          </h3>
+          <section className="divide-y divide-[var(--bm-border)] overflow-hidden rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)]">
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <p className="text-sm font-medium">Archive this group</p>
+                <p className="text-xs text-[var(--bm-text-muted)]">
+                  Pause new expenses, edits, repayments, and membership changes.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmError(null);
+                  setConfirmState({ kind: "archive" });
+                }}
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-4 text-xs font-semibold hover:bg-[var(--bm-surface-elevated)] cursor-pointer"
+              >
+                <Archive size={14} aria-hidden="true" />
+                <span>Archive group</span>
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-[var(--bm-negative)]">Leave this group</p>
+                <p className="text-xs text-[var(--bm-text-muted)]">
+                  Remove yourself from future splits and group updates.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmError(null);
+                  setConfirmState({ kind: "leave" });
+                }}
+                className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-[var(--bm-negative)] px-4 text-xs font-semibold text-[var(--bm-negative)] hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
+              >
+                <LogOut size={14} aria-hidden="true" />
+                <span>Leave group</span>
+              </button>
+            </div>
+          </section>
         </div>
       )}
       {!settingsOpen && !isPersonalGroup && <GroupBalances model={model} />}

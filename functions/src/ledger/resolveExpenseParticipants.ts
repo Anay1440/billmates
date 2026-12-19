@@ -6,6 +6,7 @@ import { db } from "../admin";
 import { getActiveMemberUids } from "../common/members";
 import { buildPeopleMapsFromMembers } from "../common/operationsShared";
 import { computeExpenseFromSpec, type LedgerPerson } from "../common/helpers";
+import { assertStandalonePayerRule } from "../common/standalonePeople";
 
 export async function resolveExpenseParticipants({
   groupRef,
@@ -160,15 +161,11 @@ export async function resolveExpenseParticipants({
   });
 
   if (input.scopeType === "standalone") {
-    if (!computed.participantIds.includes(actorPersonId)) {
-      throw new HttpsError("invalid-argument", "You must participate in a standalone expense you record.");
-    }
-    if (computed.participantIds.length < 2) {
-      throw new HttpsError(
-        "invalid-argument",
-        "Standalone expenses require at least one other person. Use personal scope for solo expenses.",
-      );
-    }
+    assertStandalonePayerRule({
+      actorPersonId,
+      participantIds: computed.participantIds,
+      participants: computed.participants,
+    });
     if (computed.participantIds.length === 2) {
       const { pairKey } = canonicalPairKey(computed.participantIds[0]!, computed.participantIds[1]!);
       scopeId = `standalone_${pairKey}`;

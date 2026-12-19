@@ -3,6 +3,7 @@ import { ArrowLeft, Trash2 } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { Spinner } from "../common/ActionButton";
+import { isLocalBuild } from "../common/emulatorHost";
 import { Select, SelectItem } from "../common/Controls";
 import { Switch } from "../common/Switch";
 import { MemberCombobox } from "../components/MemberCombobox";
@@ -119,13 +120,15 @@ export function CreateGroup({ model }: { model: GroupsPageModel }) {
               <label htmlFor="create-group-member" className="text-sm font-semibold">
                 Members
               </label>
-              <button
-                type="button"
-                onClick={addSampleMembers}
-                className="rounded-lg bg-[var(--bm-accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--bm-accent)] cursor-pointer"
-              >
-                + Add Priya & Dev (test members)
-              </button>
+              {isLocalBuild() ? (
+                <button
+                  type="button"
+                  onClick={addSampleMembers}
+                  className="rounded-lg bg-[var(--bm-accent-soft)] px-2.5 py-1 text-xs font-semibold text-[var(--bm-accent)] cursor-pointer"
+                >
+                  + Add Priya & Dev (test members)
+                </button>
+              ) : null}
             </div>
 
             <MemberCombobox

@@ -14,6 +14,7 @@ import { assertAccountNotClosing, parseInput, requireVerifiedUser } from "../com
 import { assertAcceptedFriendship, friendshipRefForPair } from "../common/members";
 import {
   executeAddGroupMember,
+  executeAddGroupMembers,
   executeLeaveGroup,
   executeRemoveGroupMember,
   executeUpdateGroup,
@@ -23,6 +24,7 @@ import { executeArchiveGroup, executeUnarchiveGroup } from "./groupArchive";
 export {
   executeUpdateGroup,
   executeAddGroupMember,
+  executeAddGroupMembers,
   executeRemoveGroupMember,
   executeLeaveGroup,
 } from "./groupMembership";
@@ -191,6 +193,14 @@ export const updateGroup = onCall({ invoker: "public" }, async (request) => {
 export const addGroupMember = onCall({ invoker: "public" }, async (request) => {
   const actor = requireVerifiedUser(request);
   return executeAddGroupMember({
+    actorUid: actor.uid,
+    rawInput: request.data,
+  });
+});
+
+export const addGroupMembers = onCall({ invoker: "public" }, async (request) => {
+  const actor = requireVerifiedUser(request);
+  return executeAddGroupMembers({
     actorUid: actor.uid,
     rawInput: request.data,
   });

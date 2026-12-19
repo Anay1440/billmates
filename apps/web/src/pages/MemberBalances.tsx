@@ -6,8 +6,7 @@ export function MemberBalances({ model }: { model: GroupsPageModel }) {
   const { selectedGroup, members, pairBalances, groupRateInfo, isMePerson, shortName } = model;
   if (!selectedGroup) return null;
   return (
-    <div className="rounded-xl bg-[var(--bm-surface-subtle)] px-4 py-3 text-xs space-y-1">
-      <div className="font-semibold text-[var(--bm-text)]">Direct obligations</div>
+    <div className="space-y-1">
       {groupObligationsByPair(
         pairBalances
           .filter((p) => p.amountMinor !== 0)

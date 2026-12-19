@@ -6,6 +6,7 @@ import {
   recordSettlementResultSchema,
   undoOperationResultSchema,
   type AddGroupMemberInput,
+  type AddGroupMembersInput,
   type CreateExpenseInput,
   type CreateGroupInput,
   type CreateGroupResult,
@@ -45,6 +46,16 @@ export const addGroupMember = async (input: AddGroupMemberInput) => {
   return {
     group: groupSummarySchema.parse(data.group),
     member: groupMemberSchema.parse(data.member),
+  };
+};
+export const addGroupMembers = async (input: AddGroupMembersInput) => {
+  const data = await callBackend<
+    AddGroupMembersInput,
+    { group: GroupSummary; members: GroupMember[] }
+  >("addGroupMembers", input);
+  return {
+    group: groupSummarySchema.parse(data.group),
+    members: data.members.map((member) => groupMemberSchema.parse(member)),
   };
 };
 export const removeGroupMember = async (input: RemoveGroupMemberInput) => {

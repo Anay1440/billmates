@@ -31,6 +31,7 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
     setPayerId,
     setContributionsInput,
     setParticipantIds,
+    setStandaloneFriendIds,
     setExactInput,
     setPercentInput,
     setWeightInput,
@@ -97,6 +98,11 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
         editingExpense.splitMethod === "equal" && Array.isArray(details.participantIds)
           ? details.participantIds
           : editingExpense.participantIds,
+      );
+      setStandaloneFriendIds(
+        editingExpense.scopeType === "standalone"
+          ? Array.from(new Set(editingExpense.participantIds.filter((id) => id !== accountUid)))
+          : [],
       );
       const pctMap: Record<string, string> = {};
       if (Array.isArray(details.percentageShares)) {
@@ -181,12 +187,25 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
       setSplitMethod(p.splitMethod ?? "equal");
       setPayerId(p.payerId ?? accountUid);
       const fmt = (n: number) => formatMinorInput(n, p.currency ?? defaultCurrency);
-      setParticipantIds(
+      const draftParticipantIds =
         p.participantIds ??
-          (p.exactShares ?? p.percentageShares ?? p.weightedShares)?.map((row) => row.personId) ?? [
-            accountUid,
-          ],
-      );
+        (p.exactShares ?? p.percentageShares ?? p.weightedShares)?.map((row) => row.personId) ?? [
+          accountUid,
+        ];
+      setParticipantIds(draftParticipantIds);
+      if (p.scopeType === "standalone") {
+        const draftIds = new Set<string>(draftParticipantIds);
+        for (const row of p.exactShares ?? []) draftIds.add(row.personId);
+        for (const row of p.percentageShares ?? []) draftIds.add(row.personId);
+        for (const row of p.weightedShares ?? []) draftIds.add(row.personId);
+        for (const item of p.itemized?.items ?? []) {
+          for (const id of item.participantIds) draftIds.add(id);
+        }
+        draftIds.delete(accountUid);
+        setStandaloneFriendIds(Array.from(draftIds));
+      } else {
+        setStandaloneFriendIds([]);
+      }
       setExactInput(
         Object.fromEntries((p.exactShares ?? []).map((row) => [row.personId, fmt(row.shareMinor)])),
       );
@@ -257,10 +276,14 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
         ? [accountUid, initialCounterpartyId]
         : standalonePool.slice(0, 2).map((p) => p.personId);
       setParticipantIds(selected);
+      setStandaloneFriendIds(selected.filter((id) => id !== accountUid));
       setCurrency(defaultCurrency);
     } else if (nextScope === "personal") {
       setParticipantIds([accountUid]);
+      setStandaloneFriendIds([]);
       setCurrency(defaultCurrency);
+    } else {
+      setStandaloneFriendIds([]);
     }
   }, [
     open,

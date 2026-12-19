@@ -1,3 +1,4 @@
+import { HttpsError } from "firebase-functions/v2/https";
 import { db } from "../admin";
 import type { LedgerPerson } from "./expenseMath";
 
@@ -25,4 +26,34 @@ export function standaloneAccess(ids: readonly string[], people: ReadonlyMap<str
     scopeId: "standalone_" + [...ids].sort().join("__"),
     authorizedUids: [...new Set(ids.flatMap((id) => people.get(id)?.uid ?? []))],
   };
+}
+
+/**
+ * Enforce standalone participant and payer invariants so multi-friend expenses
+ * outside a group only ever create bilateral debts directly with the actor.
+ */
+export function assertStandalonePayerRule(args: {
+  actorPersonId: string;
+  participantIds: readonly string[];
+  participants: readonly { personId: string; paidMinor: number }[];
+}) {
+  const { actorPersonId, participantIds, participants } = args;
+  if (!participantIds.includes(actorPersonId)) {
+    throw new HttpsError("invalid-argument", "You must participate in a standalone expense you record.");
+  }
+  if (participantIds.length < 2) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Standalone expenses require at least one other person. Use personal scope for solo expenses.",
+    );
+  }
+  if (participantIds.length > 2) {
+    const payers = participants.filter((p) => p.paidMinor > 0);
+    if (payers.length !== 1 || payers[0]?.personId !== actorPersonId) {
+      throw new HttpsError(
+        "invalid-argument",
+        "When splitting with multiple friends outside a group, you must be the sole payer.",
+      );
+    }
+  }
 }

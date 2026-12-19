@@ -1,6 +1,7 @@
 import {
   type AddCommentInput,
   type AddGroupMemberInput,
+  type AddGroupMembersInput,
   type ApproveMcpActionInput,
   type ApproveMcpConsentInput,
   type ApproveMcpConsentResult,
@@ -91,6 +92,7 @@ export interface AuthContextValue {
   createGroup: (input: CreateGroupInput) => Promise<CreateGroupResult>;
   updateGroup: (input: UpdateGroupInput) => Promise<GroupSummary>;
   addGroupMember: (input: AddGroupMemberInput) => Promise<{ group: GroupSummary; member: GroupMember }>;
+  addGroupMembers: (input: AddGroupMembersInput) => Promise<{ group: GroupSummary; members: GroupMember[] }>;
   removeGroupMember: (input: RemoveGroupMemberInput) => Promise<{ group: GroupSummary; member: GroupMember }>;
   leaveGroup: (input: GroupActionInput) => Promise<{ group: GroupSummary; member: GroupMember }>;
   archiveGroup: (input: GroupActionInput) => Promise<GroupSummary>;

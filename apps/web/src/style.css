@@ -257,3 +257,29 @@ input[type="search"]:not([data-search-clear])::-webkit-search-results-decoration
   color: var(--bm-accent);
   border-color: var(--bm-accent);
 }
+
+@keyframes bm-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+.bm-progress-indeterminate {
+  width: 35%;
+  animation: bm-progress-slide 1.2s ease-in-out infinite;
+}
+
+:root[data-dark="true"] .bm-invert-dark {
+  filter: invert(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bm-progress-indeterminate {
+    width: 100%;
+    animation: none;
+    opacity: 0.7;
+  }
+}

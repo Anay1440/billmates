@@ -3,6 +3,7 @@ import type { EditExpenseInput, ExpenseRecord } from "@billmates/schemas";
 import { type BalanceRecord } from "@billmates/schemas";
 import { HttpsError } from "firebase-functions/v2/https";
 import { deltasFromExpenseRecord, type ExpenseSource } from "../common/operationsShared";
+import { assertStandalonePayerRule } from "../common/standalonePeople";
 import {
   applyBalanceDeltasInTx,
   computeExpenseFromSpec,
@@ -90,11 +91,12 @@ export async function recalculateExpense({
           "Provide updated contributions when changing a multi-payer total.",
         );
       }
+      // A single payer covers the newly computed total, including totals derived from items.
       const defaultContributions =
         input.contributions === undefined &&
         input.payerId === undefined &&
         (input.amountMinor === undefined || input.amountMinor === existing.totalMinor) &&
-        existingPayers.length > 0
+        existingPayers.length > 1
           ? existingPayers
           : undefined;
 
@@ -131,14 +133,13 @@ export async function recalculateExpense({
         requireActiveStatus: existing.scopeType === "group",
       });
 
-      if (
-        existing.scopeType === "standalone" &&
-        (computed.participantIds.length < 2 || !computed.participantIds.includes(actorPersonId))
-      )
-        throw new HttpsError(
-          "invalid-argument",
-          "Include yourself and at least one other person in a standalone expense.",
-        );
+      if (existing.scopeType === "standalone") {
+        assertStandalonePayerRule({
+          actorPersonId,
+          participantIds: computed.participantIds,
+          participants: computed.participants,
+        });
+      }
       const prevDeltas = deltasFromExpenseRecord(existing);
       const transitionDeltas =
         nextCurrency === existing.currency

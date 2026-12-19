@@ -3,7 +3,6 @@ import { Link, useParams } from "react-router";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { formatGroupSubtitle } from "../common/personalGroup";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
-import { GroupMigrationModal } from "../components/GroupMigrationModal";
 import { LedgerFilterSheet } from "../components/LedgerFilterSheet";
 import { SettleModal } from "../components/SettleModal";
 import { SettlementDetailModal } from "../components/SettlementDetailModal";
@@ -34,12 +33,8 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
     setLedgerFilters,
     filterSheetOpen,
     setFilterSheetOpen,
-    resumableImportJob,
-    migrationOpen,
-    setMigrationOpen,
     settingsOpen,
-    settingsTab,
-    setSettingsTab,
+    settingsSection,
     inviteGuestTarget,
     settleOpen,
     setSettleOpen,
@@ -76,29 +71,39 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
             </div>
           ) : (
             <nav aria-label="Group list" className="bm-directory">
-              {displayGroups.map((group) => (
-                <Link key={group.groupId} to={"/app/groups/" + group.groupId}>
-                  <UserAvatar displayName={group.name} avatarUrl={group.avatarUrl} />
-                  <span className="min-w-0 flex-1">
-                    <strong className="block truncate">{group.name}</strong>
-                    <span className="text-xs text-[var(--bm-text-muted)]">
-                      {formatGroupSubtitle(group)}
+              {displayGroups.map((group) => {
+                const isFormerMember = !(group.activeMemberUids ?? group.memberUids).includes(account.uid);
+                return (
+                  <Link key={group.groupId} to={"/app/groups/" + group.groupId}>
+                    <UserAvatar displayName={group.name} avatarUrl={group.avatarUrl} />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex min-w-0 items-center gap-2">
+                        <strong className="truncate">{group.name}</strong>
+                        {isFormerMember ? (
+                          <span className="shrink-0 rounded-full bg-[var(--bm-surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--bm-text-muted)]">
+                            Former member
+                          </span>
+                        ) : null}
+                      </span>
+                      <span className="text-xs text-[var(--bm-text-muted)]">
+                        {formatGroupSubtitle(group)}
+                      </span>
                     </span>
-                  </span>
-                  {group.archived && <span className="text-xs">Archived</span>}
-                  <ChevronRight size={18} />
-                </Link>
-              ))}
+                    {group.archived && <span className="text-xs">Archived</span>}
+                    <ChevronRight size={18} />
+                  </Link>
+                );
+              })}
             </nav>
           )}
         </>
       )}
       {groupId &&
-        (settingsOpen && settingsTab === "members" ? (
-          <button type="button" className="bm-back cursor-pointer" onClick={() => setSettingsTab("settings")}>
+        (settingsOpen && settingsSection !== "settings" ? (
+          <Link className="bm-back" to={"/app/groups/" + groupId + "/settings"}>
             <ArrowLeft size={16} />
             Back to group settings
-          </button>
+          </Link>
         ) : (
           <Link className="bm-back" to={settingsOpen ? "/app/groups/" + groupId : "/app/groups"}>
             <ArrowLeft size={16} />
@@ -114,7 +119,7 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
       {/* Guest claim invitation modal */}
       {inviteGuestTarget ? <GuestInvitation model={model} /> : null}
 
-      {selectedGroup && !isPersonalGroup ? (
+      {selectedGroup && !isPersonalGroup && isActiveMember && !selectedGroup.archived ? (
         <SettleModal
           open={settleOpen}
           scopeType="group"
@@ -177,19 +182,6 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
         onClose={() => setInspectedSettlement(null)}
         onUpdated={() => undefined}
       />
-
-      {selectedGroup && !isPersonalGroup && migrationOpen ? (
-        <GroupMigrationModal
-          key={selectedGroup.groupId}
-          open={migrationOpen}
-          group={selectedGroup}
-          members={members}
-          isActiveMember={isActiveMember}
-          initialResumeJob={resumableImportJob}
-          onClose={() => setMigrationOpen(false)}
-          onImported={() => undefined}
-        />
-      ) : null}
 
       <ConfirmDialog
         open={confirmState !== null}

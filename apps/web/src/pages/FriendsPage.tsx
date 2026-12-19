@@ -1,19 +1,42 @@
 import { ArrowLeft, UserPlus, X } from "lucide-react";
-import { Link } from "react-router";
+import { Link, useParams } from "react-router";
 import { Spinner } from "../common/ActionButton";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { CopyableUrlField } from "../common/CopyableUrlField";
 import { useBackDismiss } from "../common/useBackDismiss";
 import { useEscapeKey } from "../common/useEscapeKey";
 import { QrCodeSvg } from "../common/QrCodeSvg";
 import { SettleModal } from "../components/SettleModal";
 import { AddFriendForms } from "./AddFriendForms";
 import { FriendDirectory } from "./FriendDirectory";
+import { FriendLedger } from "./FriendLedger";
 import { useFriendsPageModel } from "./useFriendsPageModel";
 
-export function FriendsPage(props: Parameters<typeof useFriendsPageModel>[0]) {
+export function FriendsPage({
+  adding = false,
+  settings = false,
+}: {
+  adding?: boolean;
+  settings?: boolean;
+}) {
+  const { friendUid } = useParams();
+  return (
+    <FriendsRoute
+      key={adding ? "add" : (friendUid ?? "directory")}
+      adding={adding}
+      settings={adding ? false : settings}
+      friendUid={adding ? undefined : friendUid}
+    />
+  );
+}
+
+function FriendsRoute(props: Parameters<typeof useFriendsPageModel>[0] & { settings?: boolean }) {
+  const settingsOpen = Boolean(props.settings && props.friendUid);
   const model = useFriendsPageModel(props);
   const {
     adding,
+    friendUid,
+    selectedFriendship,
     method,
     setMethod,
     account,
@@ -38,24 +61,34 @@ export function FriendsPage(props: Parameters<typeof useFriendsPageModel>[0]) {
   } = model;
   useBackDismiss(Boolean(inviteGuest), () => setInviteGuest(null));
   useEscapeKey(Boolean(inviteGuest), () => setInviteGuest(null));
+  const selectedFriend = selectedFriendship
+    ? selectedFriendship.senderUid === account.uid
+      ? selectedFriendship.recipientProfile
+      : selectedFriendship.senderProfile
+    : null;
   return (
     <div className={adding ? "mx-auto max-w-xl space-y-4" : "space-y-5"}>
-      {adding && (
-        <Link className="bm-back" to="/app/friends">
+      {(adding || friendUid) && (
+        <Link
+          className="bm-back"
+          to={settingsOpen && friendUid ? `/app/friends/${friendUid}` : "/app/friends"}
+        >
           <ArrowLeft size={16} />
-          All friends
+          {settingsOpen ? "Back to friend" : "All friends"}
         </Link>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold tracking-tight">{adding ? "Add friend" : "Friends"}</h1>
+      {!friendUid && (
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold tracking-tight">{adding ? "Add friend" : "Friends"}</h1>
 
-        {!adding && (
-          <Link className="bm-primary" to="/app/friends/add">
-            <UserPlus size={17} />
-            Add friend
-          </Link>
-        )}
-      </div>
+          {!adding && (
+            <Link className="bm-primary" to="/app/friends/add">
+              <UserPlus size={17} />
+              Add friend
+            </Link>
+          )}
+        </div>
+      )}
 
       {adding && (
         <div
@@ -88,7 +121,24 @@ export function FriendsPage(props: Parameters<typeof useFriendsPageModel>[0]) {
         </div>
       ) : null}
 
-      {adding ? <AddFriendForms model={model} /> : <FriendDirectory model={model} />}
+      {adding ? (
+        <AddFriendForms model={model} />
+      ) : friendUid ? (
+        selectedFriendship && selectedFriend ? (
+          <FriendLedger
+            model={model}
+            pairId={selectedFriendship.pairId}
+            friend={selectedFriend}
+            settingsOpen={settingsOpen}
+          />
+        ) : (
+          <div className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 text-sm text-[var(--bm-text-muted)]">
+            Friend not found or no longer in your friends list.
+          </div>
+        )
+      ) : (
+        <FriendDirectory model={model} />
+      )}
 
       {inviteGuest ? (
         <div
@@ -127,13 +177,18 @@ export function FriendsPage(props: Parameters<typeof useFriendsPageModel>[0]) {
             {guestInviteUrl ? (
               <div className="space-y-3 text-center">
                 <div className="flex justify-center">
-                  <QrCodeSvg value={guestInviteUrl} />
+                  <QrCodeSvg
+                    value={guestInviteUrl}
+                    caption="Scan to claim guest history"
+                  />
                 </div>
-                <input
-                  type="text"
-                  readOnly
+                <CopyableUrlField
                   value={guestInviteUrl}
-                  className="w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2 text-xs"
+                  ariaLabel="Guest invitation URL"
+                  copyLabel="Copy guest invitation URL"
+                  copiedLabel="Guest invitation URL copied"
+                  className="w-full text-left"
+                  inputClassName="text-xs"
                 />
               </div>
             ) : (

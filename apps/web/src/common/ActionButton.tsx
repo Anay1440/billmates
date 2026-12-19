@@ -30,6 +30,8 @@ export function ActionIcon({
 
 export function IconButton({
   label,
+  desktopLabel,
+  showLabelOnDesktop = false,
   icon,
   loading = false,
   size = 15,
@@ -40,6 +42,8 @@ export function IconButton({
   ...rest
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label" | "title"> & {
   label: string;
+  desktopLabel?: string;
+  showLabelOnDesktop?: boolean;
   icon: LucideIcon;
   loading?: boolean;
   size?: number;
@@ -53,6 +57,9 @@ export function IconButton({
         : variant === "soft"
           ? "bg-[var(--bm-accent-soft)] text-[var(--bm-accent)] hover:opacity-90"
           : "border border-[var(--bm-border)] text-[var(--bm-text)] hover:bg-[var(--bm-surface-subtle)]";
+  const layoutClasses = showLabelOnDesktop
+    ? "w-9 gap-1.5 md:w-auto md:px-3 md:text-xs md:font-semibold"
+    : "w-9";
 
   return (
     <button
@@ -61,10 +68,13 @@ export function IconButton({
       title={label}
       aria-busy={loading || undefined}
       disabled={disabled || loading}
-      className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${variantClasses} ${className}`.trim()}
+      className={`inline-flex h-9 shrink-0 items-center justify-center rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${layoutClasses} ${variantClasses} ${className}`.trim()}
       {...rest}
     >
       <ActionIcon icon={icon} loading={loading} size={size} />
+      {showLabelOnDesktop ? (
+        <span className="hidden md:inline whitespace-nowrap">{desktopLabel ?? label}</span>
+      ) : null}
     </button>
   );
 }

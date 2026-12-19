@@ -37,13 +37,13 @@ export function resolveSettlementParties({
       ...groupSnap.data(),
       groupId: groupSnap.id,
     });
-    if (!group.memberUids.includes(args.actorUid)) {
-      throw new HttpsError("permission-denied", "You are not a member of this group.");
+    activeMemberUids = getActiveMemberUids(group);
+    if (!activeMemberUids.includes(args.actorUid)) {
+      throw new HttpsError("permission-denied", "You are no longer an active member of this group.");
     }
     if (group.archived) {
       throw new HttpsError("failed-precondition", "This group is archived and read-only.");
     }
-    activeMemberUids = getActiveMemberUids(group);
     const parsedMembers = membersSnap.docs.map((d) => groupMemberSchema.parse(d.data()));
     const maps = buildPeopleMapsFromMembers(parsedMembers);
     maps.peopleByPersonId.forEach((v, k) => peopleByPersonId.set(k, v));

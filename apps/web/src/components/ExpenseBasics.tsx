@@ -3,8 +3,10 @@ import { ChevronRight } from "lucide-react";
 import { Link } from "react-router";
 import { formatMinorInput } from "../common/AddExpenseSheetShared";
 import { ExpenseIcon } from "../common/ExpenseIcon";
+import { Combobox } from "../common/Combobox";
 import { Select, SelectItem } from "../common/Controls";
 import { hasFinePointer } from "../common/inputModality";
+import { ExpenseFriendsPicker } from "./ExpenseFriendsPicker";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
 export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
@@ -27,6 +29,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
     setCurrency,
     splitMethod,
     setParticipantIds,
+    setStandaloneFriendIds,
     standalonePool,
     isImportedNet,
     descriptiveOnly,
@@ -52,7 +55,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
           {(
             [
               { id: "group", label: "Group" },
-              { id: "standalone", label: "With friends" },
+              { id: "standalone", label: "Friends" },
               { id: "personal", label: "Personal" },
             ] as const
           ).map((item) => (
@@ -66,8 +69,13 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
                 setScopeType(item.id);
                 if (item.id === "personal") {
                   setParticipantIds([accountUid]);
+                  setStandaloneFriendIds([]);
                 } else if (item.id === "standalone") {
-                  setParticipantIds(standalonePool.slice(0, 2).map((p) => p.personId));
+                  const nextIds = standalonePool.slice(0, 2).map((p) => p.personId);
+                  setParticipantIds(nextIds);
+                  setStandaloneFriendIds(nextIds.filter((id) => id !== accountUid));
+                } else {
+                  setStandaloneFriendIds([]);
                 }
               }}
               className={`rounded-xl border px-3 py-2 text-xs font-semibold cursor-pointer ${
@@ -105,23 +113,29 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
             <label htmlFor="sheet-scope" className="block text-sm font-medium text-[var(--bm-text-muted)]">
               Group
             </label>
-            <Select
+            <Combobox
               id="sheet-scope"
+              mode="single"
               value={selectedGroupId}
+              placeholder="Search groups…"
+              emptyMessage="No matching groups."
+              options={groups.map((group) => ({
+                value: group.groupId,
+                label: `${group.name} (${group.defaultCurrency})${group.archived ? " [Archived]" : ""}`,
+                searchText: `${group.name} ${group.defaultCurrency}`,
+              }))}
               onValueChange={(next) => {
                 resetSplit();
                 setSelectedGroupId(next);
               }}
-              className="mt-1.5 w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2.5 text-sm text-[var(--bm-text)]"
-            >
-              {groups.map((group) => (
-                <SelectItem key={group.groupId} value={group.groupId}>
-                  {group.name} ({group.defaultCurrency}){group.archived ? " [Archived]" : ""}
-                </SelectItem>
-              ))}
-            </Select>
+              className="mt-1.5"
+            />
           </div>
         )
+      ) : null}
+
+      {scopeType === "standalone" && !editingExpense ? (
+        <ExpenseFriendsPicker model={model} />
       ) : null}
 
       <div>

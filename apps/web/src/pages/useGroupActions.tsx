@@ -1,5 +1,6 @@
 import { type GroupMemberInput, type PublicProfile } from "@billmates/schemas";
 import { type FormEvent } from "react";
+import { isLocalBuild } from "../common/emulatorHost";
 import { formatFirebaseError } from "../context/AuthContext";
 import { PendingMember } from "./GroupsPageShared";
 import type { useGroupSubscriptions } from "./useGroupSubscriptions";
@@ -10,6 +11,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     createGroup,
     updateGroup,
     addGroupMember,
+    addGroupMembers,
     removeGroupMember,
     leaveGroup,
     archiveGroup,
@@ -59,6 +61,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
   }
 
   function addSampleMembers() {
+    if (!isLocalBuild()) return;
     setPendingMembers((prev) => {
       const existingNames = new Set(prev.map((m) => m.label.toLowerCase()));
       const additions: PendingMember[] = [];
@@ -154,6 +157,27 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     }
   }
 
+  async function handleAddMembers(
+    members: readonly GroupMemberInput[],
+  ): Promise<string | null> {
+    if (!selectedGroup || isPersonalGroup || members.length === 0) return null;
+    setManageError(null);
+    setManageBusy(true);
+    setManageAction("add-user");
+    try {
+      await addGroupMembers({
+        groupId: selectedGroup.groupId,
+        members: [...members],
+      });
+      return null;
+    } catch (err) {
+      return formatFirebaseError(err);
+    } finally {
+      setManageBusy(false);
+      setManageAction(null);
+    }
+  }
+
   async function handleUnarchive() {
     if (!selectedGroup) return;
     setManageError(null);
@@ -222,6 +246,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     handleCreateSubmit,
     handleSaveGroupSettings,
     handleAddMemberPayload,
+    handleAddMembers,
     handleUnarchive,
     handleExecuteConfirm,
     handleCreateGuestInvite,

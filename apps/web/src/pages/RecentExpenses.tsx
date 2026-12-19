@@ -39,7 +39,7 @@ export function RecentExpenses({ model }: { model: HomePageModel }) {
                 ? myEntry.paidMinor - myEntry.shareMinor
                 : 0;
             const scopeLabel =
-              expense.groupName ?? (expense.scopeType === "personal" ? "Personal" : "Outside groups");
+              expense.groupName ?? (expense.scopeType === "personal" ? "Personal" : "Non-group");
             return (
               <li key={expense.expenseId}>
                 <button

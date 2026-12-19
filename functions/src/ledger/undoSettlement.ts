@@ -66,10 +66,10 @@ export async function undoSettlement({
     if (group.archived) {
       throw new HttpsError("failed-precondition", "This group is archived and read-only.");
     }
-    if (!group.memberUids.includes(args.actorUid)) {
-      throw new HttpsError("permission-denied", "You no longer have access to this group.");
-    }
     activeMemberUids = getActiveMemberUids(group);
+    if (!activeMemberUids.includes(args.actorUid)) {
+      throw new HttpsError("permission-denied", "You no longer have active access to this group.");
+    }
     const maps = buildPeopleMapsFromMembers(membersSnap.docs.map((d) => groupMemberSchema.parse(d.data())));
     maps.peopleByPersonId.forEach((v, k) => peopleByPersonId.set(k, v));
   } else {
