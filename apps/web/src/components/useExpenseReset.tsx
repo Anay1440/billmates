@@ -200,7 +200,13 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
       setParticipantIds(
         editingSchedule.splitMethod === "equal" && editingSchedule.equalShareIds?.length
           ? editingSchedule.equalShareIds
-          : editingSchedule.participantIds,
+          : editingSchedule.splitMethod === "exact" && editingSchedule.exactShares?.length
+            ? editingSchedule.exactShares.map((row) => row.personId)
+            : editingSchedule.splitMethod === "percentage" && editingSchedule.percentageShares?.length
+              ? editingSchedule.percentageShares.map((row) => row.personId)
+              : editingSchedule.splitMethod === "shares" && editingSchedule.weightedShares?.length
+                ? editingSchedule.weightedShares.map((row) => row.personId)
+                : editingSchedule.participantIds,
       );
       setStandaloneFriendIds(
         editingSchedule.scopeType === "standalone"

@@ -25,6 +25,7 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
     groups,
     editingExpense,
     editingDraft,
+    editingSchedule,
     onClose,
     panel,
     showPanel,
@@ -45,7 +46,7 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
   const currencyScope = useRef<string | null>(null);
   const initializedGroup = useRef<string | null>(null);
   useEffect(() => {
-    if (!open || editingExpense || editingDraft) {
+    if (!open || editingExpense || editingDraft || editingSchedule) {
       currencyScope.current = null;
       return;
     }
@@ -58,7 +59,16 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
     } else {
       setCurrency(defaultCurrency);
     }
-  }, [open, editingExpense, editingDraft, scopeType, selectedGroupId, groups, defaultCurrency]);
+  }, [
+    open,
+    editingExpense,
+    editingDraft,
+    editingSchedule,
+    scopeType,
+    selectedGroupId,
+    groups,
+    defaultCurrency,
+  ]);
 
   useEffect(() => {
     if (!open || scopeType !== "group" || !selectedGroupId) {
@@ -74,7 +84,13 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
       if (cancelled || resolvedFromFirestore || !cached?.data) return;
       setGroupMembers(cached.data);
       const active = cached.data.filter((m) => m.status === "active");
-      if (!editingExpense && !editingDraft && active.length && initializedGroup.current !== selectedGroupId) {
+      if (
+        !editingExpense &&
+        !editingDraft &&
+        !editingSchedule &&
+        active.length &&
+        initializedGroup.current !== selectedGroupId
+      ) {
         initializedGroup.current = selectedGroupId;
         const self = active.find(
           (m) => m.personId === accountUid || m.uid === accountUid || claimedGuestIds.includes(m.personId),
@@ -108,6 +124,7 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
         if (
           !editingExpense &&
           !editingDraft &&
+          !editingSchedule &&
           active.length &&
           initializedGroup.current !== selectedGroupId
         ) {
@@ -128,7 +145,16 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
       cancelled = true;
       unsubscribe();
     };
-  }, [open, scopeType, selectedGroupId, accountUid, claimedGuestIds, editingExpense, editingDraft]);
+  }, [
+    open,
+    scopeType,
+    selectedGroupId,
+    accountUid,
+    claimedGuestIds,
+    editingExpense,
+    editingDraft,
+    editingSchedule,
+  ]);
 
   useEffect(() => {
     if (!open || !editingExpense) {

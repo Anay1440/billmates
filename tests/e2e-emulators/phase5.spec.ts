@@ -240,8 +240,74 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await detailDialog.getByRole("button", { name: "Edit expense", exact: true }).click();
   await expect(editSheet.getByRole("switch", { name: "Pause recurring expense" })).toBeChecked();
   await editSheet.getByLabel("Description").fill("Weekly Masala Chai");
+  await editSheet.getByRole("button", { name: /Payers & split/ }).click();
+  await editSheet.getByRole("button", { name: "Split method" }).click();
+  await editSheet.getByRole("button", { name: "Anay P5 (You)" }).click();
+  await editSheet.getByRole("button", { name: "Dev", exact: true }).click();
+  await expect(editSheet.getByRole("button", { name: "Priya", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(editSheet.getByRole("button", { name: "Anay P5 (You)" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await editSheet.getByRole("button", { name: "Done" }).click();
+  await editSheet.getByRole("button", { name: "Done" }).click();
   await editSheet.getByRole("button", { name: "Save changes" }).click();
   await expect(recurringSection.getByText("Weekly Masala Chai").first()).toBeVisible();
+
+  // Re-open and confirm single-participant equal split persisted (not reset to all members)
+  await recurringSection.getByRole("button", { name: /Weekly Masala Chai/ }).click();
+  await detailDialog.getByRole("button", { name: "Edit expense", exact: true }).click();
+  await editSheet.getByRole("button", { name: /Payers & split/ }).click();
+  await editSheet.getByRole("button", { name: "Split method" }).click();
+  await expect(editSheet.getByRole("button", { name: "Equal", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(editSheet.getByRole("button", { name: "Priya", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(editSheet.getByRole("button", { name: "Anay P5 (You)" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(editSheet.getByRole("button", { name: "Dev", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+
+  // Switch to Exact split for only Priya and verify it persists on re-open
+  await editSheet.getByRole("button", { name: "Exact", exact: true }).click();
+  await editSheet.getByLabel("Exact share for Priya").fill("150");
+  await editSheet.getByRole("button", { name: "Done" }).click();
+  await editSheet.getByRole("button", { name: "Done" }).click();
+  await editSheet.getByRole("button", { name: "Save changes" }).click();
+
+  await recurringSection.getByRole("button", { name: /Weekly Masala Chai/ }).click();
+  await detailDialog.getByRole("button", { name: "Edit expense", exact: true }).click();
+  await editSheet.getByRole("button", { name: /Payers & split/ }).click();
+  await editSheet.getByRole("button", { name: "Split method" }).click();
+  await expect(editSheet.getByRole("button", { name: "Exact", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(editSheet.getByRole("button", { name: "Priya", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(editSheet.getByRole("button", { name: "Anay P5 (You)" })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(editSheet.getByRole("button", { name: "Dev", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await expect(editSheet.getByLabel("Exact share for Priya")).toHaveValue("150");
+  await editSheet.getByRole("button", { name: "Close add expense" }).click();
   // Delete via detail dialog + confirmation
   await recurringSection.getByRole("button", { name: /Weekly Masala Chai/ }).click();
   await detailDialog.getByRole("button", { name: "Delete", exact: true }).click();
