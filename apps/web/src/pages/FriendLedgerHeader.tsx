@@ -32,15 +32,39 @@ export function FriendLedgerHeader({
   } = model;
 
   const balances = getFriendBalances(friend.uid);
+  const positivePrefix = `${friend.displayName} owes you`;
+  const negativePrefix = `You owe ${friend.displayName}`;
   const overallFormatted = formatSignedMultiCurrency({
     entries: balances
       .filter((entry) => entry.totalMinor !== 0)
       .map((entry) => ({ currency: entry.currency, amountMinor: entry.totalMinor })),
     displayCurrency: account.defaultCurrency,
     snapshot: rateInfo,
-    positivePrefix: `${friend.displayName} owes you`,
-    negativePrefix: `You owe ${friend.displayName}`,
+    positivePrefix,
+    negativePrefix,
   });
+  const overallToneClass =
+    overallFormatted?.tone === "positive"
+      ? "text-[var(--bm-positive)]"
+      : overallFormatted?.tone === "negative"
+        ? "text-[var(--bm-negative)]"
+        : "text-[var(--bm-text-muted)]";
+  const overallParts = (() => {
+    if (!overallFormatted || overallFormatted.text.includes(" · ")) return null;
+    if (overallFormatted.text.startsWith(`${positivePrefix} `)) {
+      return {
+        prefix: `${positivePrefix} `,
+        amount: overallFormatted.text.slice(positivePrefix.length + 1),
+      };
+    }
+    if (overallFormatted.text.startsWith(`${negativePrefix} `)) {
+      return {
+        prefix: `${negativePrefix} `,
+        amount: overallFormatted.text.slice(negativePrefix.length + 1),
+      };
+    }
+    return null;
+  })();
   const standaloneFormatted = formatSignedMultiCurrency({
     entries: balances
       .filter((entry) => entry.standaloneMinor !== 0)
@@ -144,16 +168,15 @@ export function FriendLedgerHeader({
             ) : balancesLoading ? (
               <span className="text-xs text-[var(--bm-text-muted)]">Loading balance…</span>
             ) : overallFormatted ? (
-              <div
-                className={`font-semibold ${
-                  overallFormatted.tone === "positive"
-                    ? "text-[var(--bm-positive)]"
-                    : overallFormatted.tone === "negative"
-                      ? "text-[var(--bm-negative)]"
-                      : "text-[var(--bm-text-muted)]"
-                }`}
-              >
-                {overallFormatted.text}
+              <div className="font-semibold">
+                {overallParts ? (
+                  <>
+                    <span>{overallParts.prefix}</span>
+                    <span className={overallToneClass}>{overallParts.amount}</span>
+                  </>
+                ) : (
+                  <span className={overallToneClass}>{overallFormatted.text}</span>
+                )}
               </div>
             ) : (
               <div className="font-semibold text-[var(--bm-text-muted)]">Settled</div>
