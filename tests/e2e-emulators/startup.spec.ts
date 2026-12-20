@@ -86,8 +86,19 @@ test("cached navigation and draft entry work while authentication is stalled", a
   await expect(page.getByText("Refreshing saved data…")).toBeVisible();
   await add.click();
   await page.getByLabel("Description").fill("Keep typing");
-  await page.evaluate(() => window.dispatchEvent(new Event("resume-auth")));
+  const transition = await page.evaluateHandle(() => {
+    const state = { offlineOnly: false };
+    const observer = new MutationObserver(() => {
+      const banner = document.querySelector('main > [role="status"]')?.textContent;
+      if (!banner?.includes("Offline")) observer.disconnect();
+      else if (!banner.includes("Refreshing saved data…")) state.offlineOnly = true;
+    });
+    observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+    window.dispatchEvent(new Event("resume-auth"));
+    return state;
+  });
   await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
+  expect(await transition.jsonValue()).toEqual({ offlineOnly: false });
   await expect(page.getByLabel("Description")).toHaveValue("Keep typing");
   await page.getByRole("button", { name: "Close add expense" }).click();
   await expect(page.getByText("1 pending sync")).toHaveCount(0);

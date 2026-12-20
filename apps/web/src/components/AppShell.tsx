@@ -57,6 +57,7 @@ export function AppShell() {
   return <SessionShell key={firebaseUser?.uid ?? preview?.account.uid} preview={preview} />;
 }
 function SessionShell({ preview }: { preview: StartupHome | null }) {
+  const { refreshing } = useOffline();
   const {
     location,
     mainRef,
@@ -226,7 +227,7 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
                     <span>Offline</span>
                   </span>
                 ) : null}
-                {preview && <span>Refreshing saved data…</span>}
+                {refreshing && <span>Refreshing saved data…</span>}
                 {lastSyncAt ? (
                   <span className="text-[var(--bm-text-muted)]">
                     Last synced {new Date(lastSyncAt).toLocaleTimeString()}

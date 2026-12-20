@@ -1,5 +1,12 @@
 import type { UserAccount } from "@billmates/schemas";
 
+export function accountSyncState(syncedUid: string | null | undefined, accountUid?: string) {
+  return {
+    accountSynced: !!syncedUid && syncedUid === accountUid,
+    accountRefreshing: syncedUid === undefined,
+  };
+}
+
 // Undefined means still loading. Only a server response can confirm a missing profile.
 export function resolveAccountSnapshot(
   server: UserAccount | null | undefined,

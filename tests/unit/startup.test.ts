@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { accountSyncState } from "../../apps/web/src/context/accountSnapshot";
 import { parseHomeSnapshot, selectStartupHome } from "../../apps/web/src/offline/useStartupHome";
 
 const profile = {
@@ -14,6 +15,15 @@ const profile = {
   createdAt: "",
   updatedAt: "",
 };
+
+test("refresh continues across cached profile restoration until Firestore resolves", () => {
+  const pending = { accountSynced: false, accountRefreshing: true };
+  expect(accountSyncState(undefined)).toEqual(pending);
+  expect(accountSyncState(undefined, "a")).toEqual(pending);
+  expect(accountSyncState("a", "a")).toEqual({ accountSynced: true, accountRefreshing: false });
+  expect(accountSyncState(null, "a")).toEqual({ accountSynced: false, accountRefreshing: false });
+  expect(accountSyncState("b", "a").accountSynced).toBe(false);
+});
 
 test("a complete Home cache may contain empty lists", () => {
   expect(parseHomeSnapshot("a", profile, [], [], [])?.account.uid).toBe("a");

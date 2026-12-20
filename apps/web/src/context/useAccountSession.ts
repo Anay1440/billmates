@@ -22,7 +22,7 @@ import { isStandaloneDisplayMode, setSessionHint } from "../common/sessionHint";
 import { getServices } from "../firebase";
 import { loadUserSnapshot, saveUserSnapshot } from "../offline/db";
 import { useTheme } from "./ThemeContext";
-import { resolveAccountSnapshot } from "./accountSnapshot";
+import { accountSyncState, resolveAccountSnapshot } from "./accountSnapshot";
 import { callBackend, formatFirebaseError } from "../common/authHelpers";
 import { registerWithEmail, resendVerification, signInWithEmail } from "./emailAuth";
 import { readRedirectPending, setRedirectPending } from "./redirectPending";
@@ -31,7 +31,8 @@ export function useAccountSession() {
   const { syncPreferences } = useTheme();
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
-  const [syncedUid, setSyncedUid] = useState<string | null>(null);
+  // Undefined while awaiting Firestore, null when the listener failed or found no profile.
+  const [syncedUid, setSyncedUid] = useState<string | null>();
   const [accountLoading, setAccountLoading] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [emailVerified, setEmailVerified] = useState(false);
@@ -75,7 +76,7 @@ export function useAccountSession() {
       setFirebaseUser(user);
       const verified = Boolean(user?.emailVerified);
       setEmailVerified(verified);
-      if (!sameSession || !verified) setSyncedUid(null);
+      if (!sameSession || !verified) setSyncedUid(undefined);
       if (user && verified) {
         setRedirectHomeOnSignOut(false);
         if (!sameSession) setAccountLoading(true);
@@ -262,7 +263,7 @@ export function useAccountSession() {
     authError,
     clearAuthError,
     accountLoading,
-    accountSynced: syncedUid !== null && syncedUid === account?.uid,
+    ...accountSyncState(syncedUid, account?.uid),
     firebaseUser,
     emailVerified,
     account,

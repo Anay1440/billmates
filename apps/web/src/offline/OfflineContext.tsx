@@ -44,6 +44,7 @@ export interface QueueOfflineExpenseInput {
 
 interface OfflineContextValue {
   readonly startup: StartupHome | null;
+  readonly refreshing: boolean;
   readonly isOnline: boolean;
   readonly lastSyncAt: string | null;
   readonly pendingDrafts: readonly PendingExpenseDraft[];
@@ -63,7 +64,7 @@ const OfflineContext = createContext<OfflineContextValue | null>(null);
 export function OfflineProvider({ children }: { children: ReactNode }) {
   const {
     account, firebaseUser, createExpense, createAttachmentUpload,
-    authLoading, accountLoading, accountSynced, emailVerified,
+    authLoading, accountLoading, accountSynced, accountRefreshing, emailVerified,
   } = useAuth();
   const saved = useStartupHome(authLoading || (accountLoading && !account));
   const startup = selectStartupHome(saved, authLoading, emailVerified ? firebaseUser?.uid : undefined);
@@ -80,6 +81,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const currentUid = confirmedUid ?? startup?.account.uid ?? null;
   // Browser connectivity alone does not mean Firebase has restored this session.
   const isOnline = connected && accountSynced && !!confirmedUid;
+  const refreshing = connected && accountRefreshing && !!currentUid;
 
   const refreshDrafts = useCallback(async () => {
     if (!currentUid) {
@@ -260,6 +262,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const value = useMemo<OfflineContextValue>(
     () => ({
       startup,
+      refreshing,
       isOnline,
       lastSyncAt,
       pendingDrafts: pendingDrafts.filter((d) => d.uid === currentUid),
@@ -275,6 +278,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     }),
     [
       startup,
+      refreshing,
       isOnline,
       lastSyncAt,
       pendingDrafts,

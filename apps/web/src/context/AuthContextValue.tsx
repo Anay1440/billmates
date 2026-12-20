@@ -79,6 +79,7 @@ export interface AuthContextValue {
   clearAuthError: () => void;
   accountLoading: boolean;
   accountSynced: boolean;
+  accountRefreshing: boolean;
   firebaseUser: User | null;
   emailVerified: boolean;
   account: UserAccount | null;
