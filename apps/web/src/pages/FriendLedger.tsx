@@ -1,6 +1,6 @@
 import type { PublicProfile } from "@billmates/schemas";
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { Spinner } from "../common/ActionButton";
+import { LedgerPaging } from "../common/LedgerPaging";
 import { LedgerHistoryList } from "../common/LedgerHistoryList";
 import { DEFAULT_LEDGER_FILTERS } from "../common/ledgerEntries";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
@@ -34,7 +34,7 @@ export function FriendLedger({
     enabled: settingsOpen,
   });
 
-  const ledgerModel = useFriendLedgerModel({ model, friend });
+  const ledgerModel = useFriendLedgerModel({ model, friend, settingsOpen });
   const {
     isOnline,
     syncing,
@@ -43,10 +43,6 @@ export function FriendLedger({
     discardDraft,
     matchingDrafts,
     loading,
-    loadingMore,
-    loadError,
-    hasMore,
-    loadMore,
     searchOpen,
     setSearchOpen,
     searchButton,
@@ -239,7 +235,7 @@ export function FriendLedger({
               ? "No matching entries loaded."
               : ledger.hiddenDeletedCount > 0
                 ? "No active entries loaded. Turn on deleted & undone records in Filters to view them."
-                : `No non-group expenses or repayments with ${friend.displayName} yet.`}
+                : `No non-group expenses or repayments with ${friend.displayName} loaded.`}
           </p>
         ) : (
           <LedgerHistoryList
@@ -251,19 +247,7 @@ export function FriendLedger({
           />
         )}
 
-        {loadError ? <p role="alert">Could not load older expenses. Try again.</p> : null}
-        {hasMore ? (
-          <button
-            type="button"
-            className="bm-back mt-3 cursor-pointer disabled:opacity-50"
-            disabled={loadingMore || !isOnline}
-            aria-busy={loadingMore || undefined}
-            onClick={() => void loadMore()}
-          >
-            {loadingMore ? <Spinner size={14} /> : null}
-            <span>{loadingMore ? "Loading…" : "Load older expenses"}</span>
-          </button>
-        ) : null}
+        <LedgerPaging history={ledgerModel} />
       </section>
 
       <ExpenseDetailModal
@@ -279,10 +263,11 @@ export function FriendLedger({
             scopeType: "standalone",
             counterpartyId: friend.uid,
             editingExpense: exp,
+            onExpenseSaved: ledgerModel.replaceEntry,
             onCancel: () => setInspectedExpense(exp),
           });
         }}
-        onDeleted={() => undefined}
+        onDeleted={result => ledgerModel.replaceEntry(result.expense)}
       />
 
       <SettlementDetailModal
@@ -307,7 +292,7 @@ export function FriendLedger({
             : ""
         }
         onClose={() => setInspectedSettlement(null)}
-        onUpdated={() => undefined}
+        onUpdated={(_, row) => ledgerModel.replaceEntry(row)}
       />
 
       <LedgerFilterSheet

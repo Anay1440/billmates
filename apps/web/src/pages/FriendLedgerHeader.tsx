@@ -5,6 +5,7 @@ import { Link, useNavigate } from "react-router";
 import { IconButton } from "../common/ActionButton";
 import { UserAvatar } from "../common/UserAvatar";
 import { formatSignedMultiCurrency } from "../common/multiCurrency";
+import { buildFriendSuggestedSettlements } from "../common/settlementSuggestions";
 import { RecurringSchedulesCard } from "../components/RecurringSchedulesCard";
 import type { FriendsPageModel } from "./useFriendsPageModel";
 
@@ -225,6 +226,12 @@ export function FriendLedgerHeader({
                       displayName: friend.displayName,
                     },
                   ],
+                  suggestions: buildFriendSuggestedSettlements({
+                    balances,
+                    myPersonId: account.uid,
+                    friendPersonId: friend.uid,
+                    defaultCurrency: account.defaultCurrency,
+                  }),
                 })
               }
             />

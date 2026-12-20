@@ -2,11 +2,16 @@ import { formatMinorUnits } from "@billmates/core";
 import { Check } from "lucide-react";
 import { SPLIT_METHOD_OPTIONS } from "../common/AddExpenseSheetShared";
 import { isExpensePayer } from "../utils/expenseSplit";
+import {
+  getExactSplitRemainder,
+  getPercentageSplitRemainder,
+} from "../utils/splitRemainder";
 import { ExpenseItems } from "./ExpenseItems";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
 export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
   const {
+    amount,
     currency,
     membersLoading,
     splitMethod,
@@ -27,6 +32,22 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
     isMe,
     toggleParticipant,
   } = model;
+  const exactRemainder =
+    splitMethod === "exact"
+      ? getExactSplitRemainder({
+          amount,
+          currency,
+          selectedIds: orderedSelectedIds,
+          values: exactInput,
+        })
+      : null;
+  const percentRemainder =
+    splitMethod === "percentage"
+      ? getPercentageSplitRemainder({
+          selectedIds: orderedSelectedIds,
+          values: percentInput,
+        })
+      : null;
   return (
     <>
       <div>
@@ -103,27 +124,45 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
             <div className="mt-3 space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3">
               {orderedSelectedIds.map((pid) => {
                 const person = peoplePool.find((p) => p.personId === pid);
+                const showFill = exactRemainder?.personId === pid;
                 return (
-                  <div key={pid} className="flex items-center justify-between gap-2 text-xs">
+                  <div key={pid} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
                       {person && personPicture(person)}
                       {person?.displayName ?? pid}
                     </span>
-                    <input
-                      autoComplete="off"
-                      type="search"
-                      inputMode="decimal"
-                      aria-label={`Exact share for ${person?.displayName ?? pid}`}
-                      value={exactInput[pid] ?? ""}
-                      onChange={(e) =>
-                        setExactInput((prev) => ({
-                          ...prev,
-                          [pid]: e.target.value,
-                        }))
-                      }
-                      placeholder="0"
-                      className="w-28 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-right text-xs font-semibold"
-                    />
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                      {showFill ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setExactInput((prev) => ({
+                              ...prev,
+                              [pid]: exactRemainder.inputValue,
+                            }))
+                          }
+                          aria-label={`Fill remaining ${exactRemainder.displayValue}`}
+                          className="rounded-lg border border-[var(--bm-accent)] bg-[var(--bm-accent-soft)] px-2 py-1 text-[11px] font-semibold text-[var(--bm-accent)] whitespace-nowrap cursor-pointer hover:opacity-90"
+                        >
+                          Fill {exactRemainder.displayValue}
+                        </button>
+                      ) : null}
+                      <input
+                        autoComplete="off"
+                        type="search"
+                        inputMode="decimal"
+                        aria-label={`Exact share for ${person?.displayName ?? pid}`}
+                        value={exactInput[pid] ?? ""}
+                        onChange={(e) =>
+                          setExactInput((prev) => ({
+                            ...prev,
+                            [pid]: e.target.value,
+                          }))
+                        }
+                        placeholder="0"
+                        className="w-28 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-right text-xs font-semibold"
+                      />
+                    </div>
                   </div>
                 );
               })}
@@ -134,31 +173,49 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
             <div className="mt-3 space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3">
               {orderedSelectedIds.map((pid) => {
                 const person = peoplePool.find((p) => p.personId === pid);
+                const showFill = percentRemainder?.personId === pid;
                 return (
-                  <div key={pid} className="flex items-center justify-between gap-2 text-xs">
+                  <div key={pid} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
                       {person && personPicture(person)}
                       {person?.displayName ?? pid}
                     </span>
-                    <div className="flex items-center gap-1">
-                      <input
-                        autoComplete="off"
-                        type="number"
-                        step="0.0001"
-                        min="0"
-                        max="100"
-                        aria-label={`Percentage for ${person?.displayName ?? pid}`}
-                        value={percentInput[pid] ?? ""}
-                        onChange={(e) =>
-                          setPercentInput((prev) => ({
-                            ...prev,
-                            [pid]: e.target.value,
-                          }))
-                        }
-                        placeholder="0"
-                        className="w-24 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-right text-xs font-semibold"
-                      />
-                      <span>%</span>
+                    <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
+                      {showFill ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPercentInput((prev) => ({
+                              ...prev,
+                              [pid]: percentRemainder.inputValue,
+                            }))
+                          }
+                          aria-label={`Fill remaining ${percentRemainder.displayValue}`}
+                          className="rounded-lg border border-[var(--bm-accent)] bg-[var(--bm-accent-soft)] px-2 py-1 text-[11px] font-semibold text-[var(--bm-accent)] whitespace-nowrap cursor-pointer hover:opacity-90"
+                        >
+                          Fill {percentRemainder.displayValue}
+                        </button>
+                      ) : null}
+                      <div className="flex items-center gap-1">
+                        <input
+                          autoComplete="off"
+                          type="number"
+                          step="0.0001"
+                          min="0"
+                          max="100"
+                          aria-label={`Percentage for ${person?.displayName ?? pid}`}
+                          value={percentInput[pid] ?? ""}
+                          onChange={(e) =>
+                            setPercentInput((prev) => ({
+                              ...prev,
+                              [pid]: e.target.value,
+                            }))
+                          }
+                          placeholder="0"
+                          className="w-24 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-right text-xs font-semibold"
+                        />
+                        <span>%</span>
+                      </div>
                     </div>
                   </div>
                 );

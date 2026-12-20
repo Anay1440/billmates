@@ -64,11 +64,55 @@ export const usernameSchema = z
       ),
   );
 
+const RESERVED_DISPLAY_NAMES = new Set([
+  "admin",
+  "administrator",
+  "all",
+  "anonymous",
+  "anyone",
+  "billmates",
+  "deleted",
+  "everyone",
+  "former",
+  "friend",
+  "guest",
+  "help",
+  "me",
+  "member",
+  "myself",
+  "nobody",
+  "none",
+  "null",
+  "other",
+  "others",
+  "owner",
+  "removed",
+  "root",
+  "self",
+  "someone",
+  "support",
+  "system",
+  "undefined",
+  "unknown",
+  "user",
+  "you",
+  "yourself",
+]);
+
+export function isReservedDisplayName(value: string): boolean {
+  const normalized = value.trim().replace(/\s+/g, " ").toLowerCase();
+  return RESERVED_DISPLAY_NAMES.has(normalized);
+}
+
 export const displayNameSchema = z
   .string()
   .trim()
   .min(1, "Display name is required")
-  .max(60, "Display name must be 60 characters or fewer");
+  .max(60, "Display name must be 60 characters or fewer")
+  .refine(
+    (value) => !isReservedDisplayName(value),
+    "That display name is reserved. Please use a different name.",
+  );
 
 export const completeOnboardingInputSchema = z.object({
   displayName: displayNameSchema,

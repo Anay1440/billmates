@@ -12,6 +12,7 @@ import { formatSignedMultiCurrency } from "../common/multiCurrency";
 import { useExchangeRates } from "../common/useExchangeRates";
 import { useAppShell } from "../components/AppShell";
 import { type SettlePersonOption } from "../components/SettleModal";
+import type { SuggestedSettlement } from "../common/settlementSuggestions";
 import { usePictures } from "../common/usePictures";
 import { formatFirebaseError, useAuth } from "../context/AuthContext";
 import { getServices } from "../firebase";
@@ -76,6 +77,7 @@ export function useFriendsPageModel({
   const [settleTarget, setSettleTarget] = useState<{
     people: SettlePersonOption[];
     title: string;
+    suggestions?: SuggestedSettlement[];
   } | null>(null);
 
   // Remove friend / guest confirm state

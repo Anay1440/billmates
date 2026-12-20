@@ -39,7 +39,7 @@ it("links standalone balances by either person's claimed identity and skips pend
   const friend = { ...me, uid: "alex", displayName: "Alex" };
   const { people, groupLinks } = balanceDestinations({
     account: { uid: "me", claimedGuestIds: ["old"] },
-    groups: [{ groupId: "trip", name: "Weekend" }],
+    groups: [{ groupId: "trip", name: "Weekend", avatarUrl: "data:image/jpeg;base64,/9j/abc=" }],
     friends: [
       { status: "accepted", senderUid: "alex", senderProfile: friend, recipientProfile: me },
       { status: "pending", senderUid: "me", senderProfile: me, recipientProfile: { ...friend, uid: "new" } },
@@ -50,8 +50,16 @@ it("links standalone balances by either person's claimed identity and skips pend
       { guestId: "former", displayName: "Lee", claimedByUid: "new" },
     ],
   });
-  expect(groupLinks.get("trip")).toEqual({ name: "Weekend", to: "/app/groups/trip" });
-  expect(people.get("standalone_alex__me")).toEqual({ name: "Alex", to: "/app/friends/alex" });
+  expect(groupLinks.get("trip")).toEqual({
+    name: "Weekend",
+    to: "/app/groups/trip",
+    avatarUrl: "data:image/jpeg;base64,/9j/abc=",
+  });
+  expect(people.get("standalone_alex__me")).toEqual({
+    name: "Alex",
+    to: "/app/friends/alex",
+    uid: "alex",
+  });
   expect(people.get("standalone_alias__old")).toEqual(people.get("standalone_alex__me"));
   expect(people.get("standalone_guest__me")).toEqual({ name: "Dev", to: "/app/friends?tab=guests" });
   expect(people.get("standalone_former__me")?.to).toBe("/app/activity");

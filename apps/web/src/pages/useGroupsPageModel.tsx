@@ -1,5 +1,4 @@
-import { expenseSchema } from "@billmates/schemas";
-import { getDocs, query, startAfter } from "firebase/firestore";
+import { useLedgerHistory } from "../common/useLedgerHistory";
 import { buildLedgerGroups, hasActiveLedgerFilters } from "../common/ledgerEntries";
 import { compactNames } from "../common/ledgerNames";
 import { useNotificationDeepLink } from "../common/useNotificationDeepLink";
@@ -17,18 +16,8 @@ export function useGroupsPageModel(props: Parameters<typeof useGroupState>[0]) {
     search,
     setSearch,
     ledgerFilters,
-    historyVersion,
-    page,
-    setPage,
-    older,
-    setOlder,
-    loadingMore,
-    setLoadingMore,
-    setLoadError,
     groupBalances,
     pairBalances,
-    groupExpenses,
-    groupSettlements,
     setInspectedExpense,
     setInspectedSettlement,
   } = state;
@@ -36,7 +25,12 @@ export function useGroupsPageModel(props: Parameters<typeof useGroupState>[0]) {
     return personId === account.uid || uid === account.uid || account.claimedGuestIds.includes(personId);
   }
 
-  const expenses = [...groupExpenses, ...older];
+  const history = useLedgerHistory(account.uid, !state.gid || state.settingsOpen
+    ? null
+    : state.isPersonalGroup
+      ? { kind: "personal", gid: state.gid }
+      : { kind: "group", gid: state.gid, active: state.isActiveMember });
+  const { expenses, settlements: groupSettlements } = history;
   useNotificationDeepLink({
     expenses,
     settlements: groupSettlements,
@@ -65,37 +59,16 @@ export function useGroupsPageModel(props: Parameters<typeof useGroupState>[0]) {
   const ledger = buildLedgerGroups(expenses, groupSettlements, search, ledgerFilters, (id) =>
     isMePerson(id, null),
   );
-  async function loadMore() {
-    if (!page || loadingMore) return;
-    const version = historyVersion.current;
-    setLoadingMore(true);
-    setLoadError(false);
-    try {
-      const next = await getDocs(query(page.query, startAfter(page.docs[page.size - 1])));
-      if (version !== historyVersion.current) return;
-      const rows = next.docs.flatMap((doc) => {
-        const result = expenseSchema.safeParse(doc.data());
-        return result.success ? [result.data] : [];
-      });
-      setOlder((prev) => [...prev, ...rows]);
-      setPage(next);
-    } catch {
-      if (version === historyVersion.current) setLoadError(true);
-    } finally {
-      setLoadingMore(false);
-    }
-  }
   return {
     ...state,
+    ...history,
     isMePerson,
-    expenses,
     shortName,
     closeSearch,
     categories,
     deletedCount,
     activeFilters,
     ledger,
-    loadMore,
   };
 }
 export type GroupsPageModel = NonNullable<ReturnType<typeof useGroupsPageModel>>;

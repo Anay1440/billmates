@@ -1,4 +1,5 @@
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@billmates/core";
+import { isReservedDisplayName } from "@billmates/schemas";
 import { Spinner } from "../common/ActionButton";
 import { PictureEditor } from "../components/PictureEditor";
 import { Select, SelectItem } from "../common/Controls";
@@ -60,9 +61,15 @@ export function ProfileSettings({ model }: { model: SettingsPageModel }) {
                 required
                 maxLength={60}
                 value={displayName}
+                aria-invalid={isReservedDisplayName(displayName) || undefined}
                 onChange={(event) => setDisplayName(event.target.value)}
                 className="mt-1.5 w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3.5 py-2.5 text-sm"
               />
+              {isReservedDisplayName(displayName) ? (
+                <p className="mt-1 text-xs text-[var(--bm-negative)]">
+                  That display name is reserved. Please use a different name.
+                </p>
+              ) : null}
             </div>
 
             <div>

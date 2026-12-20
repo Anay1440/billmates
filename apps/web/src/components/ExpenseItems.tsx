@@ -16,9 +16,9 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
     addItemRow,
   } = model;
   return (
-    <div className="space-y-3 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-4">
+    <div className="space-y-3 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3 sm:p-4">
       <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold">Line items</span>
+        <span className="text-xs font-semibold">Items</span>
         <IconButton
           label="Add item"
           icon={Plus}
@@ -32,9 +32,9 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
       {items.map((item, idx) => (
         <div
           key={item.key}
-          className="space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] p-3"
+          className="space-y-2.5 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] p-3"
         >
-          <div className="flex items-center gap-2">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 sm:flex">
             <input
               autoComplete="off"
               type="search"
@@ -46,7 +46,9 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
                 )
               }
               placeholder={`Item ${idx + 1}`}
-              className="flex-1 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface)] px-2.5 py-1.5 text-xs"
+              className={`min-w-0 w-full rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface)] px-2.5 py-2 text-sm sm:flex-1 sm:py-1.5 sm:text-xs ${
+                items.length > 1 ? "" : "col-span-2"
+              }`}
             />
             <input
               autoComplete="off"
@@ -59,17 +61,17 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
                   prev.map((row) => (row.key === item.key ? { ...row, amount: e.target.value } : row)),
                 )
               }
-              placeholder="100"
-              className="w-24 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface)] px-2.5 py-1.5 text-right text-xs font-semibold"
+              placeholder="Amount"
+              className="col-span-2 min-w-0 w-full rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface)] px-2.5 py-2 text-sm font-semibold tabular-nums sm:w-24 sm:shrink-0 sm:py-1.5 sm:text-right sm:text-xs"
             />
             {items.length > 1 ? (
               <button
                 type="button"
                 aria-label={`Remove item ${idx + 1}`}
                 onClick={() => setItems((prev) => prev.filter((row) => row.key !== item.key))}
-                className="text-[var(--bm-text-muted)] hover:text-[var(--bm-negative)] cursor-pointer"
+                className="col-start-2 row-start-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-[var(--bm-text-muted)] hover:bg-[var(--bm-surface)] hover:text-[var(--bm-negative)] cursor-pointer sm:h-8 sm:w-8"
               >
-                <Trash2 size={14} />
+                <Trash2 size={15} />
               </button>
             ) : null}
           </div>
@@ -93,7 +95,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
                       }),
                     )
                   }
-                  className={`rounded-full border px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                  className={`rounded-full border px-2.5 py-1.5 text-[11px] font-semibold cursor-pointer sm:py-1 ${
                     checked
                       ? "border-[var(--bm-accent)] bg-[var(--bm-accent-soft)] text-[var(--bm-accent)]"
                       : "border-[var(--bm-border)] text-[var(--bm-text-muted)]"
@@ -108,7 +110,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
       ))}
 
       <div className="grid grid-cols-3 gap-2 pt-1">
-        <div>
+        <div className="min-w-0">
           <label
             htmlFor="item-discount"
             className="block text-[11px] font-medium text-[var(--bm-text-muted)]"
@@ -122,10 +124,10 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
             inputMode="decimal"
             value={discountInput}
             onChange={(e) => setDiscountInput(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-xs"
+            className="mt-1 min-w-0 w-full rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-2 text-sm tabular-nums sm:py-1.5 sm:text-xs"
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label htmlFor="item-tax" className="block text-[11px] font-medium text-[var(--bm-text-muted)]">
             Tax
           </label>
@@ -136,10 +138,10 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
             inputMode="decimal"
             value={taxInput}
             onChange={(e) => setTaxInput(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-xs"
+            className="mt-1 min-w-0 w-full rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-2 text-sm tabular-nums sm:py-1.5 sm:text-xs"
           />
         </div>
-        <div>
+        <div className="min-w-0">
           <label htmlFor="item-tip" className="block text-[11px] font-medium text-[var(--bm-text-muted)]">
             Tip
           </label>
@@ -150,7 +152,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
             inputMode="decimal"
             value={tipInput}
             onChange={(e) => setTipInput(e.target.value)}
-            className="mt-1 w-full rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-xs"
+            className="mt-1 min-w-0 w-full rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-2 text-sm tabular-nums sm:py-1.5 sm:text-xs"
           />
         </div>
       </div>

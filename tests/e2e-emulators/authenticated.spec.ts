@@ -259,6 +259,24 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await expenseDialog.getByLabel("Exact share for Anay E2E").fill("300");
   await expenseDialog.getByLabel("Exact share for Priya").fill("300");
   const devShare = expenseDialog.getByLabel("Exact share for Dev");
+  await expenseDialog
+    .getByRole("button", { name: "Fill remaining ₹300" })
+    .click();
+  await expect(devShare).toHaveValue("300");
+  await expenseDialog
+    .getByRole("button", { name: "Percentage", exact: true })
+    .click();
+  await expenseDialog.getByLabel("Percentage for Priya").fill("25");
+  await expenseDialog.getByLabel("Percentage for Dev").fill("25");
+  await expenseDialog
+    .getByRole("button", { name: "Fill remaining 50%" })
+    .click();
+  await expect(
+    expenseDialog.getByLabel("Percentage for Anay E2E"),
+  ).toHaveValue("50");
+  await expenseDialog
+    .getByRole("button", { name: "Exact", exact: true })
+    .click();
   await devShare.fill("299.99");
   await expect(done).toBeDisabled();
   await expect(expenseDialog.getByRole("alert")).toContainText(
@@ -680,8 +698,33 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
   await dialog.getByRole("button", { name: /Payers & split/ }).click();
   await dialog.getByRole("button", { name: "Split method" }).click();
   await dialog.getByRole("button", { name: "Itemized" }).click();
+  await expect(dialog.getByText("Items", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("Line items")).toHaveCount(0);
   await dialog.getByLabel("Item 1 description").fill("Pasta");
   await dialog.getByLabel("Item 1 amount").fill("600");
+  await dialog.getByRole("button", { name: "Add item" }).click();
+  const removeItem1 = dialog.getByRole("button", { name: "Remove item 1" });
+  await expect(removeItem1).toBeVisible();
+  const originalViewport = page.viewportSize();
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const control of [
+    dialog.getByLabel("Item 1 description"),
+    dialog.getByLabel("Item 1 amount"),
+    removeItem1,
+  ]) {
+    const fits = await control.evaluate((el) => {
+      const card = el.closest("div.rounded-xl");
+      if (!card) return false;
+      const elRect = el.getBoundingClientRect();
+      const cardRect = card.getBoundingClientRect();
+      return elRect.left >= cardRect.left - 1 && elRect.right <= cardRect.right + 1;
+    });
+    expect(fits).toBe(true);
+  }
+  if (originalViewport) {
+    await page.setViewportSize(originalViewport);
+  }
+  await dialog.getByRole("button", { name: "Remove item 2" }).click();
   await dialog.getByLabel("Tax").fill("60");
   await dialog.getByRole("button", { name: "Done" }).click();
   await dialog.getByRole("button", { name: "Done" }).click();
@@ -706,18 +749,30 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
     page.getByText("Group feast edited", { exact: true }),
   ).toBeVisible();
 
-  // 4. Record a repayment and undo/delete it from the repayment detail modal.
+  // 4. Record a repayment (via suggested settlements -> back -> custom) and undo/delete it.
   await page
     .getByRole("region", { name: "Selected group details" })
     .getByRole("button", { name: "Settle", exact: true })
     .click();
   const settleDialog = page.getByRole("dialog", { name: "Record settlement" });
+  const suggested = settleDialog.getByRole("list", { name: "Suggested settlements" });
+  await expect(suggested).toBeVisible();
+  await suggested.getByRole("listitem").first().click();
+  await expect(settleDialog.getByLabel("Amount")).not.toHaveValue("");
+  await settleDialog.getByRole("button", { name: "Back to suggested settlements" }).click();
+  await expect(suggested).toBeVisible();
+  await settleDialog.getByRole("button", { name: /Custom settlement/i }).click();
+  await expect(settleDialog.getByLabel("Amount")).toHaveValue("");
   await settleDialog.getByLabel("Amount").fill("100");
   await settleDialog
     .getByRole("button", { name: "Record settlement", exact: true })
     .click();
   await expect(settleDialog).toBeHidden();
-  await expect(page.getByRole("status")).toHaveCount(0);
+  await expect(
+    page
+      .getByRole("status")
+      .filter({ hasNotText: /^(Loaded |Partial history for |No entries for )/ }),
+  ).toHaveCount(0);
   await page.getByRole("button", { name: /paid/i }).first().click();
   const settleDetail = page.getByRole("dialog", { name: /paid/i });
   await settleDetail.getByRole("button", { name: "Delete", exact: true }).click();

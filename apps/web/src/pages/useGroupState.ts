@@ -8,7 +8,6 @@ import {
   type RecurringExpenseRecord,
   type SettlementRecord,
 } from "@billmates/schemas";
-import { type QuerySnapshot } from "firebase/firestore";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router";
 import { useExchangeRates } from "../common/useExchangeRates";
@@ -64,11 +63,6 @@ export function useGroupState({
   const [search, setSearch] = useState("");
   const [ledgerFilters, setLedgerFilters] = useState<LedgerFilters>(DEFAULT_LEDGER_FILTERS);
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
-  const historyVersion = useRef(0);
-  const [page, setPage] = useState<QuerySnapshot | null>(null);
-  const [older, setOlder] = useState<ExpenseRecord[]>([]);
-  const [loadingMore, setLoadingMore] = useState(false);
-  const [loadError, setLoadError] = useState(false);
   const [groupBalances, setGroupBalances] = useState<BalanceRecord[]>([]);
   const [pairBalances, setPairBalances] = useState<PairBalanceRecord[]>([]);
   const displayGroupCurrency = selectedGroup?.defaultCurrency ?? account.defaultCurrency;
@@ -81,8 +75,6 @@ export function useGroupState({
     displayGroupCurrency,
     hasForeignGroupCurrency,
   );
-  const [groupExpenses, setGroupExpenses] = useState<ExpenseRecord[]>([]);
-  const [groupSettlements, setGroupSettlements] = useState<SettlementRecord[]>([]);
   const [groupSchedules, setGroupSchedules] = useState<RecurringExpenseRecord[]>([]);
   const [resumableImportJob, setResumableImportJob] = useState<ImportJobSummary | null>(null);
 
@@ -184,24 +176,11 @@ export function useGroupState({
     setLedgerFilters,
     filterSheetOpen,
     setFilterSheetOpen,
-    historyVersion,
-    page,
-    setPage,
-    older,
-    setOlder,
-    loadingMore,
-    setLoadingMore,
-    loadError,
-    setLoadError,
     groupBalances,
     setGroupBalances,
     pairBalances,
     setPairBalances,
     groupRateInfo,
-    groupExpenses,
-    setGroupExpenses,
-    groupSettlements,
-    setGroupSettlements,
     groupSchedules,
     setGroupSchedules,
     resumableImportJob,

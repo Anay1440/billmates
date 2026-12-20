@@ -8,7 +8,10 @@ import {
   suggestCurrencyFromLocale,
   type CurrencyCode,
 } from "@billmates/core";
-import { completeOnboardingInputSchema } from "@billmates/schemas";
+import {
+  completeOnboardingInputSchema,
+  isReservedDisplayName,
+} from "@billmates/schemas";
 import { AppearanceControls } from "../components/AppearanceControls";
 import { formatFirebaseError, useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
@@ -166,10 +169,16 @@ export function OnboardingPage() {
               required
               maxLength={60}
               value={displayName}
+              aria-invalid={isReservedDisplayName(displayName) || undefined}
               onChange={(event) => setDisplayName(event.target.value)}
               placeholder="Your name"
               className="mt-1.5 w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3.5 py-2.5 text-sm text-[var(--bm-text)]"
             />
+            {isReservedDisplayName(displayName) ? (
+              <p className="mt-1 text-xs text-[var(--bm-negative)]">
+                That display name is reserved. Please use a different name.
+              </p>
+            ) : null}
           </div>
 
           <div>

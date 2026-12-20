@@ -1,18 +1,14 @@
 import {
   balanceRecordSchema,
-  expenseSchema,
   groupMemberSchema,
   importJobSummarySchema,
   pairBalanceRecordSchema,
   recurringExpenseSchema,
-  settlementSchema,
   type BalanceRecord,
-  type ExpenseRecord,
   type GroupMember,
   type ImportJobSummary,
   type PairBalanceRecord,
   type RecurringExpenseRecord,
-  type SettlementRecord,
 } from "@billmates/schemas";
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { useEffect } from "react";
@@ -29,14 +25,8 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
     recordSnapshot,
     setMembers,
     setMembersLoading,
-    historyVersion,
-    setPage,
-    setOlder,
-    setLoadError,
     setGroupBalances,
     setPairBalances,
-    setGroupExpenses,
-    setGroupSettlements,
     setGroupSchedules,
     setResumableImportJob,
     settingsOpen,
@@ -48,14 +38,12 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
       setMembers([]);
       setGroupBalances([]);
       setPairBalances([]);
-      setGroupExpenses([]);
-      setGroupSettlements([]);
       setMembersLoading(false);
       return;
     }
     setManageError(null);
     if (isPersonalGroup) {
-      return subscribePersonalGroup(state, gid);
+      return subscribePersonalGroup(state);
     }
 
     setMembersLoading(true);
@@ -63,12 +51,10 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
     // A delayed IndexedDB read must never replace a newer Firestore snapshot.
     const received = new Set<string>();
     void (async () => {
-      const [cMembers, cBals, cPairs, cExps, cSets] = await Promise.all([
+      const [cMembers, cBals, cPairs] = await Promise.all([
         loadUserSnapshot<GroupMember[]>(account.uid, `group_members_${gid}`),
         loadUserSnapshot<BalanceRecord[]>(account.uid, `group_balances_${gid}`),
         loadUserSnapshot<PairBalanceRecord[]>(account.uid, `group_pairs_${gid}`),
-        loadUserSnapshot<ExpenseRecord[]>(account.uid, `group_expenses_${gid}`),
-        loadUserSnapshot<SettlementRecord[]>(account.uid, `group_settlements_${gid}`),
       ]);
       if (cancelled) return;
       if (!received.has("Members") && cMembers?.data) {
@@ -77,8 +63,6 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
       }
       if (!received.has("GroupBalances") && cBals?.data) setGroupBalances(cBals.data);
       if (!received.has("PairBalances") && cPairs?.data) setPairBalances(cPairs.data);
-      if (!received.has("GroupExpenses") && cExps?.data) setGroupExpenses(cExps.data);
-      if (!received.has("GroupSettlements") && cSets?.data) setGroupSettlements(cSets.data);
     })();
     const { db } = getServices();
 
@@ -98,36 +82,6 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
           collection(db, "pairBalances"),
           where("authorizedUids", "array-contains", account.uid),
           where("groupId", "==", gid),
-        );
-
-    const expensesQuery = isActiveMember
-      ? query(
-          collection(db, "expenses"),
-          where("groupId", "==", gid),
-          orderBy("createdAt", "desc"),
-          limit(25),
-        )
-      : query(
-          collection(db, "expenses"),
-          where("authorizedUids", "array-contains", account.uid),
-          where("groupId", "==", gid),
-          orderBy("createdAt", "desc"),
-          limit(25),
-        );
-
-    const settlementsQuery = isActiveMember
-      ? query(
-          collection(db, "settlements"),
-          where("groupId", "==", gid),
-          orderBy("createdAt", "desc"),
-          limit(25),
-        )
-      : query(
-          collection(db, "settlements"),
-          where("authorizedUids", "array-contains", account.uid),
-          where("groupId", "==", gid),
-          orderBy("createdAt", "desc"),
-          limit(25),
         );
 
     const schedulesQuery = isActiveMember
@@ -202,35 +156,6 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
       void recordSnapshot(`group_pairs_${gid}`, list);
     });
 
-    const unsubExpenses = onSnapshot(expensesQuery, (snapshot) => {
-      if (snapshot.metadata.fromCache && snapshot.empty) return;
-      const list: ExpenseRecord[] = [];
-      for (const docSnap of snapshot.docs) {
-        const parsed = expenseSchema.safeParse(docSnap.data());
-        if (parsed.success) list.push(parsed.data);
-      }
-
-      historyVersion.current++;
-      setLoadError(false);
-      setPage(snapshot);
-      setOlder([]);
-      received.add("GroupExpenses");
-      setGroupExpenses(list);
-      void recordSnapshot(`group_expenses_${gid}`, list);
-    });
-
-    const unsubSettlements = onSnapshot(settlementsQuery, (snapshot) => {
-      if (snapshot.metadata.fromCache && snapshot.empty) return;
-      const list: SettlementRecord[] = [];
-      for (const docSnap of snapshot.docs) {
-        const parsed = settlementSchema.safeParse(docSnap.data());
-        if (parsed.success) list.push(parsed.data);
-      }
-      received.add("GroupSettlements");
-      setGroupSettlements(list);
-      void recordSnapshot(`group_settlements_${gid}`, list);
-    });
-
     const importJobsQuery = query(
       collection(db, "importActivity"),
       where("ownerUid", "==", account.uid),
@@ -255,8 +180,6 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
       unsubMembers();
       unsubBalances();
       unsubPairBalances();
-      unsubExpenses();
-      unsubSettlements();
       unsubSchedules();
       unsubImportJobs();
     };

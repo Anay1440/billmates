@@ -1,3 +1,4 @@
+import { checkOlderHistory, savedExpense, seedOldHistory } from "./common/ledgerHistory";
 import { expect, test } from "@playwright/test";
 import { checkAmount } from "./common/checkAmount";
 import { registerAndOnboard } from "./common/verification";
@@ -46,7 +47,9 @@ test("Home details link to my outstanding group balance", async ({ page }) => {
   await page.getByRole("link", { name: "All groups" }).click();
   await expect(link).toContainText("Settled");
   await link.click();
+  const breakfast = savedExpense(page);
   await addExpense("Breakfast", "08", true);
+  await seedOldHistory(await breakfast);
   await page.getByRole("link", { name: "All groups" }).click();
   await expect(link).toContainText("You owe ₹100");
   await expect(link).not.toContainText("members");
@@ -74,6 +77,7 @@ test("Home details link to my outstanding group balance", async ({ page }) => {
   await link.press("Enter");
   await expect(group).toBeVisible();
   await expect(group.getByText("Breakfast", { exact: true })).toBeVisible();
+  await checkOlderHistory(page);
 });
 
 test("Home opens the accepted friend's standalone ledger", async ({ page, browser }, testInfo) => {
@@ -99,11 +103,13 @@ test("Home opens the accepted friend's standalone ledger", async ({ page, browse
   await page.getByRole("button", { name: "Friends", exact: true }).click();
   await page.getByRole("link", { name: /Sam Test/ }).click();
   await page.getByRole("main").getByRole("button", { name: "Add expense" }).click();
+  const coffee = savedExpense(page);
   await page.getByLabel("Description").fill("Coffee");
   await page.getByLabel("Amount").fill("100");
   await page.getByRole("button", { name: "Save expense" }).click();
   await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
   await waitForOverlayDismissal(page);
+  await seedOldHistory(await coffee);
   const ledger = page.url();
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.getByText("Balance details").click();
@@ -111,6 +117,7 @@ test("Home opens the accepted friend's standalone ledger", async ({ page, browse
   await checkAmount(row, "₹50", "positive");
   await row.click();
   await expect(page).toHaveURL(ledger);
+  await checkOlderHistory(page);
   await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
 });
 

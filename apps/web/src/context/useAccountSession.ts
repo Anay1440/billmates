@@ -19,6 +19,7 @@ import {
 import { doc, onSnapshot } from "firebase/firestore";
 import { useCallback, useEffect, useState } from "react";
 import { isStandaloneDisplayMode, setSessionHint } from "../common/sessionHint";
+import { clearPictureCache, seedPictureCache } from "../common/usePictures";
 import { getServices } from "../firebase";
 import { loadUserSnapshot, saveUserSnapshot } from "../offline/db";
 import { useTheme } from "./ThemeContext";
@@ -69,6 +70,7 @@ export function useAccountSession() {
 
     const unsubscribe = onIdTokenChanged(auth, (user) => {
       const sameSession = latestUser === user && tokenSeen;
+      if (latestUser?.uid !== user?.uid) clearPictureCache();
       latestUser = user;
       tokenSeen = true;
       setSessionHint(Boolean(user));
@@ -113,7 +115,10 @@ export function useAccountSession() {
       const profile = resolveAccountSnapshot(serverAccount, cacheAccount, listenerFailed);
       if (profile === undefined) return;
       setAccount(profile);
-      if (profile) syncPreferences(profile.themeAccent, profile.appearanceMode);
+      if (profile) {
+        seedPictureCache(profile.uid, profile.avatarUrl ?? null);
+        syncPreferences(profile.themeAccent, profile.appearanceMode);
+      }
       setAccountLoading(false);
     };
 

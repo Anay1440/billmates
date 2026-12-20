@@ -9,6 +9,7 @@ import {
   isActiveGroupMember,
   type GroupFilter,
 } from "../common/groupFilters";
+import { buildGroupSuggestedSettlements } from "../common/settlementSuggestions";
 import { useGroupBalanceLabel } from "../common/useGroupBalanceLabel";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { LedgerFilterSheet } from "../components/LedgerFilterSheet";
@@ -60,10 +61,27 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
     shortName,
     categories,
     deletedCount,
+    groupBalances,
+    pairBalances,
   } = model;
   const directoryOpen = !groupId && !createOpen;
   const filteredGroups = directoryOpen ? filterGroupsByStatus(displayGroups, account.uid, groupFilter) : [];
   const groupBalanceLabel = useGroupBalanceLabel(filteredGroups);
+  const groupSuggestions =
+    selectedGroup && !isPersonalGroup && isActiveMember && !selectedGroup.archived
+      ? buildGroupSuggestedSettlements({
+          groupBalances,
+          pairBalances,
+          simplifyDebts: selectedGroup.simplifyDebts,
+          isActiveMember,
+          defaultCurrency: selectedGroup.defaultCurrency,
+          isMePerson: (personId) =>
+            isMePerson(
+              personId,
+              members.find((m) => m.personId === personId)?.uid ?? null,
+            ),
+        })
+      : [];
   return (
     <div className="space-y-6">
       {directoryOpen && (
@@ -160,12 +178,9 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
           scopeTitle={selectedGroup.name}
           accountUid={account.uid}
           claimedGuestIds={account.claimedGuestIds}
-          people={members.map((m) => ({
-            personId: m.personId,
-            uid: m.uid,
-            displayName: m.displayName,
-          }))}
+          people={members}
           defaultCurrency={selectedGroup.defaultCurrency}
+          suggestions={groupSuggestions}
           onClose={() => setSettleOpen(false)}
           onSettled={() => undefined}
         />
@@ -183,10 +198,11 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
           openAddExpense({
             groupId: exp.groupId,
             editingExpense: exp,
+            onExpenseSaved: model.replaceEntry,
             onCancel: () => setInspectedExpense(exp),
           });
         }}
-        onDeleted={() => undefined}
+        onDeleted={result => model.replaceEntry(result.expense)}
       />
 
       <SettlementDetailModal
@@ -213,7 +229,7 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
             : ""
         }
         onClose={() => setInspectedSettlement(null)}
-        onUpdated={() => undefined}
+        onUpdated={(_, row) => model.replaceEntry(row)}
       />
 
       <ConfirmDialog

@@ -260,6 +260,7 @@ function FriendsRoute(
           claimedGuestIds={account.claimedGuestIds}
           people={settleTarget.people}
           defaultCurrency={account.defaultCurrency}
+          suggestions={settleTarget.suggestions}
           onClose={() => setSettleTarget(null)}
           onSettled={() => undefined}
         />

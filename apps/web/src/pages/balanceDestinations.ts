@@ -6,7 +6,12 @@ import type {
 } from "@billmates/schemas";
 import { friendPairScopeIds } from "../utils/friendFilter";
 
-type Destination = { name: string; to: string };
+type Destination = {
+  name: string;
+  to: string;
+  avatarUrl?: string | null;
+  uid?: string;
+};
 
 export function balanceDestinations({
   account,
@@ -15,7 +20,9 @@ export function balanceDestinations({
   guests,
 }: {
   account: Pick<UserAccount, "uid" | "claimedGuestIds">;
-  groups: readonly Pick<GroupSummary, "groupId" | "name">[];
+  groups: readonly (Pick<GroupSummary, "groupId" | "name"> & {
+    avatarUrl?: string | null;
+  })[];
   friends: readonly Pick<
     FriendshipRecord,
     "status" | "senderUid" | "senderProfile" | "recipientProfile"
@@ -25,10 +32,14 @@ export function balanceDestinations({
     "guestId" | "displayName" | "claimedByUid"
   >[];
 }) {
-  const groupLinks = new Map(
+  const groupLinks = new Map<string, Destination>(
     groups.map((group) => [
       group.groupId,
-      { name: group.name, to: "/app/groups/" + group.groupId },
+      {
+        name: group.name,
+        to: "/app/groups/" + group.groupId,
+        avatarUrl: group.avatarUrl ?? null,
+      },
     ]),
   );
   const people = new Map<string, Destination>();
@@ -40,9 +51,10 @@ export function balanceDestinations({
       friend.senderUid === account.uid
         ? friend.recipientProfile
         : friend.senderProfile;
-    const destination = {
+    const destination: Destination = {
       name: other.displayName,
       to: "/app/friends/" + other.uid,
+      uid: other.uid,
     };
     accepted.set(other.uid, destination);
     for (const scope of friendPairScopeIds(viewer, [other.uid]))

@@ -7,6 +7,7 @@ import {
 import {
   completeOnboardingInputSchema,
   createGroupInputSchema,
+  displayNameSchema,
   usernameSchema,
 } from "../../packages/schemas/src";
 import {
@@ -105,6 +106,15 @@ describe("username and Phase 2 schemas", () => {
     expect(usernameSchema.safeParse("admin").success).toBe(false);
     expect(usernameSchema.safeParse("billmates").success).toBe(false);
     expect(usernameSchema.safeParse("bad!name").success).toBe(false);
+  });
+
+  it("rejects reserved display names without blocking normal names", () => {
+    for (const reserved of ["You", "me", "  MYSELF  ", "Guest", "Admin", "Deleted", "BillMates", "Unknown"]) {
+      expect(displayNameSchema.safeParse(reserved).success).toBe(false);
+    }
+    for (const allowed of ["Anay", "Meera Patel", "Allison", "Mayur", "Younis Khan"]) {
+      expect(displayNameSchema.safeParse(allowed).success).toBe(true);
+    }
   });
 
   it("validates onboarding and group creation inputs", () => {

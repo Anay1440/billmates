@@ -1,5 +1,5 @@
 import { Search, SlidersHorizontal, X } from "lucide-react";
-import { Spinner } from "../common/ActionButton";
+import { LedgerPaging } from "../common/LedgerPaging";
 import { PendingDraftsList } from "../components/PendingDraftsList";
 import { DEFAULT_LEDGER_FILTERS } from "../common/ledgerEntries";
 import { GroupHistory } from "./GroupHistory";
@@ -25,13 +25,9 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
     setLedgerFilters,
     filterSheetOpen,
     setFilterSheetOpen,
-    page,
-    loadingMore,
-    loadError,
     closeSearch,
     activeFilters,
     ledger,
-    loadMore,
   } = model;
   if (!selectedGroup) return null;
   return (
@@ -180,33 +176,23 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
             </button>
           </div>
         )}
-        {ledger.groups.length === 0 ? (
+        {model.loading && ledger.groups.length === 0 ? (
+          <p className="py-5 text-sm text-[var(--bm-text-muted)]">Loading ledger…</p>
+        ) : ledger.groups.length === 0 ? (
           <p className="py-5 text-sm text-[var(--bm-text-muted)]">
             {search || activeFilters
               ? "No matching entries loaded."
               : ledger.hiddenDeletedCount > 0
                 ? "No active entries loaded. Turn on deleted & undone records in Filters to view them."
                 : isPersonalGroup
-                  ? "No personal expenses recorded yet."
-                  : "No expenses or repayments recorded yet."}
+                  ? "No personal expenses loaded."
+                  : "No expenses or repayments loaded."}
           </p>
         ) : (
           <GroupHistory model={model} />
         )}
 
-        {loadError && <p role="alert">Could not load older expenses. Try again.</p>}
-        {page?.size === 25 && (
-          <button
-            type="button"
-            className="bm-back cursor-pointer disabled:opacity-50"
-            disabled={loadingMore || !isOnline}
-            aria-busy={loadingMore || undefined}
-            onClick={() => void loadMore()}
-          >
-            {loadingMore ? <Spinner size={14} /> : null}
-            <span>{loadingMore ? "Loading…" : "Load older expenses"}</span>
-          </button>
-        )}
+        <LedgerPaging history={model} />
       </section>
     </>
   );

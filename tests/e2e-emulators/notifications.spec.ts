@@ -1,3 +1,5 @@
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { doc, updateDoc } from "firebase/firestore";
 import { expect, test } from "@playwright/test";
 import { getNotificationPath } from "../../functions/src/triggers/pushCopy";
 import { waitForOverlayDismissal } from "./common/navigation";
@@ -49,7 +51,24 @@ test("notification links open details on startup and dismiss without reopening",
 
   await group.getByRole("button", { name: "Settle", exact: true }).click();
   const repayment = page.getByRole("dialog", { name: "Record settlement" });
+  const customSettlement = repayment.getByRole("button", { name: /Custom settlement/i });
+  if (await customSettlement.isVisible()) {
+    await customSettlement.click();
+  }
   await repayment.getByLabel("Amount").fill("100");
+  // A snapshot from another session must not reset an in-progress repayment.
+  const env = await initializeTestEnvironment({
+    projectId: "demo-billmates", firestore: { host: "127.0.0.1", port: 8080 },
+  });
+  try {
+    await env.withSecurityRulesDisabled(async ctx => {
+      await updateDoc(doc(ctx.firestore(), "groups", scopeId), { name: "Renamed trip" });
+    });
+    await expect(group.getByRole("heading", { name: "Renamed trip" })).toBeVisible();
+    await expect(repayment.getByLabel("Amount")).toHaveValue("100");
+  } finally {
+    await env.cleanup();
+  }
   const recorded = page.waitForResponse(
     (response) =>
       response.url().endsWith("/recordSettlement") &&
