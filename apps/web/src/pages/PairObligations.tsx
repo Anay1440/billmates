@@ -44,7 +44,7 @@ export function PairObligations({ model }: { model: GroupsPageModel }) {
             currency: a.currency,
             amountMinor: -a.signedMinor,
           }));
-        const formatSide = (
+        const renderSide = (
           fromIsMe: boolean,
           fromName: string,
           toIsMe: boolean,
@@ -61,15 +61,29 @@ export function PairObligations({ model }: { model: GroupsPageModel }) {
           });
           const fromLabel = fromIsMe ? "You" : shortName(fromName);
           const toLabel = toIsMe ? "you" : shortName(toName);
-          return `${fromLabel} ${fromIsMe ? "owe" : "owes"} ${toLabel} ${sum.text}`;
+          const amountToneClass = fromIsMe
+            ? "text-[var(--bm-negative)]"
+            : "text-[var(--bm-positive)]";
+          return (
+            <>
+              {`${fromLabel} ${fromIsMe ? "owe" : "owes"} ${toLabel} `}
+              <span className={`font-semibold ${amountToneClass}`}>{sum.text}</span>
+            </>
+          );
         };
         return (
           <div key={pair.pairKey} className="text-[var(--bm-text-muted)]">
-            {aToB.length > 0 && bToA.length > 0
-              ? `${formatSide(aIsMe, pair.personAName, bIsMe, pair.personBName, aToB)} · ${formatSide(bIsMe, pair.personBName, aIsMe, pair.personAName, bToA)}`
-              : aToB.length > 0
-                ? formatSide(aIsMe, pair.personAName, bIsMe, pair.personBName, aToB)
-                : formatSide(bIsMe, pair.personBName, aIsMe, pair.personAName, bToA)}
+            {aToB.length > 0 && bToA.length > 0 ? (
+              <>
+                {renderSide(aIsMe, pair.personAName, bIsMe, pair.personBName, aToB)}
+                {" · "}
+                {renderSide(bIsMe, pair.personBName, aIsMe, pair.personAName, bToA)}
+              </>
+            ) : aToB.length > 0 ? (
+              renderSide(aIsMe, pair.personAName, bIsMe, pair.personBName, aToB)
+            ) : (
+              renderSide(bIsMe, pair.personBName, aIsMe, pair.personAName, bToA)
+            )}
           </div>
         );
       })}
