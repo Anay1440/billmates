@@ -200,6 +200,14 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   ).toBe(true);
   await page.getByRole("link", { name: /^Members \(3\)/ }).click();
   await expect(page).toHaveURL(/\/app\/groups\/[^/]+\/settings\/members$/);
+  const memberRows = page.getByRole("listitem");
+  await expect(
+    memberRows.filter({ hasText: username }).locator('img[src^="data:image/jpeg"]'),
+  ).toBeVisible();
+  await expect(
+    memberRows.filter({ hasText: "Priya" }).getByText("P", { exact: true }),
+  ).toBeVisible();
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
   await expect(page.getByText("Priya")).toBeVisible();
   await expect(page.getByText("Dev")).toBeVisible();
   await page.goBack();
@@ -282,6 +290,13 @@ test("completes verification, uncertain-locale onboarding, group creation and as
     "₹5 remaining",
   );
   await expect(done).toBeDisabled();
+  await expenseDialog.getByLabel("Paid by Priya").fill("5");
+  await expenseDialog.getByRole("button", { name: "Split method" }).click();
+  await expect(expenseDialog.getByRole("button", { name: /Anay E2E/ })).toBeDisabled();
+  await expect(expenseDialog.getByRole("button", { name: "Priya", exact: true })).toBeDisabled();
+  await expect(expenseDialog.getByRole("button", { name: "Dev", exact: true })).toBeEnabled();
+  await done.click();
+  await expenseDialog.getByLabel("Paid by Priya").fill("0");
   await payment.fill("900");
   await done.click();
   await expenseDialog.getByLabel("Amount").fill("901");

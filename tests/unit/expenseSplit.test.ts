@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateExpenseSplit } from "../../apps/web/src/utils/expenseSplit";
+import { isExpensePayer, validateExpenseSplit } from "../../apps/web/src/utils/expenseSplit";
 
 type Draft = Parameters<typeof validateExpenseSplit>[0];
 function preview(changes: Partial<Draft> = {}) {
@@ -24,6 +24,24 @@ function preview(changes: Partial<Draft> = {}) {
     ...changes,
   });
 }
+
+describe("split participant controls", () => {
+  it("locks the current payer and ignores inactive payment fields", () => {
+    const draft = {
+      currency: "INR" as const,
+      payerId: "a",
+      multiPayer: false,
+      contributionsInput: { a: "0", b: "0.01", c: " 12 " },
+    };
+    expect(isExpensePayer(draft, "a")).toBe(true);
+    expect(isExpensePayer(draft, "b")).toBe(false);
+    draft.multiPayer = true;
+    expect(isExpensePayer(draft, "a")).toBe(false);
+    expect(isExpensePayer(draft, "b")).toBe(true);
+    expect(isExpensePayer(draft, "c")).toBe(true);
+    expect(isExpensePayer(draft, "d")).toBe(false);
+  });
+});
 
 describe("expense draft validation", () => {
   it("uses the validated minor units in the submitted split", () => {

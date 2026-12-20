@@ -241,7 +241,13 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await expect(editSheet.getByRole("switch", { name: "Pause recurring expense" })).toBeChecked();
   await editSheet.getByLabel("Description").fill("Weekly Masala Chai");
   await editSheet.getByRole("button", { name: /Payers & split/ }).click();
+  const payer = editSheet.getByRole("combobox", { name: "Paid by" });
+  await payer.click();
+  await page.getByRole("option", { name: "Priya" }).click();
+  await expect(payer).toContainText("Priya");
   await editSheet.getByRole("button", { name: "Split method" }).click();
+  const priya = editSheet.getByRole("button", { name: "Priya", exact: true });
+  await expect(priya).toBeDisabled();
   await editSheet.getByRole("button", { name: "Anay P5 (You)" }).click();
   await editSheet.getByRole("button", { name: "Dev", exact: true }).click();
   await expect(editSheet.getByRole("button", { name: "Priya", exact: true })).toHaveAttribute(
@@ -281,6 +287,7 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
 
   // Switch to Exact split for only Priya and verify it persists on re-open
   await editSheet.getByRole("button", { name: "Exact", exact: true }).click();
+  await expect(priya).toBeDisabled();
   await editSheet.getByLabel("Exact share for Priya").fill("150");
   await editSheet.getByRole("button", { name: "Done" }).click();
   await editSheet.getByRole("button", { name: "Done" }).click();
@@ -308,8 +315,8 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   );
   await expect(editSheet.getByLabel("Exact share for Priya")).toHaveValue("150");
   await editSheet.getByRole("button", { name: "Close add expense" }).click();
-  // Delete via detail dialog + confirmation
-  await recurringSection.getByRole("button", { name: /Weekly Masala Chai/ }).click();
+  // Cancel returns to the selected schedule, ready for deletion.
+  await expect(detailDialog).toBeVisible();
   await detailDialog.getByRole("button", { name: "Delete", exact: true }).click();
   await page.getByRole("dialog", { name: /Delete "Weekly Masala Chai"/ }).getByRole("button", { name: "Delete", exact: true }).click();
   await expect(recurringSection.getByText("Weekly Masala Chai")).toHaveCount(0);

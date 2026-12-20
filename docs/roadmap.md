@@ -12,7 +12,7 @@ Scaffold the pnpm workspace, TypeScript packages, Vite app, Firebase Functions, 
 
 ## 2. Identity and mobile shell
 
-**Picture enhancement** — Profile and group settings support optional pictures. Discovery, Friends, split controls and expense details show current profile pictures. The Groups directory and group header show group pictures.
+**Picture enhancement** — Profile and group settings support optional pictures. Discovery, Friends, group member settings, split controls and expense details show current profile pictures. The Groups directory and group header show group pictures.
 
 Implement verified Google and email/password sign-in, short onboarding, profile discovery, theme settings, app navigation and desktop sidebar. Use the [official logo](../apps/web/public/icon.svg). Create a minimal group with test members for the ledger.
 

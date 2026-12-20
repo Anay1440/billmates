@@ -1,6 +1,8 @@
 import { Mail, UserMinus, UserPlus } from "lucide-react";
 import { useMemo, useState } from "react";
 import { IconButton } from "../common/ActionButton";
+import { UserAvatar } from "../common/UserAvatar";
+import { usePictures } from "../common/usePictures";
 import { AddMembersModal } from "../components/AddMembersModal";
 import { useAuth } from "../context/AuthContext";
 import type { GroupsPageModel } from "./useGroupsPageModel";
@@ -28,6 +30,7 @@ export function GroupMembers({ model }: { model: GroupsPageModel }) {
     isMePerson,
   } = model;
 
+  const pictures = usePictures(members.map((member) => member.uid));
   const existingUids = useMemo(() => {
     const uids = new Set<string>([account.uid]);
     for (const member of members) {
@@ -69,12 +72,17 @@ export function GroupMembers({ model }: { model: GroupsPageModel }) {
             return (
               <li
                 key={member.personId}
-                className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm"
+                className="flex items-center gap-2 px-3 py-3 text-sm"
               >
-                <div>
+                <UserAvatar
+                  displayName={member.displayName}
+                  avatarUrl={member.uid ? pictures.get(member.uid) : null}
+                  size="sm"
+                />
+                <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                   <span className="font-semibold">{member.displayName}</span>
                   {member.username ? (
-                    <span className="ml-2 text-xs text-[var(--bm-text-muted)]">@{member.username}</span>
+                    <span className="block text-xs text-[var(--bm-text-muted)]">@{member.username}</span>
                   ) : null}
                   {member.status === "former" ? (
                     <span className="ml-2 rounded-full bg-[var(--bm-surface-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--bm-text-muted)]">

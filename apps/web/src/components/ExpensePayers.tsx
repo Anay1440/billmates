@@ -7,7 +7,6 @@ import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
   const {
     accountUid,
-    scopeType,
     showPanel,
     amount,
     setAmount,
@@ -20,22 +19,15 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
     setPayerId,
     contributionsInput,
     setContributionsInput,
-    participantIds,
     peoplePool,
     personPicture,
     previewResult,
     hasMultipleStandaloneFriends,
     isMe,
   } = model;
-  const payerPool =
-    scopeType === "standalone"
-      ? hasMultipleStandaloneFriends
-        ? peoplePool.filter((person) => isMe(person.personId))
-        : peoplePool.filter(
-            (person) =>
-              isMe(person.personId) || participantIds.includes(person.personId),
-          )
-      : peoplePool;
+  const payerPool = hasMultipleStandaloneFriends
+    ? peoplePool.filter((person) => isMe(person.personId))
+    : peoplePool;
   const allowMultiPayer = !hasMultipleStandaloneFriends && payerPool.length > 1;
   return (
     <>

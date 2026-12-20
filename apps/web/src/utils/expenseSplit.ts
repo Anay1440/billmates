@@ -39,6 +39,15 @@ interface SplitDraft {
   tipInput: string;
 }
 
+export function isExpensePayer(
+  draft: Pick<SplitDraft, "currency" | "multiPayer" | "payerId" | "contributionsInput">,
+  personId: string,
+): boolean {
+  if (!draft.multiPayer) return draft.payerId === personId;
+  const raw = draft.contributionsInput[personId]?.trim() ?? "";
+  return (parseNonNegativeDecimalToMinorUnits(raw, draft.currency) ?? 0) > 0;
+}
+
 type SplitPayload = Pick<
   CreateExpenseInput,
   | "splitMethod"

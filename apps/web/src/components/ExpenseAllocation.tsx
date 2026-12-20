@@ -1,6 +1,7 @@
 import { formatMinorUnits } from "@billmates/core";
 import { Check } from "lucide-react";
 import { SPLIT_METHOD_OPTIONS } from "../common/AddExpenseSheetShared";
+import { isExpensePayer } from "../utils/expenseSplit";
 import { ExpenseItems } from "./ExpenseItems";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
@@ -67,6 +68,9 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
       {splitMethod !== "itemized" ? (
         <div>
           <div className="text-sm font-medium text-[var(--bm-text-muted)]">Participants</div>
+          <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
+            To remove a payer, change Paid by first.
+          </p>
           {membersLoading ? (
             <p className="mt-1.5 text-xs text-[var(--bm-text-muted)]">Loading people…</p>
           ) : (
@@ -78,8 +82,9 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
                     key={person.personId}
                     type="button"
                     aria-pressed={selected}
+                    disabled={selected && isExpensePayer(model, person.personId)}
                     onClick={() => toggleParticipant(person.personId)}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${
                       selected
                         ? "border-[var(--bm-accent)] bg-[var(--bm-accent-soft)] text-[var(--bm-accent)]"
                         : "border-[var(--bm-border)] bg-[var(--bm-surface)] text-[var(--bm-text-muted)]"
