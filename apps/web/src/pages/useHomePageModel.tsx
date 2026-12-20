@@ -16,14 +16,15 @@ import { useOffline } from "../offline/OfflineContext";
 import { loadUserSnapshot } from "../offline/db";
 
 export function useHomePageModel() {
-  const { account, groups, groupsLoading, openAddExpense } = useAppShell();
+  const { account, groups, groupsLoading, openAddExpense, preview } = useAppShell();
   const { isOnline, pendingDrafts, syncing, recordSnapshot, syncNow, retryNeedsReviewDraft, discardDraft } =
     useOffline();
-  const [balances, setBalances] = useState<BalanceRecord[]>([]);
-  const [recentExpenses, setRecentExpenses] = useState<ExpenseRecord[]>([]);
+  const [balances, setBalances] = useState<BalanceRecord[]>(preview?.balances ?? []);
+  const [recentExpenses, setRecentExpenses] = useState<ExpenseRecord[]>(preview?.expenses ?? []);
   const [inspectedExpense, setInspectedExpense] = useState<ExpenseRecord | null>(null);
 
   useEffect(() => {
+    if (preview) return;
     let cancelled = false;
     // A delayed IndexedDB read must never replace a newer Firestore snapshot.
     const received = new Set<string>();
@@ -85,7 +86,7 @@ export function useHomePageModel() {
       unsubBalances();
       unsubExpenses();
     };
-  }, [account.uid, account.claimedGuestIds, recordSnapshot]);
+  }, [account.uid, account.claimedGuestIds, recordSnapshot, preview]);
 
   const totalsByCurrency = new Map<string, { net: number; owe: number; owed: number }>();
   for (const b of balances) {
@@ -109,7 +110,7 @@ export function useHomePageModel() {
     ([code, totals]) => code !== account.defaultCurrency && totals.net !== 0,
   );
   const hasExtraCurrencies = extraCurrencies.length > 0;
-  const { rateInfo } = useExchangeRates(account.uid, account.defaultCurrency, hasExtraCurrencies);
+  const { rateInfo } = useExchangeRates(account.uid, account.defaultCurrency, !preview && hasExtraCurrencies);
 
   const overallNetFormatted = formatSignedMultiCurrency({
     entries: Array.from(totalsByCurrency.entries()).map(([currency, totals]) => ({

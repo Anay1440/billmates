@@ -17,7 +17,7 @@ import { useOffline } from "../offline/OfflineContext";
 import { loadUserSnapshot, type PendingExpenseDraft } from "../offline/db";
 import type { AddExpenseLaunchOptions } from "./AppShell";
 
-export function useShellSession() {
+export function useShellSession(initialGroups?: GroupSummary[]) {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
   const view = location.pathname + location.search;
@@ -27,8 +27,8 @@ export function useShellSession() {
   }, [view]);
   const { authLoading, accountLoading, firebaseUser, emailVerified, account, redirectHomeOnSignOut } =
     useAuth();
-  const [groups, setGroups] = useState<GroupSummary[]>([]);
-  const [groupsLoading, setGroupsLoading] = useState(true);
+  const [groups, setGroups] = useState<GroupSummary[]>(initialGroups ?? []);
+  const [groupsLoading, setGroupsLoading] = useState(!initialGroups);
   const [friends, setFriends] = useState<FriendshipRecord[]>([]);
   const [guests, setGuests] = useState<GuestRecord[]>([]);
 
@@ -45,14 +45,8 @@ export function useShellSession() {
   const onCancelRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    if (!account) {
-      setGroups([]);
-      setFriends([]);
-      setGuests([]);
-      setGroupsLoading(false);
-      return;
-    }
-    setGroupsLoading(true);
+    // SessionShell is keyed by UID, so the preview survives confirmation only for that user.
+    if (!account) return;
     let cancelled = false;
     // A delayed IndexedDB read must never replace a newer Firestore snapshot.
     const received = new Set<string>();

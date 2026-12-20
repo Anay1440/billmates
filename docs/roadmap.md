@@ -54,6 +54,8 @@ Implement CSV and JSON round trips, Splitwise preview and reconciliation, bounde
 
 ## 7. Release and self-hosting
 
+Installed Home now previews saved data during session restoration. Verify cold launches with slow connectivity and account switching on physical Android and iOS devices.
+
 The web app now displays the running version and build in This device and offers downloaded updates on Home. Verify the prompt and single reload across installed Android and iOS releases during device testing.
 
 Complete the public landing page, installation guide, accessibility checks and [deployment workflow](deployment.md). Exercise the full journey on Android, iOS and desktop. Verify a clean independent Firebase deployment separately from automated production releases on pushes to main.

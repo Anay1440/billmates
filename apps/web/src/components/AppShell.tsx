@@ -15,6 +15,7 @@ import { BillMatesLogo } from "../common/BillMatesLogo";
 import { UserAvatar } from "../common/UserAvatar";
 import { useAuth } from "../context/AuthContext";
 import { useDevicePush } from "../pwa/useDevicePush";
+import { useStartupHome, type StartupHome } from "../offline/useStartupHome";
 import { useShellSession } from "./useShellSession";
 
 export interface AddExpenseLaunchOptions {
@@ -29,6 +30,7 @@ export interface AddExpenseLaunchOptions {
 
 export interface AppShellContext {
   account: UserAccount;
+  preview: StartupHome | null;
   push: ReturnType<typeof useDevicePush>;
   groups: readonly GroupSummary[];
   groupsLoading: boolean;
@@ -45,10 +47,14 @@ export function useAppShell(): AppShellContext {
 }
 
 export function AppShell() {
-  const { firebaseUser } = useAuth();
-  return <SessionShell key={firebaseUser?.uid} />;
+  const { authLoading, accountLoading, account, firebaseUser, emailVerified } = useAuth();
+  const saved = useStartupHome(authLoading || (accountLoading && !account));
+  const preview = !firebaseUser || (emailVerified && firebaseUser.uid === saved?.account.uid)
+    ? saved
+    : null;
+  return <SessionShell key={firebaseUser?.uid ?? preview?.account.uid} preview={preview} />;
 }
-function SessionShell() {
+function SessionShell({ preview }: { preview: StartupHome | null }) {
   const {
     location,
     mainRef,
@@ -57,7 +63,7 @@ function SessionShell() {
     accountLoading,
     firebaseUser,
     emailVerified,
-    account,
+    account: confirmed,
     redirectHomeOnSignOut,
     groups,
     groupsLoading,
@@ -78,9 +84,10 @@ function SessionShell() {
     onCancelRef,
     openAddExpense,
     closeAddExpense,
-  } = useShellSession();
-  const push = useDevicePush(account?.uid, account?.pushOptIn === true);
-  if (authLoading || (accountLoading && !account)) {
+  } = useShellSession(preview?.groups);
+  const account = confirmed ?? preview?.account;
+  const push = useDevicePush(confirmed?.uid, confirmed?.pushOptIn === true);
+  if (!preview && (authLoading || (accountLoading && !account))) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bm-bg)] text-sm text-[var(--bm-text-muted)]">
         Loading your ledger…
@@ -90,10 +97,10 @@ function SessionShell() {
 
   const nextParam = encodeURIComponent(location.pathname + location.search);
 
-  if (!firebaseUser) {
+  if (!preview && !firebaseUser) {
     return <Navigate to={redirectHomeOnSignOut ? "/" : `/auth?next=${nextParam}`} replace />;
   }
-  if (!emailVerified) {
+  if (!preview && !emailVerified) {
     return <Navigate to={`/verify-email?next=${nextParam}`} replace />;
   }
   if (!account) {
@@ -110,8 +117,8 @@ function SessionShell() {
     { to: "/app/activity", label: "Activity", icon: Activity },
   ];
 
-  return (
-    <div className="min-h-screen bg-[var(--bm-bg)] text-[var(--bm-text)] md:flex">
+  const shell = (
+    <div inert={Boolean(preview)} className="min-h-screen bg-[var(--bm-bg)] text-[var(--bm-text)] md:flex">
       {/* Desktop sidebar */}
       <aside
         aria-label="Desktop sidebar"
@@ -249,9 +256,10 @@ function SessionShell() {
             key={view}
             context={{
               account,
+              preview,
               push,
-              groups,
-              groupsLoading,
+              groups: preview?.groups ?? groups,
+              groupsLoading: !preview && groupsLoading,
               friends,
               guests,
               openAddExpense,
@@ -262,26 +270,38 @@ function SessionShell() {
 
       {/* Mobile bottom navigation in exact required order: Home, Groups, +, Friends, Activity */}
       <ShellNavigation currentGroup={currentGroup} openAddExpense={openAddExpense} />
-      <AddExpenseSheet
-        open={sheetOpen}
-        accountUid={account.uid}
-        accountName={account.displayName}
-        claimedGuestIds={account.claimedGuestIds}
-        defaultCurrency={account.defaultCurrency}
-        customCategories={account.customCategories}
-        groups={groups}
-        friends={friends}
-        guests={guests}
-        initialGroupId={sheetGroupId}
-        initialScopeType={sheetScopeType}
-        initialCounterpartyId={sheetCounterpartyId}
-        editingExpense={editingExpense}
-        editingDraft={editingDraft}
-        onClose={closeAddExpense}
-        onSaved={() => {
-          onCancelRef.current = null;
-        }}
-      />
+      {!preview && (
+        <AddExpenseSheet
+          open={sheetOpen}
+          accountUid={account.uid}
+          accountName={account.displayName}
+          claimedGuestIds={account.claimedGuestIds}
+          defaultCurrency={account.defaultCurrency}
+          customCategories={account.customCategories}
+          groups={groups}
+          friends={friends}
+          guests={guests}
+          initialGroupId={sheetGroupId}
+          initialScopeType={sheetScopeType}
+          initialCounterpartyId={sheetCounterpartyId}
+          editingExpense={editingExpense}
+          editingDraft={editingDraft}
+          onClose={closeAddExpense}
+          onSaved={() => {
+            onCancelRef.current = null;
+          }}
+        />
+      )}
     </div>
+  );
+  return (
+    <>
+      {preview && (
+        <div role="status" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--bm-surface)] px-4 py-2 text-sm text-[var(--bm-text)] shadow">
+          Refreshing saved data…
+        </div>
+      )}
+      {shell}
+    </>
   );
 }

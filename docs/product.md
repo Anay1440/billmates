@@ -155,6 +155,8 @@ Open a group and verify Obligations appears first. Switch to Balances. Only one 
 
 ### Offline, collaboration and account deletion acceptance tests
 
+- **Installed startup** — View Home with a group expense, close the app and reopen it with a slow Firebase account lookup. Verify the saved group, expense and balance appear with “Refreshing saved data…” and controls stay inactive. Add a group from another session, allow the lookup to finish and verify Home updates without a reload. Repeat after sign-out and confirm no saved Home appears.
+
 - **App updates** — Verify the running version under This device. Deploy a second build with two tabs open. Check for updates and dismiss the Home banner with Later. Verify it stays dismissed on reload and This device still offers Update now. With a queued offline expense, update once and verify the new build, one reload, the retained draft and an uninterrupted editor in the other tab. Verify first installation shows no update prompt.
 
 - **Offline queue & reload** — Sign in, view Home and a group so snapshots are cached, then go offline and save an expense. It appears with **Pending sync** and the draft text. Reload while still offline: the cached home/group data and pending draft stay visible without redirecting to onboarding. Reconnect, abort the first `createExpense` response, and allow retry: the same operation ID is replayed and Activity shows exactly one expense.
