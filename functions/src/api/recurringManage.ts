@@ -136,6 +136,27 @@ export async function executeUpdateSchedule(args: {
 
     const nextMethod = input.splitMethod ?? sched.splitMethod;
     const nextAmount = input.amountMinor ?? sched.amountMinor;
+    const nextPayerId =
+      input.payerId !== undefined
+        ? input.payerId
+        : input.contributions !== undefined
+          ? undefined
+          : (sched.payerId ?? undefined);
+    const nextContributions =
+      input.contributions !== undefined
+        ? input.contributions
+        : input.payerId !== undefined
+          ? undefined
+          : sched.contributions;
+    const nextExactShares =
+      nextMethod === "exact" ? (input.exactShares ?? sched.exactShares) : undefined;
+    const nextPercentageShares =
+      nextMethod === "percentage" ? (input.percentageShares ?? sched.percentageShares) : undefined;
+    const nextWeightedShares =
+      nextMethod === "shares" ? (input.weightedShares ?? sched.weightedShares) : undefined;
+    const nextItemized =
+      nextMethod === "itemized" ? (input.itemized ?? sched.itemized) : undefined;
+
     const computed = computeExpenseFromSpec({
       spec:
         sched.scopeType === "personal"
@@ -148,15 +169,15 @@ export async function executeUpdateSchedule(args: {
           : {
               splitMethod: nextMethod,
               amountMinor: nextMethod === "itemized" ? input.amountMinor : nextAmount,
-              payerId: input.payerId ?? sched.payerId ?? undefined,
-              contributions: input.contributions ?? sched.contributions,
+              payerId: nextPayerId,
+              contributions: nextContributions,
               participantIds:
                 input.participantIds ??
                 (nextMethod === "equal" ? (sched.equalShareIds ?? sched.participantIds) : undefined),
-              exactShares: input.exactShares ?? sched.exactShares,
-              percentageShares: input.percentageShares ?? sched.percentageShares,
-              weightedShares: input.weightedShares ?? sched.weightedShares,
-              itemized: input.itemized ?? sched.itemized,
+              exactShares: nextExactShares,
+              percentageShares: nextPercentageShares,
+              weightedShares: nextWeightedShares,
+              itemized: nextItemized,
             },
       defaultPayerPersonId: sched.createdBy,
       peopleByPersonId,
@@ -203,15 +224,15 @@ export async function executeUpdateSchedule(args: {
       amountMinor: computed.totalMinor,
       currency: input.currency ?? sched.currency,
       splitMethod: computed.splitMethod,
-      payerId: input.payerId === undefined ? sched.payerId : input.payerId,
-      contributions: input.contributions ?? sched.contributions,
+      payerId: nextPayerId ?? null,
+      contributions: nextContributions,
       participantIds: computed.participantIds,
       equalShareIds:
         computed.splitMethod === "equal" ? (computed.splitDetails.participantIds as string[]) : undefined,
-      exactShares: input.exactShares ?? sched.exactShares,
-      percentageShares: input.percentageShares ?? sched.percentageShares,
-      weightedShares: input.weightedShares ?? sched.weightedShares,
-      itemized: input.itemized ?? sched.itemized,
+      exactShares: nextExactShares,
+      percentageShares: nextPercentageShares,
+      weightedShares: nextWeightedShares,
+      itemized: nextItemized,
       category: input.category ?? sched.category,
       tags: input.tags !== undefined ? normalizeTags(input.tags) : sched.tags,
       frequency: nextFrequency,

@@ -49,7 +49,31 @@ export function subscribePersonalGroup(
   setPairBalances([]);
   setGroupSettlements([]);
   setResumableImportJob(null);
-  if (settingsOpen) return undefined;
+
+  const { db } = getServices();
+  const personalSchedulesQuery = query(
+    collection(db, "recurringExpenses"),
+    where("authorizedUids", "array-contains", account.uid),
+    orderBy("createdAt", "desc"),
+    limit(25),
+  );
+  const unsubSchedules = onSnapshot(personalSchedulesQuery, (snapshot) => {
+    if (snapshot.metadata.fromCache && snapshot.empty) return;
+    const list: RecurringExpenseRecord[] = [];
+    for (const docSnap of snapshot.docs) {
+      const parsed = recurringExpenseSchema.safeParse(docSnap.data());
+      if (parsed.success && parsed.data.scopeType === "personal" && parsed.data.status !== "ended") {
+        list.push(parsed.data);
+      }
+    }
+    setGroupSchedules(list);
+  });
+
+  if (settingsOpen) {
+    return () => {
+      unsubSchedules();
+    };
+  }
 
   let cancelled = false;
   const received = new Set<string>();
@@ -59,17 +83,10 @@ export function subscribePersonalGroup(
     if (!received.has("GroupExpenses") && cExps?.data) setGroupExpenses(cExps.data);
   })();
 
-  const { db } = getServices();
   const personalExpensesQuery = query(
     collection(db, "expenses"),
     where("authorizedUids", "array-contains", account.uid),
     where("scopeType", "==", "personal"),
-    orderBy("createdAt", "desc"),
-    limit(25),
-  );
-  const personalSchedulesQuery = query(
-    collection(db, "recurringExpenses"),
-    where("authorizedUids", "array-contains", account.uid),
     orderBy("createdAt", "desc"),
     limit(25),
   );
@@ -88,16 +105,6 @@ export function subscribePersonalGroup(
     received.add("GroupExpenses");
     setGroupExpenses(list);
     void recordSnapshot(`group_expenses_${gid}`, list);
-  });
-
-  const unsubSchedules = onSnapshot(personalSchedulesQuery, (snapshot) => {
-    if (snapshot.metadata.fromCache && snapshot.empty) return;
-    const list: RecurringExpenseRecord[] = [];
-    for (const docSnap of snapshot.docs) {
-      const parsed = recurringExpenseSchema.safeParse(docSnap.data());
-      if (parsed.success && parsed.data.scopeType === "personal") list.push(parsed.data);
-    }
-    setGroupSchedules(list);
   });
 
   return () => {

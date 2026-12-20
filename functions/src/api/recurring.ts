@@ -4,6 +4,7 @@ import type { ExpenseSource } from "../ledger/operations";
 import { requireVerifiedUser } from "../common/auth";
 import { executeCreateSchedule } from "./recurringCreate";
 import {
+  executeDeleteSchedule,
   executeEndSchedule,
   executePauseSchedule,
   executeResumeSchedule,
@@ -19,6 +20,7 @@ export {
   executePauseSchedule,
   executeResumeSchedule,
   executeEndSchedule,
+  executeDeleteSchedule,
 } from "./recurringManage";
 
 const WEB_SOURCE: ExpenseSource = {
@@ -75,6 +77,14 @@ export const resumeSchedule = onCall(
 export const endSchedule = onCall({ invoker: "public" }, async (request) => {
   const actor = requireVerifiedUser(request);
   return executeEndSchedule({
+    actorUid: actor.uid,
+    rawInput: request.data,
+  });
+});
+
+export const deleteSchedule = onCall({ invoker: "public" }, async (request) => {
+  const actor = requireVerifiedUser(request);
+  return executeDeleteSchedule({
     actorUid: actor.uid,
     rawInput: request.data,
   });

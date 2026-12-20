@@ -202,7 +202,7 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
 
   await page.getByRole("button", { name: "Close expense details" }).click();
 
-  // 5. Create a recurring expense in the repeat panel and pause/resume it.
+  // 5. Create a recurring expense in the repeat panel, then manage it from group settings.
   await addTrigger.click();
   await page.getByLabel("Description").fill("Weekly Chai");
   await page.getByLabel("Amount").fill("150");
@@ -213,13 +213,41 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Save expense" }).click();
 
-  await page.goto("/app/activity");
-  await expect(page.getByText("Weekly Chai").first()).toBeVisible();
-  await expect(page.locator("svg.lucide-coffee").first()).toBeVisible();
-  await page.getByRole("button", { name: "Pause" }).first().click();
-  await expect(
-    page.getByRole("button", { name: "Resume" }).first(),
-  ).toBeVisible();
+  await page.goto("/app/groups");
+  await page.getByRole("link", { name: /Offline Trip/ }).click();
+  await expect(page.getByRole("region", { name: "Recurring schedules" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("link", { name: /Recurring expenses/ }).click();
+  const recurringSection = page.getByRole("region", { name: "Recurring schedules" });
+  await expect(recurringSection.getByText("Weekly Chai").first()).toBeVisible();
+  await expect(recurringSection.getByText("Weekly", { exact: true })).toBeVisible();
+  await expect(recurringSection.getByText("active", { exact: true })).toHaveCount(0);
+  await expect(recurringSection.locator("svg.lucide-coffee").first()).toBeVisible();
+  // Click card to view details, then Edit to pause via switch
+  await recurringSection.getByRole("button", { name: /Weekly Chai/ }).click();
+  const detailDialog = page.getByRole("dialog", { name: "Recurring expense details" });
+  await expect(detailDialog).toBeVisible();
+  await expect(detailDialog.getByText(/Posted/)).toBeVisible();
+  await detailDialog.getByRole("button", { name: "Edit expense", exact: true }).click();
+  const editSheet = page.getByRole("dialog", { name: "Edit recurring expense" });
+  await expect(editSheet).toBeVisible();
+  await expect(editSheet.getByRole("button", { name: /Delete/ })).toHaveCount(0);
+  await editSheet.getByRole("switch", { name: "Pause recurring expense" }).click();
+  await editSheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(recurringSection.getByText("Paused", { exact: true })).toBeVisible();
+  // Edit description and save
+  await recurringSection.getByRole("button", { name: /Weekly Chai/ }).click();
+  await detailDialog.getByRole("button", { name: "Edit expense", exact: true }).click();
+  await expect(editSheet.getByRole("switch", { name: "Pause recurring expense" })).toBeChecked();
+  await editSheet.getByLabel("Description").fill("Weekly Masala Chai");
+  await editSheet.getByRole("button", { name: "Save changes" }).click();
+  await expect(recurringSection.getByText("Weekly Masala Chai").first()).toBeVisible();
+  // Delete via detail dialog + confirmation
+  await recurringSection.getByRole("button", { name: /Weekly Masala Chai/ }).click();
+  await detailDialog.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("dialog", { name: /Delete "Weekly Masala Chai"/ }).getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(recurringSection.getByText("Weekly Masala Chai")).toHaveCount(0);
+  await expect(recurringSection.getByText(/No recurring expenses yet/)).toBeVisible();
 
   // 6. Queue an offline draft as User A, switch to User B, verify isolation, then delete User B.
   await context.setOffline(true);

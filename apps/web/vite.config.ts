@@ -40,16 +40,19 @@ export default defineConfig({
         ],
         runtimeCaching: [
           {
+            // Let the browser own Firestore's long-lived streams. Even a
+            // NetworkOnly fetch can keep the old worker alive during an update.
             urlPattern: ({ url }) =>
-              url.pathname.startsWith("/api/") ||
-              url.pathname.startsWith("/oauth/") ||
-              url.pathname.startsWith("/mcp") ||
-              url.pathname.startsWith("/__/") ||
-              url.hostname.includes("googleapis.com") ||
-              url.port === "5001" ||
-              url.port === "8080" ||
-              url.port === "9099" ||
-              url.port === "9199",
+              url.hostname !== "firestore.googleapis.com" &&
+              url.port !== "8080" &&
+              (url.pathname.startsWith("/api/") ||
+                url.pathname.startsWith("/oauth/") ||
+                url.pathname.startsWith("/mcp") ||
+                url.pathname.startsWith("/__/") ||
+                url.hostname.includes("googleapis.com") ||
+                url.port === "5001" ||
+                url.port === "9099" ||
+                url.port === "9199"),
             handler: "NetworkOnly",
           },
         ],

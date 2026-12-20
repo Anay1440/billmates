@@ -127,6 +127,7 @@ export interface AuthContextValue {
   pauseSchedule: (input: ScheduleActionInput) => Promise<RecurringExpenseRecord>;
   resumeSchedule: (input: ScheduleActionInput) => Promise<RecurringExpenseRecord>;
   endSchedule: (input: ScheduleActionInput) => Promise<RecurringExpenseRecord>;
+  deleteSchedule: (input: ScheduleActionInput) => Promise<{ deleted: true; scheduleId: string }>;
   addComment: (input: AddCommentInput) => Promise<ExpenseCommentRecord>;
   createAttachmentUpload: (input: CreateAttachmentUploadInput) => Promise<CreateAttachmentUploadResult>;
   deleteAttachment: (input: DeleteAttachmentInput) => Promise<{ deleted: true; attachmentId: string }>;

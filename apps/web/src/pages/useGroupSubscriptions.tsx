@@ -162,10 +162,21 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
       () => setMembersLoading(false),
     );
 
+    const unsubSchedules = onSnapshot(schedulesQuery, (snapshot) => {
+      if (snapshot.metadata.fromCache && snapshot.empty) return;
+      const list: RecurringExpenseRecord[] = [];
+      for (const docSnap of snapshot.docs) {
+        const parsed = recurringExpenseSchema.safeParse(docSnap.data());
+        if (parsed.success && parsed.data.status !== "ended") list.push(parsed.data);
+      }
+      setGroupSchedules(list);
+    });
+
     if (settingsOpen)
       return () => {
         cancelled = true;
         unsubMembers();
+        unsubSchedules();
       };
     const unsubBalances = onSnapshot(balancesQuery, (snapshot) => {
       if (snapshot.metadata.fromCache && snapshot.empty) return;
@@ -218,16 +229,6 @@ export function useGroupSubscriptions(state: ReturnType<typeof useGroupState>) {
       received.add("GroupSettlements");
       setGroupSettlements(list);
       void recordSnapshot(`group_settlements_${gid}`, list);
-    });
-
-    const unsubSchedules = onSnapshot(schedulesQuery, (snapshot) => {
-      if (snapshot.metadata.fromCache && snapshot.empty) return;
-      const list: RecurringExpenseRecord[] = [];
-      for (const docSnap of snapshot.docs) {
-        const parsed = recurringExpenseSchema.safeParse(docSnap.data());
-        if (parsed.success) list.push(parsed.data);
-      }
-      setGroupSchedules(list);
     });
 
     const importJobsQuery = query(

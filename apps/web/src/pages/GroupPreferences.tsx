@@ -1,5 +1,5 @@
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@billmates/core";
-import { ChevronRight, FileSpreadsheet, Users } from "lucide-react";
+import { ChevronRight, FileSpreadsheet, Repeat, Users } from "lucide-react";
 import { Link } from "react-router";
 import { Spinner } from "../common/ActionButton";
 import { PictureEditor } from "../components/PictureEditor";
@@ -13,6 +13,7 @@ export function GroupPreferences({ model }: { model: GroupsPageModel }) {
     isPersonalGroup,
     members,
     membersLoading,
+    groupSchedules,
     editName,
     setEditName,
     editCurrency,
@@ -25,26 +26,50 @@ export function GroupPreferences({ model }: { model: GroupsPageModel }) {
   } = model;
   if (!selectedGroup) return null;
   if (isPersonalGroup) {
+    const recurringCount = groupSchedules.filter((s) => s.status !== "ended").length;
     return (
-      <section className="space-y-4 rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6">
-        <div>
-          <h2 className="text-lg font-bold">Personal group settings</h2>
-          <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
-            Your Personal group is always available for solo expenses. It cannot be renamed, deleted, or
-            have other people added, but you can customize its icon.
-          </p>
+      <div className="space-y-5">
+        <section className="space-y-4 rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6">
+          <div>
+            <h2 className="text-lg font-bold">Personal group settings</h2>
+            <p className="mt-1 text-xs text-[var(--bm-text-muted)]">
+              Your Personal group is always available for solo expenses. It cannot be renamed, deleted, or
+              have other people added, but you can customize its icon.
+            </p>
+          </div>
+          <PictureEditor
+            key={selectedGroup.groupId}
+            name={selectedGroup.name}
+            groupId={selectedGroup.groupId}
+            avatarUrl={selectedGroup.avatarUrl}
+            className=""
+          />
+        </section>
+
+        <div className="space-y-2">
+          <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--bm-text-muted)]">
+            Manage
+          </h3>
+          <div className="bm-directory overflow-hidden">
+            <Link to={"/app/groups/" + selectedGroup.groupId + "/settings/recurring"}>
+              <span className="bm-icon shrink-0">
+                <Repeat size={18} aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <strong className="block text-sm">Recurring expenses ({recurringCount})</strong>
+                <span className="block truncate text-xs text-[var(--bm-text-muted)]">
+                  View, edit, pause, or delete recurring personal expenses
+                </span>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
+          </div>
         </div>
-        <PictureEditor
-          key={selectedGroup.groupId}
-          name={selectedGroup.name}
-          groupId={selectedGroup.groupId}
-          avatarUrl={selectedGroup.avatarUrl}
-          className=""
-        />
-      </section>
+      </div>
     );
   }
   const activeMemberCount = members.filter((m) => m.status === "active").length;
+  const recurringCount = groupSchedules.filter((s) => s.status !== "ended").length;
   const trimmedName = editName.trim();
   const isDirty =
     trimmedName !== selectedGroup.name ||
@@ -176,6 +201,20 @@ export function GroupPreferences({ model }: { model: GroupsPageModel }) {
                   : selectedGroup.archived
                     ? "View group members"
                     : "View, add, or remove members"}
+              </span>
+            </span>
+            <ChevronRight size={18} aria-hidden="true" />
+          </Link>
+          <Link to={"/app/groups/" + selectedGroup.groupId + "/settings/recurring"}>
+            <span className="bm-icon shrink-0">
+              <Repeat size={18} aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <strong className="block text-sm">Recurring expenses ({recurringCount})</strong>
+              <span className="block truncate text-xs text-[var(--bm-text-muted)]">
+                {selectedGroup.archived
+                  ? "View recurring group expenses"
+                  : "View, edit, pause, or delete recurring expenses"}
               </span>
             </span>
             <ChevronRight size={18} aria-hidden="true" />

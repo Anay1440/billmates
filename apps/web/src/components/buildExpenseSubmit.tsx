@@ -10,12 +10,16 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
   const {
     editingExpense,
     editingDraft,
+    editingSchedule,
     onClose,
     onSaved,
     firebaseUser,
     createExpense,
     editExpense,
     createSchedule,
+    updateSchedule,
+    pauseSchedule,
+    resumeSchedule,
     createAttachmentUpload,
     isOnline,
     queueOfflineExpense,
@@ -32,6 +36,7 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
     repeatFirstDate,
     repeatEndDate,
     repeatTimeZone,
+    schedulePaused,
     selectedFiles,
     retryKey,
     submitting,
@@ -156,6 +161,37 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
     }
 
     try {
+      if (editingSchedule) {
+        if (!isOnline) {
+          setError("Updating a recurring schedule requires an internet connection.");
+          setSubmitting(false);
+          return;
+        }
+        await updateSchedule({
+          scheduleId: editingSchedule.scheduleId,
+          description: description.trim(),
+          amountMinor: finalTotalMinor,
+          currency,
+          ...previewResult.payload,
+          category: effectiveCategory,
+          tags: parsedTags,
+          frequency: repeatFrequency,
+          endDate: repeatEndDate.trim() || null,
+          timeZone: repeatTimeZone,
+        });
+        const wasPaused = editingSchedule.status === "paused";
+        if (schedulePaused !== wasPaused) {
+          if (schedulePaused) {
+            await pauseSchedule({ scheduleId: editingSchedule.scheduleId });
+          } else {
+            await resumeSchedule({ scheduleId: editingSchedule.scheduleId });
+          }
+        }
+        onSaved?.();
+        onClose();
+        return;
+      }
+
       if (!editingExpense && repeatEnabled) {
         if (!isOnline) {
           setError("Creating a recurring schedule requires an internet connection.");
@@ -227,7 +263,7 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
       onSaved?.();
       onClose();
     } catch (err) {
-      if (!editingExpense && !repeatEnabled && isOnline && isNetworkFailure(err)) {
+      if (!editingExpense && !editingSchedule && !repeatEnabled && isOnline && isNetworkFailure(err)) {
         await savePending();
       } else {
         setError(formatFirebaseError(err));

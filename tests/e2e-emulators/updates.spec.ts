@@ -11,7 +11,7 @@ test("a waiting release updates once, preserving offline drafts and other tabs",
 }, info) => {
   test.skip(
     info.project.name !== "desktop",
-    "Only build the second release once",
+    "Desktop multi-tab and offline draft coverage",
   );
   test.setTimeout(120_000);
   const server = await releaseServer();
@@ -101,6 +101,64 @@ test("a waiting release updates once, preserving offline drafts and other tabs",
     await page.goto("/app/home");
     await expect(page.getByText("Queued during update")).toBeVisible();
     await expect(banner).toBeHidden();
+  } finally {
+    await context.close();
+    await server.close();
+  }
+});
+
+test("Android keeps updating while the old worker finishes a request", async ({
+  browser,
+}, info) => {
+  test.skip(info.project.name !== "phone", "Android Chromium regression");
+  test.setTimeout(120_000);
+  const server = await releaseServer();
+  const context = await browser.newContext({ baseURL: server.baseURL });
+  try {
+    const page = await context.newPage();
+    const user = "slow" + Date.now().toString(36);
+    await registerAndOnboard(page, user + "@example.com", "Slow Update", user);
+    await page.goto("/app/settings?section=device");
+    await expect(page.getByText("You’re up to date.")).toBeVisible();
+    await server.deploy();
+    await page.getByRole("button", { name: "Check for updates" }).click();
+    const update = page.getByRole("button", { name: "Update now" });
+    await expect(update).toBeVisible();
+
+    // Hold a NetworkOnly request in the active worker until the slow notice appears.
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await context.route("**/api/slow-update", async (route) => {
+      await held;
+      await route.fulfill({ body: "done" });
+    });
+    const pending = context.waitForEvent("request", {
+      predicate: (request) =>
+        !!request.serviceWorker() && request.url().endsWith("/api/slow-update"),
+      timeout: 5000,
+    });
+    await page.evaluate(() => {
+      void fetch("/api/slow-update");
+    });
+    await pending;
+    try {
+      await update.click();
+      await expect(page.getByText(/Still updating/)).toBeVisible({
+        timeout: 25_000,
+      });
+      await expect(
+        page.getByRole("button", { name: "Updating…" }),
+      ).toBeDisabled();
+    } finally {
+      release();
+    }
+    await expect(page.getByText("BillMates v1.0.1 (Build 987654)")).toBeVisible(
+      {
+        timeout: 15_000,
+      },
+    );
   } finally {
     await context.close();
     await server.close();

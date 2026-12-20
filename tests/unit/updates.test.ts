@@ -80,13 +80,49 @@ test("a different tab activating does not interrupt editing", async () => {
   expect(reload).toHaveBeenCalledOnce();
 });
 
+test("a slow update survives reconnects and reloads once when activated", async () => {
+  const { applyUpdate, activate, worker, reload, win } = await setup(true);
+  applyUpdate();
+  await vi.advanceTimersByTimeAsync(19_000);
+  win.dispatchEvent(new Event("online"));
+  applyUpdate();
+  expect(worker.postMessage).toHaveBeenCalledOnce();
+  activate();
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(reload).toHaveBeenCalledOnce();
+  expect(worker.postMessage).toHaveBeenCalledOnce();
+});
+
+test("a slow update waits for an editor opened during activation", async () => {
+  const { applyUpdate, activate, doc, reload } = await setup(true);
+  applyUpdate();
+  await vi.advanceTimersByTimeAsync(20_000);
+  doc.querySelector.mockReturnValueOnce({});
+  activate();
+  expect(reload).not.toHaveBeenCalled();
+  applyUpdate();
+  expect(reload).toHaveBeenCalledOnce();
+});
+
+test("a failed activation message can be retried immediately", async () => {
+  const { applyUpdate, activate, worker, reload } = await setup(true);
+  worker.postMessage.mockImplementationOnce(() => {
+    throw new Error("unavailable");
+  });
+  applyUpdate();
+  applyUpdate();
+  expect(worker.postMessage).toHaveBeenCalledTimes(2);
+  activate();
+  expect(reload).toHaveBeenCalledOnce();
+});
+
 test("a stalled activation can be retried without a delayed forced reload", async () => {
   const { applyUpdate, activate, worker, reload } = await setup(true);
   applyUpdate();
-  await vi.advanceTimersByTimeAsync(15000);
+  await vi.advanceTimersByTimeAsync(60_000);
   applyUpdate();
   expect(worker.postMessage).toHaveBeenCalledTimes(2);
-  await vi.advanceTimersByTimeAsync(15000);
+  await vi.advanceTimersByTimeAsync(60_000);
   activate();
   expect(reload).not.toHaveBeenCalled();
 });

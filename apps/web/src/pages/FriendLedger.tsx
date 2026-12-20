@@ -10,19 +10,29 @@ import { SettlementDetailModal } from "../components/SettlementDetailModal";
 import { FriendLedgerHeader } from "./FriendLedgerHeader";
 import type { FriendsPageModel } from "./useFriendsPageModel";
 import { useFriendLedgerModel } from "./useFriendLedgerModel";
+import { useFriendSchedules } from "./useFriendSchedules";
 
 export function FriendLedger({
   model,
   pairId,
   friend,
   settingsOpen = false,
+  settingsSection = "settings",
 }: {
   model: FriendsPageModel;
   pairId: string;
   friend: PublicProfile;
   settingsOpen?: boolean;
+  settingsSection?: "settings" | "recurring";
 }) {
-  const { account, openAddExpense } = model;
+  const { account, openAddExpense, myPersonIds, getFriendOtherIds } = model;
+  const friendOtherIds = getFriendOtherIds(friend.uid);
+  const { schedules: friendSchedules, loading: schedulesLoading } = useFriendSchedules({
+    accountUid: account.uid,
+    myPersonIds,
+    otherIds: friendOtherIds,
+    enabled: settingsOpen,
+  });
 
   const ledgerModel = useFriendLedgerModel({ model, friend });
   const {
@@ -66,6 +76,9 @@ export function FriendLedger({
         pairId={pairId}
         friend={friend}
         settingsOpen={settingsOpen}
+        settingsSection={settingsSection}
+        recurringSchedules={friendSchedules}
+        schedulesLoading={schedulesLoading}
       />
 
       {!settingsOpen ? (

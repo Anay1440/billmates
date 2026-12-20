@@ -6,6 +6,7 @@ import { Spinner } from "./ActionButton";
 
 export function ConfirmDialog({
   open,
+  role = "alertdialog",
   title,
   description,
   confirmLabel,
@@ -15,6 +16,7 @@ export function ConfirmDialog({
   onCancel,
 }: {
   open: boolean;
+  role?: "dialog" | "alertdialog";
   title: string;
   description: string;
   confirmLabel: string;
@@ -45,7 +47,7 @@ export function ConfirmDialog({
       }}
     >
       <div
-        role="alertdialog"
+        role={role}
         aria-modal="true"
         aria-labelledby="confirm-dialog-title"
         aria-describedby="confirm-dialog-desc"

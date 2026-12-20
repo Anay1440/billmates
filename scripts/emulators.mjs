@@ -22,7 +22,14 @@ if (mode === "test") {
   args.push("pnpm exec vitest run tests/emulator --no-file-parallelism");
 }
 if (mode === "e2e") {
-  args.push("pnpm exec playwright test -c playwright.emulators.config.ts");
+  const shard = process.argv[3];
+  if (shard !== undefined && !/^[1-9]\d*\/[1-9]\d*$/.test(shard)) {
+    throw new Error("Expected a Playwright shard such as 1/3");
+  }
+  args.push(
+    "pnpm exec playwright test -c playwright.emulators.config.ts" +
+      (shard ? " --shard=" + shard : ""),
+  );
 }
 const env = { ...process.env };
 if (process.platform === "win32") {

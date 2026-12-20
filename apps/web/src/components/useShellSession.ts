@@ -6,6 +6,7 @@ import {
   type FriendshipRecord,
   type GroupSummary,
   type GuestRecord,
+  type RecurringExpenseRecord,
   type ScopeType,
 } from "@billmates/schemas";
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
@@ -38,6 +39,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
   const [sheetCounterpartyId, setSheetCounterpartyId] = useState<string | null>(null);
   const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [editingDraft, setEditingDraft] = useState<PendingExpenseDraft | null>(null);
+  const [editingSchedule, setEditingSchedule] = useState<RecurringExpenseRecord | null>(null);
   const { isOnline, lastSyncAt, pendingDrafts, syncing, storageWarning, recordSnapshot, syncNow } =
     useOffline();
 
@@ -157,6 +159,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
       setSheetCounterpartyId(opts.counterpartyId ?? null);
       setEditingExpense(opts.editingExpense ?? null);
       setEditingDraft(opts.editingDraft ?? null);
+      setEditingSchedule(opts.editingSchedule ?? null);
       setSheetOpen(true);
     },
     [],
@@ -168,6 +171,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
     setSheetOpen(false);
     setEditingExpense(null);
     setEditingDraft(null);
+    setEditingSchedule(null);
     if (onCancel) {
       triggerRef.current = null;
       onCancel();
@@ -202,6 +206,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
     sheetCounterpartyId,
     editingExpense,
     editingDraft,
+    editingSchedule,
     isOnline,
     lastSyncAt,
     pendingDrafts,

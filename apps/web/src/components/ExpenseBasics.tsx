@@ -1,10 +1,11 @@
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@billmates/core";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Pause } from "lucide-react";
 import { Link } from "react-router";
 import { formatMinorInput } from "../common/AddExpenseSheetShared";
 import { ExpenseIcon } from "../common/ExpenseIcon";
 import { Combobox } from "../common/Combobox";
 import { Select, SelectItem } from "../common/Controls";
+import { Switch } from "../common/Switch";
 import { hasFinePointer } from "../common/inputModality";
 import { ExpenseFriendsPicker } from "./ExpenseFriendsPicker";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
@@ -14,6 +15,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
     accountUid,
     groups,
     editingExpense,
+    editingSchedule,
     onClose,
     previousPanel,
     showPanel,
@@ -30,6 +32,10 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
     splitMethod,
     setParticipantIds,
     setStandaloneFriendIds,
+    schedulePaused,
+    setSchedulePaused,
+    submitting,
+    activeGroup,
     standalonePool,
     isImportedNet,
     descriptiveOnly,
@@ -50,7 +56,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
       ) : null}
 
       {/* Scope selector (only when creating) */}
-      {!editingExpense ? (
+      {!editingExpense && !editingSchedule ? (
         <div className="grid grid-cols-3 gap-2">
           {(
             [
@@ -90,7 +96,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
         </div>
       ) : null}
 
-      {scopeType === "group" && !editingExpense ? (
+      {scopeType === "group" && !editingExpense && !editingSchedule ? (
         groups.length === 0 ? (
           <div className="rounded-xl border border-dashed border-[var(--bm-border)] bg-[var(--bm-surface)] p-4 text-center">
             <p className="text-xs text-[var(--bm-text-muted)]">
@@ -228,6 +234,29 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
             <ChevronRight size={16} />
           </button>
         ))}
+        {editingSchedule ? (
+          <div className="flex w-full items-center gap-3 border-t border-[var(--bm-border)] p-3 text-left">
+            <Pause size={18} className="shrink-0 text-[var(--bm-accent)]" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <label
+                htmlFor="schedule-paused-switch"
+                className="block cursor-pointer text-sm font-bold"
+              >
+                Pause recurring expense
+              </label>
+              <span className="block truncate text-xs text-[var(--bm-text-muted)]">
+                Temporarily stop future payments
+              </span>
+            </div>
+            <Switch
+              id="schedule-paused-switch"
+              aria-label="Pause recurring expense"
+              checked={schedulePaused}
+              disabled={submitting || Boolean(activeGroup?.archived)}
+              onCheckedChange={setSchedulePaused}
+            />
+          </div>
+        ) : null}
       </div>
     </>
   );

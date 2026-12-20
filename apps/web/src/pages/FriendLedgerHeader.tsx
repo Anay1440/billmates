@@ -1,9 +1,10 @@
-import type { PublicProfile } from "@billmates/schemas";
-import { Banknote, Plus, Settings2, UserMinus } from "lucide-react";
-import { useNavigate } from "react-router";
+import type { PublicProfile, RecurringExpenseRecord } from "@billmates/schemas";
+import { Banknote, ChevronRight, Plus, Repeat, Settings2, UserMinus } from "lucide-react";
+import { Link, useNavigate } from "react-router";
 import { IconButton } from "../common/ActionButton";
 import { UserAvatar } from "../common/UserAvatar";
 import { formatSignedMultiCurrency } from "../common/multiCurrency";
+import { RecurringSchedulesCard } from "../components/RecurringSchedulesCard";
 import type { FriendsPageModel } from "./useFriendsPageModel";
 
 export function FriendLedgerHeader({
@@ -11,11 +12,17 @@ export function FriendLedgerHeader({
   pairId,
   friend,
   settingsOpen = false,
+  settingsSection = "settings",
+  recurringSchedules = [],
+  schedulesLoading = false,
 }: {
   model: FriendsPageModel;
   pairId: string;
   friend: PublicProfile;
   settingsOpen?: boolean;
+  settingsSection?: "settings" | "recurring";
+  recurringSchedules?: readonly RecurringExpenseRecord[];
+  schedulesLoading?: boolean;
 }) {
   const navigate = useNavigate();
   const {
@@ -134,6 +141,21 @@ export function FriendLedgerHeader({
       </div>
 
       {settingsOpen ? (
+        settingsSection === "recurring" ? (
+          <RecurringSchedulesCard
+            schedules={recurringSchedules}
+            loading={schedulesLoading}
+            canManage={true}
+            emptyMessage={`No recurring expenses with ${friend.displayName} yet. Add an expense and turn on Repeat expense to create one.`}
+            onEdit={(sched) =>
+              openAddExpense({
+                scopeType: "standalone",
+                counterpartyId: friend.uid,
+                editingSchedule: sched,
+              })
+            }
+          />
+        ) : (
         <div className="space-y-4 border-t border-[var(--bm-border)] pt-5">
           <div>
             <h2 className="text-lg font-bold">Friend settings</h2>
@@ -141,6 +163,22 @@ export function FriendLedgerHeader({
               Manage your connection with {friend.displayName}. Shared expenses, groups, and balances
               stay intact if you remove them.
             </p>
+          </div>
+          <div className="bm-directory overflow-hidden">
+            <Link to={`/app/friends/${friend.uid}/settings/recurring`}>
+              <span className="bm-icon shrink-0">
+                <Repeat size={18} aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <strong className="block text-sm">
+                  Recurring expenses ({recurringSchedules.length})
+                </strong>
+                <span className="block truncate text-xs text-[var(--bm-text-muted)]">
+                  View, edit, pause, or delete recurring expenses with {friend.displayName}
+                </span>
+              </span>
+              <ChevronRight size={18} aria-hidden="true" />
+            </Link>
           </div>
           <div className="flex flex-wrap gap-3">
             <button
@@ -160,6 +198,7 @@ export function FriendLedgerHeader({
             </button>
           </div>
         </div>
+        )
       ) : (
         <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--bm-surface-subtle)] px-4 py-3 text-sm">
           <div className="min-w-0 flex-1 space-y-1">

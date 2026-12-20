@@ -2,7 +2,6 @@ import { Activity } from "lucide-react";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { PendingDraftsList } from "../components/PendingDraftsList";
-import { RecurringSchedulesCard } from "../components/RecurringSchedulesCard";
 import { SettlementDetailModal } from "../components/SettlementDetailModal";
 import { ActivityTimeline } from "./ActivityTimeline";
 import { useActivityPageModel } from "./useActivityPageModel";
@@ -24,7 +23,6 @@ export function ActivityPage() {
     pendingUndo,
     setPendingUndo,
     undo,
-    schedules,
     filter,
     setFilter,
     loading,
@@ -95,8 +93,6 @@ export function ActivityPage() {
         }
         onDiscardDraft={(id) => void discardDraft(id)}
       />
-
-      <RecurringSchedulesCard schedules={schedules} canManage={true} />
 
       {undoError && <p role="alert">{undoError}</p>}
       {!loading && timeline.length === 0 ? (

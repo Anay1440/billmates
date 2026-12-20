@@ -44,6 +44,8 @@ export const endSchedule = async (input: ScheduleActionInput) => {
   const data = await callBackend<ScheduleActionInput, RecurringExpenseRecord>("endSchedule", input);
   return recurringExpenseSchema.parse(data);
 };
+export const deleteSchedule = (input: ScheduleActionInput) =>
+  callBackend<ScheduleActionInput, { deleted: true; scheduleId: string }>("deleteSchedule", input);
 export const addComment = async (input: AddCommentInput) => {
   const data = await callBackend<AddCommentInput, ExpenseCommentRecord>("addComment", input);
   return expenseCommentSchema.parse(data);

@@ -13,6 +13,7 @@ export function AddExpenseSheet(props: Parameters<typeof useAddExpenseSheetModel
   const {
     groups,
     editingExpense,
+    editingSchedule,
     onClose,
     panel,
     bodyRef,
@@ -42,7 +43,13 @@ export function AddExpenseSheet(props: Parameters<typeof useAddExpenseSheetModel
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={editingExpense ? "Edit expense" : "Add expense"}
+        aria-label={
+          editingSchedule
+            ? "Edit recurring expense"
+            : editingExpense
+              ? "Edit expense"
+              : "Add expense"
+        }
         aria-describedby="add-expense-sheet-title"
 
         className="flex max-h-[94dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] shadow-xl"
@@ -63,9 +70,11 @@ export function AddExpenseSheet(props: Parameters<typeof useAddExpenseSheetModel
               ? "Split method"
               : panel !== "Expense"
                 ? sections.find((s) => s.name === panel)?.label
-                : editingExpense
-                  ? "Edit expense"
-                  : "Add expense"}
+                : editingSchedule
+                  ? "Edit recurring expense"
+                  : editingExpense
+                    ? "Edit expense"
+                    : "Add expense"}
           </h2>
 
           <button
@@ -140,7 +149,7 @@ export function AddExpenseSheet(props: Parameters<typeof useAddExpenseSheetModel
                     !description.trim() ||
                     membersLoading ||
                     Boolean(activeGroup?.archived) ||
-                    (scopeType === "group" && !editingExpense && groups.length === 0)
+                    (scopeType === "group" && !editingExpense && !editingSchedule && groups.length === 0)
                   }
                   aria-busy={submitting || undefined}
                   className="inline-flex items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-sm font-semibold disabled:opacity-50 cursor-pointer"
@@ -150,7 +159,13 @@ export function AddExpenseSheet(props: Parameters<typeof useAddExpenseSheetModel
                   }}
                 >
                   {submitting ? <Spinner size={14} /> : null}
-                  <span>{submitting ? "Saving…" : editingExpense ? "Save changes" : "Save expense"}</span>
+                  <span>
+                    {submitting
+                      ? "Saving…"
+                      : editingExpense || editingSchedule
+                        ? "Save changes"
+                        : "Save expense"}
+                  </span>
                 </button>
               </div>
             ) : (

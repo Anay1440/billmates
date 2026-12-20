@@ -152,3 +152,43 @@ export async function executeEndSchedule(args: { actorUid: string; rawInput: unk
     action: "end",
   });
 }
+
+export async function executeDeleteSchedule(args: {
+  actorUid: string;
+  rawInput: unknown;
+}): Promise<{ deleted: true; scheduleId: string }> {
+  const input = parseInput(scheduleActionInputSchema, args.rawInput);
+
+  return db.runTransaction(async (tx) => {
+    const schedRef = db.collection("recurringExpenses").doc(input.scheduleId);
+    const userRef = db.collection("users").doc(args.actorUid);
+    const [schedSnap, userSnap] = await Promise.all([tx.get(schedRef), tx.get(userRef)]);
+    if (!schedSnap.exists) {
+      throw new HttpsError("not-found", "Recurring schedule not found.");
+    }
+    assertAccountNotClosing(userSnap.data() as Record<string, unknown>);
+    const sched = recurringExpenseSchema.parse(schedSnap.data());
+
+    if (sched.scopeType === "group" && sched.groupId) {
+      const gSnap = await tx.get(db.collection("groups").doc(sched.groupId));
+      if (!gSnap.exists) throw new HttpsError("not-found", "Group not found.");
+      const group = groupSummarySchema.parse({ ...gSnap.data(), groupId: gSnap.id });
+      const activeUids = group.activeMemberUids ?? group.memberUids;
+      if (!activeUids.includes(args.actorUid)) {
+        throw new HttpsError("permission-denied", "Only active group members can delete group schedules.");
+      }
+      if (group.archived) {
+        throw new HttpsError("failed-precondition", "This group is archived and read-only.");
+      }
+    } else if (sched.scopeType === "personal") {
+      if (sched.createdBy !== args.actorUid) {
+        throw new HttpsError("permission-denied", "Access denied.");
+      }
+    } else if (!sched.authorizedUids.includes(args.actorUid)) {
+      throw new HttpsError("permission-denied", "Access denied.");
+    }
+
+    tx.delete(schedRef);
+    return { deleted: true as const, scheduleId: input.scheduleId };
+  });
+}

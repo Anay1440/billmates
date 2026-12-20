@@ -1,6 +1,11 @@
 import { RefreshCw } from "lucide-react";
 import { useState } from "react";
-import { applyUpdate, checkForUpdates, useUpdateStatus } from "./updates";
+import {
+  applyUpdate,
+  checkForUpdates,
+  isApplying,
+  useUpdateStatus,
+} from "./updates";
 
 const messages = {
   unsupported: "Update checks are unavailable in this browser.",
@@ -10,6 +15,8 @@ const messages = {
   offline: "Connect to the internet to check for updates.",
   ready: "A BillMates update is ready.",
   applying: "Updating BillMates…",
+  slow: "Still updating. This can take a little longer.",
+  stalled: "The update is taking longer than expected. You can try again.",
   retry: "Couldn’t apply the update. Try again.",
   reload: "Reload to use the latest BillMates.",
 };
@@ -34,7 +41,10 @@ function UpdateAction({ busy }: { busy: boolean }) {
 }
 
 function hasUpdate(status: keyof typeof messages) {
-  return ["ready", "applying", "retry", "reload"].includes(status);
+  return (
+    isApplying(status) ||
+    ["ready", "stalled", "retry", "reload"].includes(status)
+  );
 }
 
 export function UpdateBanner() {
@@ -47,7 +57,7 @@ export function UpdateBanner() {
     }
   });
   if (dismissed || !hasUpdate(status)) return null;
-  const busy = status === "applying";
+  const busy = isApplying(status);
   return (
     <aside className={card} aria-label="App update">
       <p
@@ -95,7 +105,7 @@ export function VersionSettings() {
         </p>
       </div>
       {hasUpdate(status) ? (
-        <UpdateAction busy={status === "applying"} />
+        <UpdateAction busy={isApplying(status)} />
       ) : (
         <button
           type="button"

@@ -1,7 +1,6 @@
 import { Search, SlidersHorizontal, X } from "lucide-react";
 import { Spinner } from "../common/ActionButton";
 import { PendingDraftsList } from "../components/PendingDraftsList";
-import { RecurringSchedulesCard } from "../components/RecurringSchedulesCard";
 import { DEFAULT_LEDGER_FILTERS } from "../common/ledgerEntries";
 import { GroupHistory } from "./GroupHistory";
 import type { GroupsPageModel } from "./useGroupsPageModel";
@@ -11,7 +10,6 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
     openAddExpense,
     selectedGroup,
     isPersonalGroup,
-    isActiveMember,
     isOnline,
     pendingDrafts,
     syncing,
@@ -30,7 +28,6 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
     page,
     loadingMore,
     loadError,
-    groupSchedules,
     closeSearch,
     activeFilters,
     ledger,
@@ -211,11 +208,6 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
           </button>
         )}
       </section>
-      <RecurringSchedulesCard
-        schedules={groupSchedules}
-        canManage={isActiveMember}
-        groupArchived={selectedGroup.archived}
-      />
     </>
   );
 }

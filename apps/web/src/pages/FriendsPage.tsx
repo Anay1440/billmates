@@ -15,9 +15,11 @@ import { useFriendsPageModel } from "./useFriendsPageModel";
 export function FriendsPage({
   adding = false,
   settings = false,
+  settingsSection = "settings",
 }: {
   adding?: boolean;
   settings?: boolean;
+  settingsSection?: "settings" | "recurring";
 }) {
   const { friendUid } = useParams();
   return (
@@ -25,13 +27,20 @@ export function FriendsPage({
       key={adding ? "add" : (friendUid ?? "directory")}
       adding={adding}
       settings={adding ? false : settings}
+      settingsSection={adding ? "settings" : settingsSection}
       friendUid={adding ? undefined : friendUid}
     />
   );
 }
 
-function FriendsRoute(props: Parameters<typeof useFriendsPageModel>[0] & { settings?: boolean }) {
+function FriendsRoute(
+  props: Parameters<typeof useFriendsPageModel>[0] & {
+    settings?: boolean;
+    settingsSection?: "settings" | "recurring";
+  },
+) {
   const settingsOpen = Boolean(props.settings && props.friendUid);
+  const settingsSection = settingsOpen ? (props.settingsSection ?? "settings") : "settings";
   const model = useFriendsPageModel(props);
   const {
     adding,
@@ -71,10 +80,20 @@ function FriendsRoute(props: Parameters<typeof useFriendsPageModel>[0] & { setti
       {(adding || friendUid) && (
         <Link
           className="bm-back"
-          to={settingsOpen && friendUid ? `/app/friends/${friendUid}` : "/app/friends"}
+          to={
+            settingsOpen && settingsSection === "recurring" && friendUid
+              ? `/app/friends/${friendUid}/settings`
+              : settingsOpen && friendUid
+                ? `/app/friends/${friendUid}`
+                : "/app/friends"
+          }
         >
           <ArrowLeft size={16} />
-          {settingsOpen ? "Back to friend" : "All friends"}
+          {settingsOpen && settingsSection === "recurring"
+            ? "Back to friend settings"
+            : settingsOpen
+              ? "Back to friend"
+              : "All friends"}
         </Link>
       )}
       {!friendUid && (
@@ -130,6 +149,7 @@ function FriendsRoute(props: Parameters<typeof useFriendsPageModel>[0] & { setti
             pairId={selectedFriendship.pairId}
             friend={selectedFriend}
             settingsOpen={settingsOpen}
+            settingsSection={settingsSection}
           />
         ) : (
           <div className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 text-sm text-[var(--bm-text-muted)]">

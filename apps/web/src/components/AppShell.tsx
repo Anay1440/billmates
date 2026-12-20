@@ -3,6 +3,7 @@ import {
   type FriendshipRecord,
   type GroupSummary,
   type GuestRecord,
+  type RecurringExpenseRecord,
   type ScopeType,
   type UserAccount,
 } from "@billmates/schemas";
@@ -11,6 +12,7 @@ import { Link, NavLink, Navigate, Outlet, matchPath, useOutletContext } from "re
 import { type PendingExpenseDraft } from "../offline/db";
 import { AddExpenseSheet } from "./AddExpenseSheet";
 import { MobileInstallLink } from "./MobileInstallLink";
+import { PendingSyncStatus } from "./PendingSyncStatus";
 import { ShellNavigation } from "./ShellNavigation";
 import { BillMatesLogo } from "../common/BillMatesLogo";
 import { UserAvatar } from "../common/UserAvatar";
@@ -25,6 +27,7 @@ export interface AddExpenseLaunchOptions {
   readonly counterpartyId?: string | null;
   readonly editingExpense?: ExpenseRecord | null;
   readonly editingDraft?: PendingExpenseDraft | null;
+  readonly editingSchedule?: RecurringExpenseRecord | null;
   readonly trigger?: HTMLElement | null;
   readonly onCancel?: () => void;
 }
@@ -76,6 +79,7 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
     sheetCounterpartyId,
     editingExpense,
     editingDraft,
+    editingSchedule,
     isOnline,
     lastSyncAt,
     pendingDrafts,
@@ -229,13 +233,7 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
                     Last synced {new Date(lastSyncAt).toLocaleTimeString()}
                   </span>
                 ) : null}
-                {pendingDrafts.length > 0 ? (
-                  <span className="rounded-full bg-[var(--bm-accent-soft)] px-2.5 py-0.5 font-semibold text-[var(--bm-accent)]">
-                    {pendingDrafts.filter((d) => d.status === "needs_review").length > 0
-                      ? `${pendingDrafts.filter((d) => d.status === "needs_review").length} needs review`
-                      : `${pendingDrafts.length} pending sync`}
-                  </span>
-                ) : null}
+                <PendingSyncStatus drafts={pendingDrafts} uid={account.uid} />
                 {storageWarning ? (
                   <span className="font-semibold text-[var(--bm-negative)]">{storageWarning}</span>
                 ) : null}
@@ -288,6 +286,7 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
           initialCounterpartyId={sheetCounterpartyId}
           editingExpense={editingExpense}
           editingDraft={editingDraft}
+          editingSchedule={editingSchedule}
           onClose={closeAddExpense}
           onSaved={() => {
             onCancelRef.current = null;

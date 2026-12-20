@@ -1,11 +1,9 @@
 import {
   expenseSchema,
   importJobSummarySchema,
-  recurringExpenseSchema,
   settlementSchema,
   type ExpenseRecord,
   type ImportJobSummary,
-  type RecurringExpenseRecord,
   type SettlementRecord,
 } from "@billmates/schemas";
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
@@ -51,7 +49,6 @@ export function useActivityPageModel() {
   }
   const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
   const [settlements, setSettlements] = useState<SettlementRecord[]>([]);
-  const [schedules, setSchedules] = useState<RecurringExpenseRecord[]>([]);
   const [filter, setFilter] = useState<ActivityFilter>("all");
   const [loading, setLoading] = useState(true);
   const [inspectedExpense, setInspectedExpense] = useState<ExpenseRecord | null>(null);
@@ -109,13 +106,6 @@ export function useActivityPageModel() {
       },
       () => setUndoError("Could not load import activity."),
     );
-    const schedQ = query(
-      collection(db, "recurringExpenses"),
-      where("authorizedUids", "array-contains", account.uid),
-      orderBy("createdAt", "desc"),
-      limit(25),
-    );
-
     const unsubExp = onSnapshot(
       expQ,
       (snap) => {
@@ -145,22 +135,11 @@ export function useActivityPageModel() {
       void recordSnapshot("activity_settlements", list);
     });
 
-    const unsubSched = onSnapshot(schedQ, (snap) => {
-      if (snap.metadata.fromCache && snap.empty) return;
-      const list: RecurringExpenseRecord[] = [];
-      for (const docSnap of snap.docs) {
-        const parsed = recurringExpenseSchema.safeParse(docSnap.data());
-        if (parsed.success) list.push(parsed.data);
-      }
-      setSchedules(list);
-    });
-
     return () => {
       cancelled = true;
       unsubImports();
       unsubExp();
       unsubSet();
-      unsubSched();
     };
   }, [account.uid, recordSnapshot]);
 
@@ -243,7 +222,6 @@ export function useActivityPageModel() {
     undo,
     expenses,
     settlements,
-    schedules,
     filter,
     setFilter,
     loading,

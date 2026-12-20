@@ -292,6 +292,8 @@ export function useFriendsPageModel({
       return <span className="text-xs text-[var(--bm-text-muted)]">Settled</span>;
     }
 
+    const positivePrefix = "Owes you";
+    const negativePrefix = "You owe";
     const formatted = formatSignedMultiCurrency({
       entries: matches
         .filter((entry) => entry.totalMinor !== 0)
@@ -301,23 +303,44 @@ export function useFriendsPageModel({
         })),
       displayCurrency: account.defaultCurrency,
       snapshot: rateInfo,
-      positivePrefix: "Owes you",
-      negativePrefix: "You owe",
+      positivePrefix,
+      negativePrefix,
     });
     if (!formatted) {
       return <span className="text-xs text-[var(--bm-text-muted)]">Settled</span>;
     }
+    const toneClass =
+      formatted.tone === "positive"
+        ? "text-[var(--bm-positive)]"
+        : formatted.tone === "negative"
+          ? "text-[var(--bm-negative)]"
+          : "text-[var(--bm-text-muted)]";
+    const parts = (() => {
+      if (formatted.text.includes(" · ")) return null;
+      if (formatted.text.startsWith(`${positivePrefix} `)) {
+        return {
+          prefix: `${positivePrefix} `,
+          amount: formatted.text.slice(positivePrefix.length + 1),
+        };
+      }
+      if (formatted.text.startsWith(`${negativePrefix} `)) {
+        return {
+          prefix: `${negativePrefix} `,
+          amount: formatted.text.slice(negativePrefix.length + 1),
+        };
+      }
+      return null;
+    })();
     return (
-      <span
-        className={`text-xs font-semibold ${
-          formatted.tone === "positive"
-            ? "text-[var(--bm-positive)]"
-            : formatted.tone === "negative"
-              ? "text-[var(--bm-negative)]"
-              : "text-[var(--bm-text-muted)]"
-        }`}
-      >
-        {formatted.text}
+      <span className="text-xs font-semibold">
+        {parts ? (
+          <>
+            <span>{parts.prefix}</span>
+            <span className={toneClass}>{parts.amount}</span>
+          </>
+        ) : (
+          <span className={toneClass}>{formatted.text}</span>
+        )}
       </span>
     );
   }

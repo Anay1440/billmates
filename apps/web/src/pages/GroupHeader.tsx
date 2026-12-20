@@ -2,6 +2,7 @@ import { Archive, ArchiveRestore, LogOut, Plus, Settings2 } from "lucide-react";
 import { ActionIcon, IconButton } from "../common/ActionButton";
 import { formatGroupSubtitle } from "../common/personalGroup";
 import { UserAvatar } from "../common/UserAvatar";
+import { RecurringSchedulesCard } from "../components/RecurringSchedulesCard";
 import { GroupBalances } from "./GroupBalances";
 import { GroupImportExport } from "./GroupImportExport";
 import { GroupMembers } from "./GroupMembers";
@@ -17,6 +18,7 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
     isPersonalGroup,
     isActiveMember,
     members,
+    groupSchedules,
     resumableImportJob,
     settingsOpen,
     settingsSection,
@@ -153,6 +155,20 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
       {((settingsOpen && settingsSection === "members" && !isPersonalGroup) || !isActiveMember) && (
         <GroupMembers model={model} />
       )}
+      {settingsOpen && settingsSection === "recurring" ? (
+        <RecurringSchedulesCard
+          schedules={groupSchedules}
+          canManage={isActiveMember}
+          groupArchived={selectedGroup.archived}
+          onEdit={(sched) =>
+            openAddExpense({
+              groupId: isPersonalGroup ? null : selectedGroup.groupId,
+              scopeType: isPersonalGroup ? "personal" : "group",
+              editingSchedule: sched,
+            })
+          }
+        />
+      ) : null}
       {settingsOpen && settingsSection === "import-export" && !isPersonalGroup ? (
         <GroupImportExport
           key={selectedGroup.groupId}

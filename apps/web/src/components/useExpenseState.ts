@@ -6,6 +6,7 @@ import {
   type GroupMember,
   type GroupSummary,
   type GuestRecord,
+  type RecurringExpenseRecord,
   type ScopeType,
   type SplitMethod,
 } from "@billmates/schemas";
@@ -32,6 +33,7 @@ export function useExpenseState({
   initialCounterpartyId,
   editingExpense,
   editingDraft,
+  editingSchedule,
   onClose,
   onSaved,
 }: {
@@ -49,6 +51,7 @@ export function useExpenseState({
   initialCounterpartyId?: string | null;
   editingExpense?: ExpenseRecord | null;
   editingDraft?: PendingExpenseDraft | null;
+  editingSchedule?: RecurringExpenseRecord | null;
   onClose: () => void;
   onSaved?: () => void;
 }) {
@@ -57,6 +60,9 @@ export function useExpenseState({
     createExpense,
     editExpense,
     createSchedule,
+    updateSchedule,
+    pauseSchedule,
+    resumeSchedule,
     createAttachmentUpload,
     deleteAttachment,
   } = useAuth();
@@ -124,6 +130,7 @@ export function useExpenseState({
   const [repeatTimeZone, setRepeatTimeZone] = useState(
     () => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
   );
+  const [schedulePaused, setSchedulePaused] = useState(false);
   const [selectedFiles, setSelectedFiles] = useState<SelectedReceiptFile[]>([]);
   const [existingAttachments, setExistingAttachments] = useState<ExpenseAttachmentRecord[]>([]);
   const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
@@ -178,12 +185,16 @@ export function useExpenseState({
     initialCounterpartyId,
     editingExpense,
     editingDraft,
+    editingSchedule,
     onClose,
     onSaved,
     firebaseUser,
     createExpense,
     editExpense,
     createSchedule,
+    updateSchedule,
+    pauseSchedule,
+    resumeSchedule,
     createAttachmentUpload,
     deleteAttachment,
     isOnline,
@@ -252,6 +263,8 @@ export function useExpenseState({
     setRepeatEndDate,
     repeatTimeZone,
     setRepeatTimeZone,
+    schedulePaused,
+    setSchedulePaused,
     selectedFiles,
     setSelectedFiles,
     existingAttachments,

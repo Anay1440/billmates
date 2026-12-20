@@ -8,6 +8,7 @@ import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
   const {
     editingExpense,
+    editingSchedule,
     repeatEnabled,
     setRepeatEnabled,
     repeatFrequency,
@@ -30,20 +31,27 @@ export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
   } = model;
   return (
     <div className="space-y-3 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-4">
-      {!editingExpense ? (
+      {!editingExpense || editingSchedule ? (
         <div className="space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+          {!editingSchedule ? (
+            <div className="flex items-center justify-between">
+              <span className="inline-flex items-center gap-1.5 text-xs font-semibold">
+                <Repeat size={14} aria-hidden="true" />
+                <span>Repeat expense</span>
+              </span>
+              <Switch
+                aria-label="Repeat expense"
+                checked={repeatEnabled}
+                onCheckedChange={setRepeatEnabled}
+              />
+            </div>
+          ) : (
+            <div className="flex items-center gap-1.5 text-xs font-semibold">
               <Repeat size={14} aria-hidden="true" />
-              <span>Repeat expense</span>
-            </span>
-            <Switch
-              aria-label="Repeat expense"
-              checked={repeatEnabled}
-              onCheckedChange={setRepeatEnabled}
-            />
-          </div>
-          {repeatEnabled ? (
+              <span>Repeat schedule</span>
+            </div>
+          )}
+          {repeatEnabled || editingSchedule ? (
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <label
@@ -71,13 +79,23 @@ export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
                 >
                   First date
                 </label>
-                <DatePicker
-                  id="repeat-first-date"
-
-                  value={repeatFirstDate}
-                  onValueChange={setRepeatFirstDate}
-                  className="mt-1 w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-3 py-2 text-xs"
-                />
+                {editingSchedule ? (
+                  <input
+                    id="repeat-first-date"
+                    type="text"
+                    readOnly
+                    disabled
+                    value={repeatFirstDate}
+                    className="mt-1 w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-subtle)] px-3 py-2 text-xs text-[var(--bm-text-muted)]"
+                  />
+                ) : (
+                  <DatePicker
+                    id="repeat-first-date"
+                    value={repeatFirstDate}
+                    onValueChange={setRepeatFirstDate}
+                    className="mt-1 w-full rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-3 py-2 text-xs"
+                  />
+                )}
               </div>
               <div>
                 <label
@@ -124,6 +142,7 @@ export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
         </div>
       ) : null}
 
+      {!editingSchedule ? (
       <div className="border-t border-[var(--bm-border)] pt-3 space-y-2.5">
         <label htmlFor="sheet-receipts" className="flex items-center gap-1.5 text-xs font-semibold">
           <Paperclip size={14} aria-hidden="true" />
@@ -209,6 +228,7 @@ export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
           className="block w-full text-xs text-[var(--bm-text-muted)] file:mr-3 file:rounded-xl file:border file:border-[var(--bm-border)] file:bg-[var(--bm-surface-elevated)] file:px-3 file:py-1.5 file:text-xs file:font-semibold"
         />
       </div>
+      ) : null}
     </div>
   );
 }

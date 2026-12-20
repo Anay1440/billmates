@@ -21,7 +21,7 @@ import { resolveGroupView } from "../utils/groupView";
 import { DEFAULT_LEDGER_FILTERS, type LedgerFilters } from "../common/ledgerEntries";
 import { PendingMember } from "./GroupsPageShared";
 
-export type GroupSettingsSection = "settings" | "members" | "import-export";
+export type GroupSettingsSection = "settings" | "members" | "import-export" | "recurring";
 
 export function useGroupState({
   settings = false,
@@ -98,7 +98,9 @@ export function useGroupState({
 
   const settingsOpen = settings && isActiveMember;
   const activeSettingsSection: GroupSettingsSection =
-    settingsOpen && !isPersonalGroup ? settingsSection : "settings";
+    settingsOpen && (!isPersonalGroup || settingsSection === "recurring")
+      ? settingsSection
+      : "settings";
   const [editName, setEditName] = useState("");
   const [editCurrency, setEditCurrency] = useState<CurrencyCode>(account.defaultCurrency);
   const [editSimplifyDebts, setEditSimplifyDebts] = useState(true);

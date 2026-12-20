@@ -47,11 +47,19 @@ export default function AuthenticatedApp() {
               path="groups/:groupId/settings/import-export"
               element={<GroupsPage settings settingsSection="import-export" />}
             />
+            <Route
+              path="groups/:groupId/settings/recurring"
+              element={<GroupsPage settings settingsSection="recurring" />}
+            />
             <Route path="friends/add" element={<FriendsPage adding />} />
             <Route path="friends/:friendUid" element={<FriendsPage />} />
             <Route
               path="friends/:friendUid/settings"
               element={<FriendsPage settings />}
+            />
+            <Route
+              path="friends/:friendUid/settings/recurring"
+              element={<FriendsPage settings settingsSection="recurring" />}
             />
             <Route path="friends" element={<FriendsPage />} />
             <Route path="activity" element={<ActivityPage />} />

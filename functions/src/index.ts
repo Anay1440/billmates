@@ -45,6 +45,7 @@ export {
 } from "./api/mcp";
 export {
   createSchedule,
+  deleteSchedule,
   endSchedule,
   pauseSchedule,
   resumeSchedule,

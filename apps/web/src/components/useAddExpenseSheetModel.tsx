@@ -14,6 +14,7 @@ export function useAddExpenseSheetModel(props: Parameters<typeof useExpenseState
   const {
     accountUid,
     editingExpense,
+    editingSchedule,
     scopeType,
     expenseDate,
     splitMethod,
@@ -90,7 +91,7 @@ export function useAddExpenseSheetModel(props: Parameters<typeof useExpenseState
           {
             name: "Extras" as const,
             icon: Paperclip,
-            label: editingExpense ? "Receipts" : "Receipts & repeat",
+            label: editingSchedule ? "Repeat" : editingExpense ? "Receipts" : "Receipts & repeat",
             note: extraNotes.join(" · ") || "Optional",
           },
         ]

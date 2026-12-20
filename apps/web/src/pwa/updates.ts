@@ -8,6 +8,8 @@ type Status =
   | "failed"
   | "ready"
   | "applying"
+  | "slow"
+  | "stalled"
   | "retry"
   | "reload";
 const listeners = new Set<() => void>();
@@ -30,8 +32,12 @@ export function useUpdateStatus() {
   return useSyncExternalStore(subscribe, () => status);
 }
 
+export function isApplying(value: Status) {
+  return value === "applying" || value === "slow";
+}
+
 function inspect() {
-  if (!registration || status === "applying" || status === "reload") return;
+  if (!registration || isApplying(status) || status === "reload") return;
   if (registration.waiting && registration.active) publish("ready");
   else if (registration.installing) publish("checking");
   else publish(navigator.onLine ? "current" : "offline");
@@ -50,8 +56,12 @@ function watchInstall() {
   });
 }
 
+function updateInProgress() {
+  return status === "checking" || isApplying(status) || status === "reload";
+}
+
 export async function checkForUpdates() {
-  if (["checking", "applying", "reload"].includes(status)) return;
+  if (updateInProgress()) return;
   if (registration?.waiting && registration.active) return inspect();
   if (registration && !navigator.onLine) return publish("offline");
   lastCheck = Date.now();
@@ -81,15 +91,20 @@ function editorOpen() {
 export function applyUpdate() {
   if (editorOpen()) return;
   if (status === "reload") return window.location.reload();
-  if (status !== "ready" && status !== "retry") return;
+  if (status !== "ready" && status !== "retry" && status !== "stalled") return;
   const waiting = registration?.waiting;
   if (!waiting) return inspect();
   publish("applying");
   try {
     waiting.postMessage({ type: "SKIP_WAITING" });
     activationTimer = window.setTimeout(() => {
-      if (status === "applying") publish("retry");
-    }, 15000);
+      // In-flight requests can keep the old worker alive after SKIP_WAITING.
+      publish("slow");
+      activationTimer = window.setTimeout(() => {
+        // Stop automatic reloads once the user can retry.
+        publish("stalled");
+      }, 45_000);
+    }, 15_000);
   } catch {
     publish("retry");
   }
@@ -102,10 +117,10 @@ export function startUpdates() {
     const previous = controller;
     controller = navigator.serviceWorker.controller;
     if (!controller || previous === controller) return;
-    if (!previous && status !== "applying") return inspect();
+    const requested = isApplying(status);
+    if (!previous && !requested) return inspect();
     // Another tab can activate the worker. Only reload the consenting tab.
     window.clearTimeout(activationTimer);
-    const requested = status === "applying";
     publish("reload");
     if (requested && !editorOpen()) window.location.reload();
   });

@@ -16,6 +16,7 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
     initialCounterpartyId,
     editingExpense,
     editingDraft,
+    editingSchedule,
     setPanel,
     setScopeType,
     setSelectedGroupId,
@@ -43,6 +44,8 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
     setRepeatFrequency,
     setRepeatFirstDate,
     setRepeatEndDate,
+    setRepeatTimeZone,
+    setSchedulePaused,
     setSelectedFiles,
     setRetryKey,
     setError,
@@ -59,6 +62,7 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
       accountUid,
       editingExpense?.expenseId,
       editingDraft?.localId,
+      editingSchedule?.scheduleId,
       initialScopeType,
       initialGroupId,
       initialCounterpartyId,
@@ -170,6 +174,87 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
         setTipInput("0");
       }
       setRepeatEnabled(false);
+      setSelectedFiles([]);
+      return;
+    }
+
+    if (editingSchedule) {
+      setScopeType(editingSchedule.scopeType);
+      setSelectedGroupId(editingSchedule.groupId ?? "");
+      setDescription(editingSchedule.description);
+      setCurrency(editingSchedule.currency);
+      setAmount(formatMinorInput(editingSchedule.amountMinor, editingSchedule.currency));
+      setCategory(editingSchedule.category || "General");
+      setCustomCategoryInput("");
+      setTagsInput(editingSchedule.tags.join(", "));
+      setSplitMethod(editingSchedule.splitMethod);
+
+      const contribs = editingSchedule.contributions ?? [];
+      setMultiPayer(contribs.length > 1);
+      setPayerId(editingSchedule.payerId ?? contribs[0]?.personId ?? accountUid);
+      setContributionsInput(
+        Object.fromEntries(
+          contribs.map((c) => [c.personId, formatMinorInput(c.paidMinor, editingSchedule.currency)]),
+        ),
+      );
+      setParticipantIds(
+        editingSchedule.splitMethod === "equal" && editingSchedule.equalShareIds?.length
+          ? editingSchedule.equalShareIds
+          : editingSchedule.participantIds,
+      );
+      setStandaloneFriendIds(
+        editingSchedule.scopeType === "standalone"
+          ? Array.from(new Set(editingSchedule.participantIds.filter((id) => id !== accountUid)))
+          : [],
+      );
+      setExactInput(
+        Object.fromEntries(
+          (editingSchedule.exactShares ?? []).map((row) => [
+            row.personId,
+            formatMinorInput(row.shareMinor, editingSchedule.currency),
+          ]),
+        ),
+      );
+      setPercentInput(
+        Object.fromEntries(
+          (editingSchedule.percentageShares ?? []).map((row) => [row.personId, String(row.percent)]),
+        ),
+      );
+      setWeightInput(
+        Object.fromEntries(
+          (editingSchedule.weightedShares ?? []).map((row) => [row.personId, String(row.weight)]),
+        ),
+      );
+      if (editingSchedule.splitMethod === "itemized" && editingSchedule.itemized) {
+        setItems(
+          editingSchedule.itemized.items.map((it, idx) => ({
+            key: `sched_item_${idx}`,
+            description: it.description ?? "",
+            amount: formatMinorInput(it.amountMinor, editingSchedule.currency),
+            participantIds: it.participantIds,
+          })),
+        );
+        setDiscountInput(
+          formatMinorInput(editingSchedule.itemized.discountMinor ?? 0, editingSchedule.currency),
+        );
+        setTaxInput(
+          formatMinorInput(editingSchedule.itemized.taxMinor ?? 0, editingSchedule.currency),
+        );
+        setTipInput(
+          formatMinorInput(editingSchedule.itemized.tipMinor ?? 0, editingSchedule.currency),
+        );
+      } else {
+        setItems([]);
+        setDiscountInput("0");
+        setTaxInput("0");
+        setTipInput("0");
+      }
+      setRepeatEnabled(true);
+      setRepeatFrequency(editingSchedule.frequency);
+      setRepeatFirstDate(editingSchedule.anchorDate);
+      setRepeatEndDate(editingSchedule.endDate ?? "");
+      setRepeatTimeZone(editingSchedule.timeZone);
+      setSchedulePaused(editingSchedule.status === "paused");
       setSelectedFiles([]);
       return;
     }
@@ -289,6 +374,7 @@ export function useExpenseReset(state: ReturnType<typeof useExpenseState>) {
     open,
     editingExpense,
     editingDraft,
+    editingSchedule,
     initialGroupId,
     initialScopeType,
     initialCounterpartyId,
