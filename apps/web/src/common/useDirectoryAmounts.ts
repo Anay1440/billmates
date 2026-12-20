@@ -10,7 +10,7 @@ import { isActiveGroupMember } from "./groupFilters";
 import { isPersonalGroupId } from "./personalGroup";
 import { directGroupAmounts, isViewerBalance } from "./viewerBalances";
 
-export function usesDirectPairs(group: GroupSummary, uid: string) {
+function usesDirectPairs(group: GroupSummary, uid: string) {
   return !group.simplifyDebts || !isActiveGroupMember(group, uid);
 }
 
@@ -18,8 +18,8 @@ function directoryKey(collectionName: string, id: string) {
   return "directory_" + collectionName + "_" + id;
 }
 
-// Only subscribe for visible shared groups. Home already listens for net balances.
-export function useDirectoryAmounts(groups: readonly GroupSummary[], home: boolean) {
+// Only subscribe for visible shared groups.
+export function useDirectoryAmounts(groups: readonly GroupSummary[]) {
   const {
     account: { uid, claimedGuestIds },
     preview,
@@ -28,12 +28,10 @@ export function useDirectoryAmounts(groups: readonly GroupSummary[], home: boole
   const [amounts, setAmounts] = useState(new Map<string, CurrencySignedAmount[]>());
   const visible = groups.filter((group) => !isPersonalGroupId(group.groupId));
   const groupKey = JSON.stringify({
-    balances: home
-      ? []
-      : visible
-          .filter((g) => !usesDirectPairs(g, uid))
-          .map((g) => g.groupId)
-          .sort(),
+    balances: visible
+      .filter((g) => !usesDirectPairs(g, uid))
+      .map((g) => g.groupId)
+      .sort(),
     pairBalances: visible
       .filter((g) => usesDirectPairs(g, uid))
       .map((g) => g.groupId)

@@ -40,8 +40,8 @@ export function FriendLedgerHeader({
   } = model;
 
   const balances = getFriendBalances(friend.uid);
-  const positivePrefix = `${friend.displayName} owes you`;
-  const negativePrefix = `You owe ${friend.displayName}`;
+  const positivePrefix = "Owes you";
+  const negativePrefix = "You owe";
   const overallFormatted = formatSignedMultiCurrency({
     entries: balances
       .filter((entry) => entry.totalMinor !== 0)
@@ -206,8 +206,8 @@ export function FriendLedgerHeader({
 
           {hasObligation ? (
             <IconButton
-              label="Record repayment"
-              showLabelOnDesktop
+              label="Settle"
+              showLabel
               icon={Banknote}
               size={16}
               onClick={() =>

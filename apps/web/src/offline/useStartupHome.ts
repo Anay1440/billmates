@@ -1,6 +1,5 @@
 import {
   balanceRecordSchema,
-  expenseSchema,
   groupSummarySchema,
   userAccountSchema,
 } from "@billmates/schemas";
@@ -52,7 +51,6 @@ export function parseHomeSnapshot(
   profile: unknown,
   groups: unknown,
   balances: unknown,
-  expenses: unknown,
 ) {
   const account = userAccountSchema.safeParse(profile);
   if (
@@ -63,22 +61,19 @@ export function parseHomeSnapshot(
     return null;
   const savedGroups = groupSummarySchema.array().safeParse(groups);
   const savedBalances = balanceRecordSchema.array().safeParse(balances);
-  const recent = expenseSchema.array().safeParse(expenses);
-  if (!savedGroups.success || !savedBalances.success || !recent.success)
+  if (!savedGroups.success || !savedBalances.success)
     return null;
   if (
     savedGroups.data.some((group) => !group.memberUids.includes(uid)) ||
     savedBalances.data.some(
       (balance) => !balance.authorizedUids.includes(uid),
-    ) ||
-    recent.data.some((expense) => !expense.authorizedUids.includes(uid))
+    )
   )
     return null;
   return {
     account: account.data,
     groups: savedGroups.data,
     balances: savedBalances.data,
-    expenses: recent.data,
   };
 }
 
@@ -87,8 +82,8 @@ export type StartupHome = NonNullable<ReturnType<typeof parseHomeSnapshot>>;
 async function readHome() {
   const uid = await persistedUid();
   if (!uid) return null;
-  const [account, groups, balances, expenses] = await Promise.all(
-    ["account", "groups", "home_balances", "home_recent_expenses"].map((key) =>
+  const [account, groups, balances] = await Promise.all(
+    ["account", "groups", "home_balances"].map((key) =>
       loadUserSnapshot<unknown>(uid, key),
     ),
   );
@@ -97,7 +92,6 @@ async function readHome() {
     account?.data,
     groups?.data,
     balances?.data,
-    expenses?.data,
   );
 }
 

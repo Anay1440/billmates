@@ -50,7 +50,7 @@ export function GroupBalances({ model }: { model: GroupsPageModel }) {
           {canRecordRepayment ? (
             <IconButton
               label="Settle"
-              showLabelOnDesktop
+              showLabel
               icon={Banknote}
               size={16}
               onClick={() => setSettleOpen(true)}

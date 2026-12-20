@@ -51,7 +51,7 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await waitForOverlayDismissal(page);
   // 2. Ensure service worker & Dexie snapshots are ready, then go offline and save an expense.
   await page.goto("/app/home");
-  await expect(page.getByText("Offline Trip")).toBeVisible();
+  await expect(page.getByText("Overall balance")).toBeVisible();
   await page.evaluate(async () => {
     if ("serviceWorker" in navigator) {
       await navigator.serviceWorker.ready;
@@ -61,7 +61,7 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
     !(await page.evaluate(() => Boolean(navigator.serviceWorker?.controller)))
   ) {
     await page.reload();
-    await expect(page.getByText("Offline Trip")).toBeVisible();
+    await expect(page.getByText("Overall balance")).toBeVisible();
   }
   await context.setOffline(true);
 

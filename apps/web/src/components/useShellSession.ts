@@ -47,9 +47,11 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
   const triggerRef = useRef<HTMLElement | null>(null);
   const onCancelRef = useRef<(() => void) | null>(null);
 
+  const accountUid = account?.uid;
+  const previewUid = startup?.account.uid;
   useEffect(() => {
     // SessionShell is keyed by UID, so the preview survives confirmation only for that user.
-    const uid = account?.uid ?? startup?.account.uid;
+    const uid = accountUid ?? previewUid;
     if (!uid) return;
     let cancelled = false;
     // A delayed IndexedDB read must never replace a newer Firestore snapshot.
@@ -69,24 +71,24 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
       if (!received.has("Guests") && cachedGuests?.data) setGuests(cachedGuests.data);
     })();
 
-    if (!account) return () => { cancelled = true; };
+    if (!accountUid) return () => { cancelled = true; };
     const { db } = getServices();
 
     const groupsQuery = query(
       collection(db, "groups"),
-      where("memberUids", "array-contains", account.uid),
+      where("memberUids", "array-contains", accountUid),
       orderBy("updatedAt", "desc"),
       limit(50),
     );
     const friendsQuery = query(
       collection(db, "friendships"),
-      where("pairUids", "array-contains", account.uid),
+      where("pairUids", "array-contains", accountUid),
       orderBy("updatedAt", "desc"),
       limit(100),
     );
     const guestsQuery = query(
       collection(db, "guests"),
-      where("createdBy", "==", account.uid),
+      where("createdBy", "==", accountUid),
       orderBy("createdAt", "desc"),
       limit(100),
     );
@@ -143,7 +145,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
       unsubFriends();
       unsubGuests();
     };
-  }, [account, startup, recordSnapshot]);
+  }, [accountUid, previewUid, recordSnapshot]);
 
   const openAddExpense = useCallback(
     (groupIdOrOptions: string | null | AddExpenseLaunchOptions = null, trigger?: HTMLElement | null) => {

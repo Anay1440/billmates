@@ -241,6 +241,34 @@
           "arrayConfig": "CONTAINS"
         },
         {
+          "fieldPath": "uid",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "balances",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "authorizedUids",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "personId",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "balances",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "authorizedUids",
+          "arrayConfig": "CONTAINS"
+        },
+        {
           "fieldPath": "groupId",
           "order": "ASCENDING"
         }
@@ -270,6 +298,34 @@
         },
         {
           "fieldPath": "scopeId",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pairBalances",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "authorizedUids",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "personLow",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pairBalances",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "authorizedUids",
+          "arrayConfig": "CONTAINS"
+        },
+        {
+          "fieldPath": "personHigh",
           "order": "ASCENDING"
         }
       ]

@@ -7,6 +7,8 @@ import {
   type RulesTestEnvironment,
 } from "@firebase/rules-unit-testing";
 import {
+  and,
+  or,
   collection,
   doc,
   getDoc,
@@ -488,6 +490,15 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
       priyaBalSnap.docs.find((d) => d.data().personId === priya.uid)?.data()
         .netMinor,
     ).toBe(-30000);
+
+    const homeBalances = await assertSucceeds(getDocs(query(
+      collection(priyaDb, "balances"),
+      and(
+        where("authorizedUids", "array-contains", priya.uid),
+        or(where("uid", "==", priya.uid), where("personId", "in", [priya.uid, "unlinked-guest"])),
+      ),
+    )));
+    expect(homeBalances.docs.map((row) => row.data().netMinor)).toEqual([-30000]);
 
     // Outsider cannot read expense, revision or balances.
     const outsiderDb = env

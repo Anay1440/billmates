@@ -180,10 +180,11 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
 
   // 4. Visit Home and confirm USD balance stays separate without cluttered helper text.
   await page.goto("/app/home");
+  await page.getByText("Balance details").click();
   const trip = page.getByRole("link", { name: /Migration Trip/ });
   await expect(trip).toContainText("You are owed $50");
   await checkAmount(trip, "$50", "positive");
-  await checkAmount(page.getByRole("button", { name: /Hotel Booking/ }), "$50", "positive");
+  await expect(page.getByRole("button", { name: /Hotel Booking/ })).toHaveCount(0);
   await expect(
     page.getByText(/Estimated combined total \(informational only\)|Combined estimate unavailable/),
   ).toHaveCount(0);

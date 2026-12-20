@@ -27,6 +27,8 @@ The [product decisions](product.md) require precomputed balances updated transac
 
 The web app center-crops JPEG, PNG or WebP files up to 10 MB. The authenticated `setPicture` Function validates and re-encodes 128 × 128 JPEG pixels. It writes a thumbnail data URL or null to the caller’s account and discoverable profile together, or to an active group after a membership check. Retry digests live under `users/{uid}/pictureOperations/{retryKey}` and are removed during account deletion. Original files are never uploaded.
 
+Friends queries pairBalances with authorizedUids containing the account UID and either personLow or personHigh matching the account or a claimed guest. Each side has its own composite index with authorizedUids. Batch 15 distinct identities per listener to stay within 30 disjunctions. Wait for all batches before showing totals and discard pairs between two identities of the same account. If an index is still building, use one authorized listener with local filtering until the next subscription. Group views retain access to the full group breakdown.
+
 Friend lists and expense views resolve current profile pictures in batches of up to 30 visible account IDs. New friendship records and expense revisions do not copy uploaded pictures.
 
 ## Updating balances

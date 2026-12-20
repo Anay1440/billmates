@@ -31,6 +31,7 @@ export function ActionIcon({
 export function IconButton({
   label,
   desktopLabel,
+  showLabel = false,
   showLabelOnDesktop = false,
   icon,
   loading = false,
@@ -43,6 +44,7 @@ export function IconButton({
 }: Omit<ButtonHTMLAttributes<HTMLButtonElement>, "children" | "aria-label" | "title"> & {
   label: string;
   desktopLabel?: string;
+  showLabel?: boolean;
   showLabelOnDesktop?: boolean;
   icon: LucideIcon;
   loading?: boolean;
@@ -57,9 +59,11 @@ export function IconButton({
         : variant === "soft"
           ? "bg-[var(--bm-accent-soft)] text-[var(--bm-accent)] hover:opacity-90"
           : "border border-[var(--bm-border)] text-[var(--bm-text)] hover:bg-[var(--bm-surface-subtle)]";
-  const layoutClasses = showLabelOnDesktop
-    ? "w-9 gap-1.5 md:w-auto md:px-3 md:text-xs md:font-semibold"
-    : "w-9";
+  const layoutClasses = showLabel
+    ? "gap-1.5 px-3 text-xs font-semibold"
+    : showLabelOnDesktop
+      ? "w-9 gap-1.5 md:w-auto md:px-3 md:text-xs md:font-semibold"
+      : "w-9";
 
   return (
     <button
@@ -72,7 +76,9 @@ export function IconButton({
       {...rest}
     >
       <ActionIcon icon={icon} loading={loading} size={size} />
-      {showLabelOnDesktop ? (
+      {showLabel ? (
+        <span className="whitespace-nowrap">{desktopLabel ?? label}</span>
+      ) : showLabelOnDesktop ? (
         <span className="hidden md:inline whitespace-nowrap">{desktopLabel ?? label}</span>
       ) : null}
     </button>

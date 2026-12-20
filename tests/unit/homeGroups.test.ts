@@ -1,48 +1,6 @@
+import { balanceDestinations } from "../../apps/web/src/pages/balanceDestinations";
 import { describe, expect, it } from "vitest";
-import { recentActiveExpenses } from "../../apps/web/src/common/ledgerEntries";
 import { directGroupAmounts, isViewerBalance } from "../../apps/web/src/common/viewerBalances";
-
-describe("Home recent expenses", () => {
-  it("sorts active rows by instant with a creation-time tie break before taking ten", () => {
-    const older = Array.from({ length: 10 }, (_, id) => ({
-      id,
-      status: "active" as const,
-      expenseDate: "2026-04-10T10:00:00Z",
-      createdAt: "2026-05-01T00:00:00Z",
-    }));
-    const rows = [
-      ...older,
-      {
-        id: 10,
-        status: "active" as const,
-        expenseDate: "2026-04-10T17:00:00+05:30",
-        createdAt: "2026-04-10T10:00:00Z",
-      },
-      {
-        id: 11,
-        status: "active" as const,
-        expenseDate: "2026-04-10T11:30:00Z",
-        createdAt: "2026-04-10T12:00:00Z",
-      },
-      {
-        id: 12,
-        status: "active" as const,
-        expenseDate: "2026-04-10T12:00:00Z",
-        createdAt: "2026-04-10T09:00:00Z",
-      },
-      {
-        id: 13,
-        status: "deleted" as const,
-        expenseDate: "2026-04-11T08:00:00Z",
-        createdAt: "2026-04-11T08:00:00Z",
-      },
-    ];
-    const recent = recentActiveExpenses(rows);
-    expect(recent).toHaveLength(10);
-    expect(recent.slice(0, 3).map((row) => row.id)).toEqual([12, 11, 10]);
-    expect(rows[0]?.id).toBe(0);
-  });
-});
 
 describe("viewer group balances", () => {
   const viewer = { uid: "me", claimedGuestIds: ["guest"] };
@@ -74,4 +32,28 @@ describe("viewer group balances", () => {
       { currency: "USD", amountMinor: 30 },
     ]);
   });
+});
+
+it("links standalone balances by either person's claimed identity and skips pending friends", () => {
+  const me = { uid: "me", displayName: "Sam", username: "sam", avatarUrl: null };
+  const friend = { ...me, uid: "alex", displayName: "Alex" };
+  const { people, groupLinks } = balanceDestinations({
+    account: { uid: "me", claimedGuestIds: ["old"] },
+    groups: [{ groupId: "trip", name: "Weekend" }],
+    friends: [
+      { status: "accepted", senderUid: "alex", senderProfile: friend, recipientProfile: me },
+      { status: "pending", senderUid: "me", senderProfile: me, recipientProfile: { ...friend, uid: "new" } },
+    ],
+    guests: [
+      { guestId: "alias", displayName: "A", claimedByUid: "alex" },
+      { guestId: "guest", displayName: "Dev", claimedByUid: null },
+      { guestId: "former", displayName: "Lee", claimedByUid: "new" },
+    ],
+  });
+  expect(groupLinks.get("trip")).toEqual({ name: "Weekend", to: "/app/groups/trip" });
+  expect(people.get("standalone_alex__me")).toEqual({ name: "Alex", to: "/app/friends/alex" });
+  expect(people.get("standalone_alias__old")).toEqual(people.get("standalone_alex__me"));
+  expect(people.get("standalone_guest__me")).toEqual({ name: "Dev", to: "/app/friends?tab=guests" });
+  expect(people.get("standalone_former__me")?.to).toBe("/app/activity");
+  expect(people.has("standalone_me__new")).toBe(false);
 });

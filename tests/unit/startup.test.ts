@@ -26,11 +26,11 @@ test("refresh continues across cached profile restoration until Firestore resolv
 });
 
 test("a complete Home cache may contain empty lists", () => {
-  expect(parseHomeSnapshot("a", profile, [], [], [])?.account.uid).toBe("a");
+  expect(parseHomeSnapshot("a", profile, [], [])?.account.uid).toBe("a");
 });
 
 test("cached startup ends immediately on sign-out or a different verified user", () => {
-  const saved = parseHomeSnapshot("a", profile, [], [], []);
+  const saved = parseHomeSnapshot("a", profile, [], []);
   expect(selectStartupHome(saved, true, undefined)).toBe(saved);
   expect(selectStartupHome(saved, false, "a")).toBe(saved);
   expect(selectStartupHome(saved, false, "b")).toBeNull();
@@ -38,16 +38,15 @@ test("cached startup ends immediately on sign-out or a different verified user",
 });
 
 test("startup skips a different or closing account and incomplete or malformed data", () => {
-  expect(parseHomeSnapshot("b", profile, [], [], [])).toBeNull();
+  expect(parseHomeSnapshot("b", profile, [], [])).toBeNull();
   expect(
     parseHomeSnapshot(
       "a",
       { ...profile, accountStatus: "closing" },
       [],
       [],
-      [],
     ),
   ).toBeNull();
-  expect(parseHomeSnapshot("a", profile, [], undefined, [])).toBeNull();
-  expect(parseHomeSnapshot("a", profile, [], [], [{}])).toBeNull();
+  expect(parseHomeSnapshot("a", profile, [], undefined)).toBeNull();
+  expect(parseHomeSnapshot("a", profile, [], [{}])).toBeNull();
 });

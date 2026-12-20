@@ -1,11 +1,11 @@
 import { BalanceText } from "../common/BalanceText";
 import {
-  pairBalanceRecordSchema,
   type GroupMemberInput,
   type GuestRecord,
   type PairBalanceRecord,
 } from "@billmates/schemas";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { collection } from "firebase/firestore";
+import { subscribeFriendPairs } from "./friendPairQueries";
 import { useEffect, useState, type FormEvent } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { formatSignedMultiCurrency } from "../common/multiCurrency";
@@ -97,24 +97,17 @@ export function useFriendsPageModel({
     if (tabParam) setFriendFilter(tabParam);
   }, [tabParam]);
 
+  const claims = JSON.stringify(account.claimedGuestIds);
   useEffect(() => {
     if (adding) return;
     setBalancesLoading(true);
     setBalancesError(null);
     const { db } = getServices();
-    const pairQ = query(
+    return subscribeFriendPairs(
       collection(db, "pairBalances"),
-      where("authorizedUids", "array-contains", account.uid),
-    );
-    return onSnapshot(
-      pairQ,
-      (snap) => {
-        if (snap.metadata.fromCache && snap.empty) return;
-        const loaded: PairBalanceRecord[] = [];
-        for (const docSnap of snap.docs) {
-          const parsed = pairBalanceRecordSchema.safeParse(docSnap.data());
-          if (parsed.success) loaded.push(parsed.data);
-        }
+      account.uid,
+      JSON.parse(claims),
+      (loaded) => {
         setPairBalances(loaded);
         setBalancesLoading(false);
         setBalancesError(null);
@@ -124,7 +117,7 @@ export function useFriendsPageModel({
         setBalancesLoading(false);
       },
     );
-  }, [account.uid, adding]);
+  }, [account.uid, claims, adding]);
 
   async function handleAddFriend(member: GroupMemberInput) {
     setError(null);

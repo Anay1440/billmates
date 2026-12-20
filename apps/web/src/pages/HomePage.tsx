@@ -2,11 +2,9 @@ import { formatMinorUnits } from "@billmates/core";
 import { AmountText, balanceColor } from "../common/BalanceText";
 import { ArrowRight, Plus, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router";
-import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { PendingDraftsList } from "../components/PendingDraftsList";
-import { HomeGroups } from "./HomeGroups";
 import { UpdateBanner } from "../pwa/UpdateControls";
-import { RecentExpenses } from "./RecentExpenses";
+import { BalanceDetails } from "./BalanceDetails";
 import { useHomePageModel } from "./useHomePageModel";
 
 export function HomePage() {
@@ -20,12 +18,10 @@ export function HomePage() {
     syncNow,
     retryNeedsReviewDraft,
     discardDraft,
-    inspectedExpense,
-    setInspectedExpense,
+    balances,
     overallNetFormatted,
     overallOweSum,
     overallOwedSum,
-    inspectedGroup,
   } = model;
   const estimate = overallNetFormatted?.approxNetMinor;
   return (
@@ -78,6 +74,7 @@ export function HomePage() {
             <span className="font-medium"><AmountText text={overallOwedSum.text} owes={false} /></span>
           </p>
         </div>
+        <BalanceDetails balances={balances} />
       </section>
 
       {/* Quick actions */}
@@ -150,10 +147,6 @@ export function HomePage() {
         </Link>
       </section>
 
-      {/* Outstanding balances / groups */}
-      <HomeGroups model={model} />
-
-      {/* Recent expenses */}
       <PendingDraftsList
         drafts={pendingDrafts}
         isOnline={isOnline}
@@ -168,29 +161,6 @@ export function HomePage() {
           })
         }
         onDiscardDraft={(id) => void discardDraft(id)}
-      />
-
-      <RecentExpenses model={model} />
-
-      <ExpenseDetailModal
-        expense={inspectedExpense}
-        accountUid={account.uid}
-        claimedGuestIds={account.claimedGuestIds}
-        isActiveGroupMember={
-          inspectedGroup
-            ? (inspectedGroup.activeMemberUids ?? inspectedGroup.memberUids).includes(account.uid)
-            : false
-        }
-        groupArchived={Boolean(inspectedGroup?.archived)}
-        onClose={() => setInspectedExpense(null)}
-        onEdit={(exp) =>
-          openAddExpense({
-            groupId: exp.groupId,
-            editingExpense: exp,
-            onCancel: () => setInspectedExpense(exp),
-          })
-        }
-        onDeleted={() => undefined}
       />
     </div>
   );

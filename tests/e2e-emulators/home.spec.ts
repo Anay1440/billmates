@@ -3,7 +3,7 @@ import { checkAmount } from "./common/checkAmount";
 import { registerAndOnboard } from "./common/verification";
 import { waitForOverlayDismissal } from "./common/navigation";
 
-test("Home orders by expense time and Groups only counts my debts", async ({ page }) => {
+test("Home details link to my outstanding group balance", async ({ page }) => {
   test.setTimeout(60000);
   const id = "order" + Date.now().toString(36);
   await registerAndOnboard(page, id + "@example.com", "Sam Test", id);
@@ -54,11 +54,89 @@ test("Home orders by expense time and Groups only counts my debts", async ({ pag
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await expect(page).toHaveURL(/\/app\/home\/?$/);
   const homeGroups = page.getByRole("region", { name: "Your groups" });
-  await expect(homeGroups).toBeVisible();
-  await checkAmount(homeGroups.getByRole("link", { name: /Weekend/ }), "₹100", "negative");
-  const rows = page.getByRole("region", { name: "Recent expenses" }).getByRole("listitem");
-  await expect(rows).toHaveCount(2);
-  await expect(rows.first()).toContainText("Dinner");
-  await expect(rows.last()).toContainText("Breakfast");
-  await checkAmount(rows.last(), "₹100", "negative");
+  await expect(homeGroups).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Recent expenses" })).toHaveCount(0);
+  await expect(link).toBeHidden();
+  await page.getByText("Balance details").press("Enter");
+  await checkAmount(link, "₹100", "negative");
+  for (const accent of ["Graphite", "Teal", "Indigo"]) {
+    for (const dark of ["true", "false"]) {
+      const fits = await page.evaluate(({ accent, dark }) => {
+        const root = document.documentElement;
+        root.dataset.accent = accent;
+        root.dataset.dark = dark;
+        return root.scrollWidth <= root.clientWidth;
+      }, { accent, dark });
+      expect(fits).toBe(true);
+      await checkAmount(link, "₹100", "negative");
+    }
+  }
+  await link.press("Enter");
+  await expect(group).toBeVisible();
+  await expect(group.getByText("Breakfast", { exact: true })).toBeVisible();
+});
+
+test("Home opens the accepted friend's standalone ledger", async ({ page, browser }, testInfo) => {
+  test.setTimeout(90000);
+  const id = Date.now().toString(36);
+  const email = "alex" + id + "@example.com";
+  await registerAndOnboard(page, email, "Alex Test", "alex" + id);
+  const peer = await browser.newContext({ baseURL: testInfo.project.use.baseURL });
+  try {
+    const sam = await peer.newPage();
+    await registerAndOnboard(sam, "sam" + id + "@example.com", "Sam Test", "sam" + id);
+    await sam.goto("/app/friends/add");
+    await sam.getByRole("combobox", { name: "Search for a friend or guest" }).fill(email);
+    await sam.getByRole("option", { name: /Alex Test/ }).click();
+    await expect(sam).toHaveURL(/\/app\/friends$/);
+  } finally {
+    await peer.close();
+  }
+  await page.goto("/app/friends");
+  await page.getByRole("button", { name: "Requests", exact: true }).click();
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(page.getByText("No pending friend requests.")).toBeVisible();
+  await page.getByRole("button", { name: "Friends", exact: true }).click();
+  await page.getByRole("link", { name: /Sam Test/ }).click();
+  await page.getByRole("main").getByRole("button", { name: "Add expense" }).click();
+  await page.getByLabel("Description").fill("Coffee");
+  await page.getByLabel("Amount").fill("100");
+  await page.getByRole("button", { name: "Save expense" }).click();
+  await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
+  await waitForOverlayDismissal(page);
+  const ledger = page.url();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByText("Balance details").click();
+  const row = page.getByRole("link", { name: /Sam Test/ });
+  await checkAmount(row, "₹50", "positive");
+  await row.click();
+  await expect(page).toHaveURL(ledger);
+  await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
+});
+
+test("Home opens the guest directory for an unclaimed guest", async ({ page }) => {
+  test.setTimeout(60000);
+  const id = "guest" + Date.now().toString(36);
+  await registerAndOnboard(page, id + "@example.com", "Sam Test", id);
+  await page.goto("/app/friends/add");
+  await page.getByRole("combobox", { name: "Search for a friend or guest" }).fill("Dev Test");
+  await page.getByRole("option", { name: /Dev Test.*guest/i }).click();
+  await expect(page).toHaveURL(/\/app\/friends$/);
+  const guests = page.getByRole("button", { name: "Guests", exact: true });
+  await guests.click();
+  await expect(page.getByText("Dev Test", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("region", { name: "Quick actions" }).getByRole("button", { name: /Add expense/ }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByRole("button", { name: "Friends", exact: true }).click();
+  await sheet.getByLabel("Description").fill("Coffee");
+  await sheet.getByLabel("Amount").fill("100");
+  await sheet.getByRole("button", { name: "Save expense" }).click();
+  await expect(sheet).toBeHidden();
+  await waitForOverlayDismissal(page);
+  await page.getByText("Balance details").click();
+  await page.getByRole("link", { name: /Dev Test/ }).click();
+  await expect(guests).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("navigation", { name: "Friend list" })).toContainText("Owes you ₹50");
+  await expect(page.getByText("Dev Test", { exact: true })).toBeVisible();
 });
