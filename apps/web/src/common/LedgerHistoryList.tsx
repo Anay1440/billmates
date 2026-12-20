@@ -1,3 +1,4 @@
+import { ExpenseBalance } from "./BalanceText";
 import { formatMinorUnits } from "@billmates/core";
 import type { ExpenseRecord, SettlementRecord } from "@billmates/schemas";
 import { Banknote } from "lucide-react";
@@ -119,16 +120,12 @@ export function LedgerHistoryList({
                                   : shortName(expense.createdByName)))}
                         </span>
                         {myNet !== null && myNet !== 0 ? (
-                          <span
-                            className={`font-semibold tabular-nums ${
-                              myNet > 0 ? "text-[var(--bm-positive)]" : "text-[var(--bm-negative)]"
-                            }`}
-                          >
-                            {myNet > 0
-                              ? expense.splitMethod === "imported_net"
-                                ? `You are owed ${formatMinorUnits(myNet, expense.currency)}`
-                                : `You lent ${formatMinorUnits(myNet, expense.currency)}`
-                              : `You owe ${formatMinorUnits(-myNet, expense.currency)}`}
+                          <span className="font-semibold tabular-nums">
+                            <ExpenseBalance
+                              net={myNet}
+                              currency={expense.currency}
+                              positiveLabel={expense.splitMethod === "imported_net" ? "You are owed" : "You lent"}
+                            />
                           </span>
                         ) : null}
                       </div>

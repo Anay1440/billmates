@@ -1,3 +1,4 @@
+import { BalanceText } from "../common/BalanceText";
 import type { PublicProfile, RecurringExpenseRecord } from "@billmates/schemas";
 import { Banknote, ChevronRight, Plus, Repeat, Settings2, UserMinus } from "lucide-react";
 import { Link, useNavigate } from "react-router";
@@ -50,28 +51,6 @@ export function FriendLedgerHeader({
     positivePrefix,
     negativePrefix,
   });
-  const overallToneClass =
-    overallFormatted?.tone === "positive"
-      ? "text-[var(--bm-positive)]"
-      : overallFormatted?.tone === "negative"
-        ? "text-[var(--bm-negative)]"
-        : "text-[var(--bm-text-muted)]";
-  const overallParts = (() => {
-    if (!overallFormatted || overallFormatted.text.includes(" · ")) return null;
-    if (overallFormatted.text.startsWith(`${positivePrefix} `)) {
-      return {
-        prefix: `${positivePrefix} `,
-        amount: overallFormatted.text.slice(positivePrefix.length + 1),
-      };
-    }
-    if (overallFormatted.text.startsWith(`${negativePrefix} `)) {
-      return {
-        prefix: `${negativePrefix} `,
-        amount: overallFormatted.text.slice(negativePrefix.length + 1),
-      };
-    }
-    return null;
-  })();
   const standaloneFormatted = formatSignedMultiCurrency({
     entries: balances
       .filter((entry) => entry.standaloneMinor !== 0)
@@ -209,14 +188,7 @@ export function FriendLedgerHeader({
               <span className="text-xs text-[var(--bm-text-muted)]">Loading balance…</span>
             ) : overallFormatted ? (
               <div className="font-semibold">
-                {overallParts ? (
-                  <>
-                    <span>{overallParts.prefix}</span>
-                    <span className={overallToneClass}>{overallParts.amount}</span>
-                  </>
-                ) : (
-                  <span className={overallToneClass}>{overallFormatted.text}</span>
-                )}
+                <BalanceText balance={overallFormatted} />
               </div>
             ) : (
               <div className="font-semibold text-[var(--bm-text-muted)]">Settled</div>
@@ -225,9 +197,9 @@ export function FriendLedgerHeader({
             {!balancesLoading && !balancesError && hasGroupBalance ? (
               <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-[var(--bm-text-muted)]">
                 <span>
-                  Non-groups: {standaloneFormatted ? standaloneFormatted.text : "Settled"}
+                  Non-groups: <BalanceText balance={standaloneFormatted} />
                 </span>
-                <span>Groups: {groupFormatted ? groupFormatted.text : "Settled"}</span>
+                <span>Groups: <BalanceText balance={groupFormatted} /></span>
               </div>
             ) : null}
           </div>

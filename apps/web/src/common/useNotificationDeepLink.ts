@@ -5,9 +5,10 @@ import {
   type SettlementRecord,
 } from "@billmates/schemas";
 import { doc, getDoc } from "firebase/firestore";
-import { useEffect, useRef } from "react";
-import { useSearchParams } from "react-router";
+import { useEffect } from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { getServices } from "../firebase";
+import { notificationDestination } from "./notificationDestination";
 
 export function useNotificationDeepLink({
   expenses,
@@ -18,88 +19,52 @@ export function useNotificationDeepLink({
   expenses: readonly ExpenseRecord[];
   settlements: readonly SettlementRecord[];
   onOpenExpense: (expense: ExpenseRecord) => void;
-  onOpenSettlement?: (settlement: SettlementRecord) => void;
+  onOpenSettlement: (settlement: SettlementRecord) => void;
 }) {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const expenseId = searchParams.get("expense");
-  const settlementId = searchParams.get("settlement");
-  const handledRef = useRef<string | null>(null);
-
-  const clearDeepLinkParams = () => {
-    setSearchParams(
-      (prev) => {
-        const next = new URLSearchParams(prev);
-        next.delete("expense");
-        next.delete("settlement");
-        return next;
-      },
-      { replace: true },
-    );
-  };
+  const { pathname, search } = useLocation();
+  const { groupId } = useParams();
+  const navigate = useNavigate();
+  const { view, kind, id, hasLink } = notificationDestination(pathname, search);
+  // Only the matching record can supersede an in-flight lookup. Unrelated
+  // ledger snapshots and freshly assembled lists must leave it running.
+  const local = !id
+    ? null
+    : kind === "expense"
+      ? expenses.find((item) => item.expenseId === id)
+      : settlements.find((item) => item.settlementId === id);
 
   useEffect(() => {
-    if (!expenseId && !settlementId) {
-      handledRef.current = null;
-      return;
+    if (!hasLink) return;
+    let cancelled = false;
+    async function resolve() {
+      if (!id || local) return local;
+      const collection = kind === "expense" ? "expenses" : "settlements";
+      const snapshot = await getDoc(doc(getServices().db, collection, id));
+      const schema = kind === "expense" ? expenseSchema : settlementSchema;
+      return schema.safeParse(snapshot.data()).data;
     }
-
-    const key = expenseId ? `expense:${expenseId}` : `settlement:${settlementId}`;
-    if (handledRef.current === key) return;
-
-    if (expenseId) {
-      const local = expenses.find((item) => item.expenseId === expenseId);
-      if (local) {
-        handledRef.current = key;
-        onOpenExpense(local);
-        clearDeepLinkParams();
-        return;
-      }
-
-      let cancelled = false;
-      handledRef.current = key;
-      void getDoc(doc(getServices().db, "expenses", expenseId))
-        .then((snap) => {
-          if (cancelled) return;
-          if (snap.exists()) {
-            const parsed = expenseSchema.safeParse(snap.data());
-            if (parsed.success) onOpenExpense(parsed.data);
-          }
-          clearDeepLinkParams();
-        })
-        .catch(() => {
-          if (!cancelled) clearDeepLinkParams();
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    if (settlementId && onOpenSettlement) {
-      const local = settlements.find((item) => item.settlementId === settlementId);
-      if (local) {
-        handledRef.current = key;
-        onOpenSettlement(local);
-        clearDeepLinkParams();
-        return;
-      }
-
-      let cancelled = false;
-      handledRef.current = key;
-      void getDoc(doc(getServices().db, "settlements", settlementId))
-        .then((snap) => {
-          if (cancelled) return;
-          if (snap.exists()) {
-            const parsed = settlementSchema.safeParse(snap.data());
-            if (parsed.success) onOpenSettlement(parsed.data);
-          }
-          clearDeepLinkParams();
-        })
-        .catch(() => {
-          if (!cancelled) clearDeepLinkParams();
-        });
-      return () => {
-        cancelled = true;
-      };
-    }
-  }, [expenseId, settlementId, expenses, settlements]);
+    void resolve()
+      .catch(() => null)
+      .then((record) => {
+        if (cancelled) return;
+        // Replace before the dialog pushes its Back-dismiss history entry.
+        void navigate(view, { replace: true });
+        if (!record || (groupId && record.groupId !== groupId)) return;
+        if ("expenseId" in record) onOpenExpense(record);
+        else onOpenSettlement(record);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    hasLink,
+    view,
+    kind,
+    id,
+    local,
+    groupId,
+    navigate,
+    onOpenExpense,
+    onOpenSettlement,
+  ]);
 }

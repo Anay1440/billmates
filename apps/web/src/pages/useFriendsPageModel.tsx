@@ -1,3 +1,4 @@
+import { BalanceText } from "../common/BalanceText";
 import {
   pairBalanceRecordSchema,
   type GroupMemberInput,
@@ -309,38 +310,9 @@ export function useFriendsPageModel({
     if (!formatted) {
       return <span className="text-xs text-[var(--bm-text-muted)]">Settled</span>;
     }
-    const toneClass =
-      formatted.tone === "positive"
-        ? "text-[var(--bm-positive)]"
-        : formatted.tone === "negative"
-          ? "text-[var(--bm-negative)]"
-          : "text-[var(--bm-text-muted)]";
-    const parts = (() => {
-      if (formatted.text.includes(" · ")) return null;
-      if (formatted.text.startsWith(`${positivePrefix} `)) {
-        return {
-          prefix: `${positivePrefix} `,
-          amount: formatted.text.slice(positivePrefix.length + 1),
-        };
-      }
-      if (formatted.text.startsWith(`${negativePrefix} `)) {
-        return {
-          prefix: `${negativePrefix} `,
-          amount: formatted.text.slice(negativePrefix.length + 1),
-        };
-      }
-      return null;
-    })();
     return (
       <span className="text-xs font-semibold">
-        {parts ? (
-          <>
-            <span>{parts.prefix}</span>
-            <span className={toneClass}>{parts.amount}</span>
-          </>
-        ) : (
-          <span className={toneClass}>{formatted.text}</span>
-        )}
+        <BalanceText balance={formatted} />
       </span>
     );
   }

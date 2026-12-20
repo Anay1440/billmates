@@ -1,3 +1,4 @@
+import { balanceColor } from "../common/BalanceText";
 import { type CurrencyCode } from "@billmates/core";
 import { formatMultiCurrencySum, groupObligationsByPair } from "../common/multiCurrency";
 import type { GroupsPageModel } from "./useGroupsPageModel";
@@ -60,13 +61,10 @@ export function MemberBalances({ model }: { model: GroupsPageModel }) {
           });
           const fromLabel = fromIsMe ? "You" : shortName(fromName);
           const toLabel = toIsMe ? "you" : shortName(toName);
-          const amountToneClass = fromIsMe
-            ? "text-[var(--bm-negative)]"
-            : "text-[var(--bm-positive)]";
           return (
             <>
               {`${fromLabel} ${fromIsMe ? "owe" : "owes"} ${toLabel} `}
-              <span className={`font-semibold ${amountToneClass}`}>{sum.text}</span>
+              <span className={`font-semibold ${balanceColor(fromIsMe)}`}>{sum.text}</span>
             </>
           );
         };

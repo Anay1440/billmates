@@ -162,6 +162,17 @@ it("service worker attaches safe destination urls on push and navigates on notif
   expect(existing.navigate).toHaveBeenCalledWith("https://billmates.example/app/groups/grp_trip?expense=exp_99");
   expect(openWindow).not.toHaveBeenCalled();
 
+  // A second click must reopen the details even when the worker still sees
+  // the initial client URL after the first dialog was dismissed.
+  existing.url = "https://billmates.example/app/groups/grp_trip?expense=exp_99";
+  listeners.get("notificationclick")!({
+    notification: { close, data: { url: "/app/groups/grp_trip?expense=exp_99" } },
+    waitUntil: (p: Promise<unknown>) => clickPromises.push(p),
+  });
+  await Promise.all(clickPromises);
+  expect(existing.navigate).toHaveBeenCalledTimes(2);
+  expect(existing.focus).not.toHaveBeenCalled();
+
   const emptyWorker = loadPushWorker({
     matchAll: vi.fn().mockResolvedValue([]),
     openWindow,

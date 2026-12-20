@@ -9,7 +9,7 @@ import {
   isActiveGroupMember,
   type GroupFilter,
 } from "../common/groupFilters";
-import { formatGroupSubtitle } from "../common/personalGroup";
+import { useGroupBalanceLabel } from "../common/useGroupBalanceLabel";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { LedgerFilterSheet } from "../components/LedgerFilterSheet";
 import { SettleModal } from "../components/SettleModal";
@@ -61,10 +61,12 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
     categories,
     deletedCount,
   } = model;
-  const filteredGroups = filterGroupsByStatus(displayGroups, account.uid, groupFilter);
+  const directoryOpen = !groupId && !createOpen;
+  const filteredGroups = directoryOpen ? filterGroupsByStatus(displayGroups, account.uid, groupFilter) : [];
+  const groupBalanceLabel = useGroupBalanceLabel(filteredGroups);
   return (
     <div className="space-y-6">
-      {!groupId && !createOpen && (
+      {directoryOpen && (
         <>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -116,8 +118,8 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
                           </span>
                         ) : null}
                       </span>
-                      <span className="text-xs text-[var(--bm-text-muted)]">
-                        {formatGroupSubtitle(group)}
+                      <span className="wrap-anywhere text-xs text-[var(--bm-text-muted)]">
+                        {groupBalanceLabel(group)}
                       </span>
                     </span>
                     {group.archived && <span className="text-xs">Archived</span>}

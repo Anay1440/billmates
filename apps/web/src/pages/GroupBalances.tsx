@@ -1,3 +1,4 @@
+import { BalanceText } from "../common/BalanceText";
 import { Banknote } from "lucide-react";
 import { IconButton } from "../common/ActionButton";
 import { formatSignedMultiCurrency, groupBalancesByPerson } from "../common/multiCurrency";
@@ -73,26 +74,19 @@ export function GroupBalances({ model }: { model: GroupsPageModel }) {
                     negativePrefix: "Owes",
                   });
                   if (!formatted) return null;
+                  const isSelf = isMePerson(person.personId, person.uid);
                   return (
                     <li
                       key={person.personId}
                       className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-sm"
                     >
                       <span className="font-medium">
-                        {isMePerson(person.personId, person.uid)
+                        {isSelf
                           ? `${shortName(person.displayName)} (You)`
                           : shortName(person.displayName)}
                       </span>
-                      <span
-                        className={`text-right text-xs font-semibold ${
-                          formatted.tone === "positive"
-                            ? "text-[var(--bm-positive)]"
-                            : formatted.tone === "negative"
-                              ? "text-[var(--bm-negative)]"
-                              : "text-[var(--bm-text-muted)]"
-                        }`}
-                      >
-                        {formatted.text}
+                      <span className="text-right text-xs font-semibold">
+                        <BalanceText balance={formatted} isSelf={isSelf} />
                       </span>
                     </li>
                   );

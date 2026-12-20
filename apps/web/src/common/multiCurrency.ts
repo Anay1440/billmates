@@ -66,104 +66,68 @@ export function formatMultiCurrencySum(args: {
   };
 }
 
-/**
- * Format signed per-currency amounts for a single person or friend relationship.
- * Positive values mean "owed to you / is owed"; negative means "you owe / owes".
- *
- * Returns a single consolidated line:
- * - Same direction: `{ label, tone, text }` (e.g. `Owes you ₹950 + $10 ≈ ₹1,780`)
- * - Mixed directions: splits into positive and negative groups on one line,
- *   still appending `≈` converted net when a complete snapshot is available.
- */
+interface BalancePart {
+  readonly label: string;
+  readonly amount: string;
+  readonly tone: "positive" | "negative" | "neutral";
+}
+
+/** Keep each direction separate, even if the converted net has the opposite sign. */
 export function formatSignedMultiCurrency(args: {
   readonly entries: ReadonlyArray<CurrencySignedAmount>;
   readonly displayCurrency: CurrencyCode;
   readonly snapshot?: ExchangeRateSnapshotLike | null;
   readonly positivePrefix: string;
   readonly negativePrefix: string;
-}): {
-  readonly tone: "positive" | "negative" | "neutral";
-  readonly text: string;
-  readonly approxNetMinor: number | null;
-} | null {
-  const nonzero = args.entries
-    .filter((e) => e.amountMinor !== 0)
-    .sort((a, b) => sortByDisplayCurrency(a, b, args.displayCurrency));
+}) {
+  const nonzero = args.entries.filter((e) => e.amountMinor !== 0);
   if (nonzero.length === 0) return null;
 
   const positives = nonzero.filter((e) => e.amountMinor > 0);
   const negatives = nonzero.filter((e) => e.amountMinor < 0);
-
-  if (negatives.length === 0) {
-    const formatted = formatMultiCurrencySum({
-      amounts: positives.map((e) => ({
-        currency: e.currency,
-        amountMinor: e.amountMinor,
-      })),
-      displayCurrency: args.displayCurrency,
-      snapshot: args.snapshot,
-    });
-    return {
-      tone: "positive",
-      text: `${args.positivePrefix} ${formatted.text}`,
-      approxNetMinor: formatted.approxMinor,
-    };
-  }
-
-  if (positives.length === 0) {
-    const formatted = formatMultiCurrencySum({
-      amounts: negatives.map((e) => ({
-        currency: e.currency,
-        amountMinor: -e.amountMinor,
-      })),
-      displayCurrency: args.displayCurrency,
-      snapshot: args.snapshot,
-    });
-    return {
-      tone: "negative",
-      text: `${args.negativePrefix} ${formatted.text}`,
-      approxNetMinor: formatted.approxMinor !== null ? -formatted.approxMinor : null,
-    };
-  }
-
-  // Mixed directions across currencies: show both directions in one compact line.
-  const posText = positives.map((e) => formatMinorUnits(e.amountMinor, e.currency)).join(" + ");
-  const negText = negatives.map((e) => formatMinorUnits(-e.amountMinor, e.currency)).join(" + ");
-
+  const mixed = positives.length > 0 && negatives.length > 0;
+  const parts: BalancePart[] = [];
   let approxNetMinor: number | null = null;
-  if (args.snapshot) {
-    let total = 0;
-    let complete = true;
+  for (const [positive, entries] of [[true, positives], [false, negatives]] as const) {
+    if (!entries.length) continue;
+    const formatted = formatMultiCurrencySum({
+      amounts: entries.map((e) => ({ currency: e.currency, amountMinor: Math.abs(e.amountMinor) })),
+      displayCurrency: args.displayCurrency,
+      snapshot: mixed ? null : args.snapshot,
+    });
+    const prefix = positive
+      ? args.positivePrefix
+      : mixed
+        ? ` · ${args.negativePrefix.replace(/^./, (first) => first.toLowerCase())}`
+        : args.negativePrefix;
+    parts.push({
+      label: `${prefix} `,
+      amount: formatted.text,
+      tone: positive ? "positive" : "negative",
+    });
+    if (formatted.approxMinor !== null) {
+      approxNetMinor = positive ? formatted.approxMinor : -formatted.approxMinor;
+    }
+  }
+
+  if (mixed && args.snapshot && nonzero.some((e) => e.currency !== args.displayCurrency)) {
+    approxNetMinor = 0;
     for (const e of nonzero) {
       const converted = convertMinorUnits(e.amountMinor, e.currency, args.displayCurrency, args.snapshot);
       if (converted === null) {
-        complete = false;
+        approxNetMinor = null;
         break;
       }
-      total += converted;
+      approxNetMinor += converted;
     }
-    if (complete) approxNetMinor = total;
-  }
-
-  let text = `${args.positivePrefix} ${posText} · ${args.negativePrefix.toLowerCase()} ${negText}`;
-  if (approxNetMinor !== null) {
-    if (approxNetMinor > 0) {
-      text += ` ≈ ${args.positivePrefix} ${formatMinorUnits(approxNetMinor, args.displayCurrency)}`;
-    } else if (approxNetMinor < 0) {
-      text += ` ≈ ${args.negativePrefix} ${formatMinorUnits(-approxNetMinor, args.displayCurrency)}`;
-    } else {
-      text += ` ≈ ${formatMinorUnits(0, args.displayCurrency)}`;
+    if (approxNetMinor !== null) {
+      const prefix = approxNetMinor > 0 ? args.positivePrefix : args.negativePrefix;
+      parts.push({
+        label: approxNetMinor === 0 ? " ≈ " : ` ≈ ${prefix} `,
+        amount: formatMinorUnits(Math.abs(approxNetMinor), args.displayCurrency),
+        tone: approxNetMinor === 0 ? "neutral" : approxNetMinor > 0 ? "positive" : "negative",
+      });
     }
   }
-
-  return {
-    tone:
-      approxNetMinor === null || approxNetMinor === 0
-        ? "neutral"
-        : approxNetMinor > 0
-          ? "positive"
-          : "negative",
-    text,
-    approxNetMinor,
-  };
+  return { parts, approxNetMinor };
 }

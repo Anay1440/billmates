@@ -1,3 +1,5 @@
+import { formatMinorUnits } from "@billmates/core";
+import { balanceColor } from "../common/BalanceText";
 import { ArrowRight, Plus, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
@@ -20,13 +22,12 @@ export function HomePage() {
     discardDraft,
     inspectedExpense,
     setInspectedExpense,
-    defaultSummary,
     overallNetFormatted,
     overallOweSum,
     overallOwedSum,
-    overallHeadline,
     inspectedGroup,
   } = model;
+  const estimate = overallNetFormatted?.approxNetMinor;
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -51,20 +52,26 @@ export function HomePage() {
           Overall balance
         </h2>
         <div className="mt-2">
-          <p
-            className={`text-3xl font-extrabold tracking-tight ${
-              overallNetFormatted?.tone === "positive"
-                ? "text-[var(--bm-positive)]"
-                : overallNetFormatted?.tone === "negative"
-                  ? "text-[var(--bm-negative)]"
-                  : defaultSummary.net > 0
-                    ? "text-[var(--bm-positive)]"
-                    : defaultSummary.net < 0
-                      ? "text-[var(--bm-negative)]"
-                      : ""
-            }`}
-          >
-            {overallHeadline}
+          <p className="text-3xl font-extrabold tracking-tight">
+            {estimate != null ? (
+              <>
+                ≈{" "}
+                <span className={estimate === 0 ? undefined : balanceColor(estimate < 0)}>
+                  {estimate < 0 ? "-" : ""}{formatMinorUnits(Math.abs(estimate), account.defaultCurrency)}
+                </span>
+              </>
+            ) : overallNetFormatted ? (
+              overallNetFormatted.parts.map(({ amount, tone }, index) => (
+                <span key={tone}>
+                  {index > 0 ? " · " : ""}
+                  <span className={balanceColor(tone === "negative")}>
+                    {tone === "negative" ? "-" : ""}{amount}
+                  </span>
+                </span>
+              ))
+            ) : (
+              formatMinorUnits(0, account.defaultCurrency)
+            )}
           </p>
           <p className="mt-1 text-sm text-[var(--bm-text-muted)]">
             You owe <span className="font-medium text-[var(--bm-negative)]">{overallOweSum.text}</span>

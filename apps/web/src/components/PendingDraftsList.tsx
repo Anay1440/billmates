@@ -1,3 +1,4 @@
+import { balanceColor } from "../common/BalanceText";
 import { ExpenseIcon } from "../common/ExpenseIcon";
 import { AlertTriangle, Clock, RefreshCw, Trash2 } from "lucide-react";
 import { IconButton } from "../common/ActionButton";
@@ -45,16 +46,15 @@ export function PendingDraftsList({
           <p className="text-xs text-[var(--bm-text-muted)]">
             Provisional offline drafts kept separate from confirmed ledger
             balances.
-            {provisionalByCurrency.size > 0
-              ? ` Provisional effect: ${Array.from(
-                  provisionalByCurrency.entries(),
-                )
-                  .map(
-                    ([code, net]) =>
-                      `${net > 0 ? "+" : "-"}${formatMinorUnits(Math.abs(net), code)}`,
-                  )
-                  .join(" · ")}`
-              : ""}
+            {Array.from(provisionalByCurrency, ([code, net], index) => (
+              <span key={code}>
+                {index === 0 ? " Provisional effect: " : " · "}
+                <span className={net === 0 ? undefined : balanceColor(net < 0)}>
+                  {net > 0 ? "+" : net < 0 ? "-" : ""}
+                  {formatMinorUnits(Math.abs(net), code)}
+                </span>
+              </span>
+            ))}
           </p>
         </div>
         {isOnline && drafts.some((d) => d.status === "pending") ? (
@@ -130,9 +130,14 @@ export function PendingDraftsList({
                   {draft.attachments.length > 0
                     ? ` · ${draft.attachments.length} receipt(s)`
                     : ""}
-                  {net !== 0
-                    ? ` · Provisional ${net > 0 ? "owed to you" : "you owe"} ${formatMinorUnits(Math.abs(net), draft.displaySummary.currency)}`
-                    : ""}
+                  {net !== 0 && (
+                    <>
+                      {` · Provisional ${net > 0 ? "owed to you" : "you owe"} `}
+                      <span className={balanceColor(net < 0)}>
+                        {formatMinorUnits(Math.abs(net), draft.displaySummary.currency)}
+                      </span>
+                    </>
+                  )}
                 </div>
                 {draft.lastError ? (
                   <p className="mt-1 text-[var(--bm-negative)]">

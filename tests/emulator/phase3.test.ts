@@ -11,6 +11,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   orderBy,
   query,
   setDoc,
@@ -449,12 +450,37 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
     );
     expect(groupExpensesSnap.size).toBe(1);
 
+    const recent = await assertSucceeds(
+      getDocs(
+        query(
+          collection(priyaDb, "expenses"),
+          where("authorizedUids", "array-contains", priya.uid),
+          where("status", "==", "active"),
+          orderBy("expenseDate", "desc"),
+          orderBy("createdAt", "desc"),
+          limit(30),
+        ),
+      ),
+    );
+    expect(recent.docs.map((entry) => entry.id)).toContain(lunchExpenseId);
+
+    const directoryPairs = await assertSucceeds(
+      getDocs(
+        query(
+          collection(priyaDb, "pairBalances"),
+          where("authorizedUids", "array-contains", priya.uid),
+          where("groupId", "in", [goaGroupId]),
+        ),
+      ),
+    );
+    expect(directoryPairs.size).toBe(2);
+
     const priyaBalSnap = await assertSucceeds(
       getDocs(
         query(
           collection(priyaDb, "balances"),
           where("authorizedUids", "array-contains", priya.uid),
-          where("groupId", "==", goaGroupId),
+          where("groupId", "in", [goaGroupId]),
         ),
       ),
     );

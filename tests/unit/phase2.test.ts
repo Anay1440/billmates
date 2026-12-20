@@ -142,6 +142,10 @@ describe("theme registry, appearance modes and WCAG contrast", () => {
     "meets WCAG contrast requirements for %s in light and dark modes",
     (_id, theme) => {
       for (const palette of [theme.light, theme.dark]) {
+        for (const color of [palette.positive, palette.negative]) {
+          expect(contrastRatio(color, palette.surface)).toBeGreaterThanOrEqual(4.5);
+          expect(contrastRatio(color, palette.surfaceSubtle)).toBeGreaterThanOrEqual(4.5);
+        }
         expect(contrastRatio(palette.text, palette.bg)).toBeGreaterThanOrEqual(
           4.5,
         );

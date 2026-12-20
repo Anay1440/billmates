@@ -70,8 +70,10 @@ describe("formatSignedMultiCurrency", () => {
       negativePrefix: "Owes",
     });
 
-    expect(res?.tone).toBe("negative");
-    expect(res?.text).toBe("Owes ₹950 + $10 ≈ ₹1,783.33");
+    expect(res?.parts).toEqual([
+      { label: "Owes ", amount: "₹950 + $10 ≈ ₹1,783.33", tone: "negative" },
+    ]);
+    expect(res?.approxNetMinor).toBe(-178333);
   });
 
   it("formats mixed-direction entries on one line with approximate net", () => {
@@ -86,10 +88,30 @@ describe("formatSignedMultiCurrency", () => {
       negativePrefix: "You owe",
     });
 
-    expect(res?.tone).toBe("positive");
-    expect(res?.text).toBe(
-      "Owes you ₹950 · you owe $10 ≈ Owes you ₹116.67",
-    );
+    expect(res?.parts).toEqual([
+      { label: "Owes you ", amount: "₹950", tone: "positive" },
+      { label: " · you owe ", amount: "$10", tone: "negative" },
+      { label: " ≈ Owes you ", amount: "₹116.67", tone: "positive" },
+    ]);
+    expect(res?.approxNetMinor).toBe(11667);
+  });
+
+  it("preserves both directions even if the same-currency obligations cancel", () => {
+    const args = {
+      entries: [
+        { currency: "INR", amountMinor: 5000 },
+        { currency: "INR", amountMinor: -5000 },
+      ],
+      displayCurrency: "INR",
+      snapshot: inrSnapshot,
+      positivePrefix: "You are owed",
+      negativePrefix: "You owe",
+    } as const;
+    expect(formatSignedMultiCurrency(args)?.parts).toEqual([
+      { label: "You are owed ", amount: "₹50", tone: "positive" },
+      { label: " · you owe ", amount: "₹50", tone: "negative" },
+    ]);
+    expect(formatSignedMultiCurrency({ ...args, entries: [] })).toBeNull();
   });
 });
 

@@ -87,7 +87,7 @@ export const THEME_REGISTRY: Record<Accent, ThemeEntry> = {
       accentSoft: "#d9ede7",
       onAccent: "#ffffff",
       focus: "#00685d",
-      positive: "#00685d",
+      positive: "#166534",
       negative: "#b91c1c",
     },
     dark: {
@@ -103,7 +103,7 @@ export const THEME_REGISTRY: Record<Accent, ThemeEntry> = {
       accentSoft: "#1d3a34",
       onAccent: "#0c221d",
       focus: "#73e3cc",
-      positive: "#73e3cc",
+      positive: "#4ade80",
       negative: "#fca5a5",
     },
   },

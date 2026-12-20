@@ -12,6 +12,7 @@ import {
 import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
+import { notificationDestination } from "../common/notificationDestination";
 import { useAuth } from "../context/AuthContext";
 import { getServices } from "../firebase";
 import { useOffline } from "../offline/OfflineContext";
@@ -21,7 +22,7 @@ import type { AddExpenseLaunchOptions } from "./AppShell";
 export function useShellSession(initialGroups?: GroupSummary[]) {
   const location = useLocation();
   const mainRef = useRef<HTMLElement>(null);
-  const view = location.pathname + location.search;
+  const { view } = notificationDestination(location.pathname, location.search);
   useEffect(() => {
     mainRef.current?.focus({ preventScroll: true });
     window.scrollTo(0, 0);

@@ -41,6 +41,10 @@ See the [Firestore design](firestore.md) for transaction boundaries, history acc
 
 ## Keeping summaries inexpensive
 
+Home reads up to 30 authorized active expenses ordered by expense date and then creation time, both descending. It compares timestamps as instants before displaying ten rows, including when restoring cached data. While the composite index builds, the previous bounded creation-time query supplies the candidate rows.
+
+Home and Groups use the viewer’s net balance per currency for simplified groups. For direct debts, total incoming and outgoing obligations separately from the visible groups’ pair balances. Include claimed guest identities and skip pairs between other people. Show each amount in its original currency with neutral labels.
+
 **Proposed launch scope** — Keep balances and informational currency totals. Defer a separate analytics dashboard. Only offer a dedicated MCP spending summary if measured read costs fit the budget. Never download a user's full expense history to answer a summary question.
 
 - [Firestore pricing](https://firebase.google.com/docs/firestore/pricing) includes 50,000 document reads and 20,000 writes per day for one eligible database per project. These allowances are shared across users and features. For example, 100 users fetching 500 expense documents once each would consume the entire daily read allowance.
@@ -70,6 +74,8 @@ On a cached ledger launch, start in offline mode while Firebase Auth restores th
 - **Acceptance test** — Save in airplane mode, reload offline, reconnect, then simulate losing the server response. Retrying must leave exactly one expense. Repeat after group removal and verify no unauthorized write. Switching accounts must never expose or submit another person's draft.
 
 ## Receipts, comments and invitations
+
+Push links select an expense with `?expense=` or a repayment with `?settlement=` on the group or Activity page. Use the loaded record or fetch that document under Firestore rules. Consume the parameter without remounting the page so Back dismisses the dialog.
 
 - Support adding receipts during creation or to existing expenses. For MCP, accept client-provided file references (`fileUrl`) where supported, such as [ChatGPT file parameters](https://developers.openai.com/plugins/reference). Validate the authenticated user's access, magic bytes, file type, size cap and trusted HTTPS file source before copying bytes into private Firebase Storage. Avoid arbitrary URL fetching, private-network targets and sending base64 through model context.
 - If a client cannot transfer files, `add_attachment` returns a short-lived BillMates upload link (`/attach/<expenseId>/<attachmentId>`) bound to the user and expense. Require sign-in and recheck permissions on upload. Report **Attachment pending** until storage succeeds. Test an image and a PDF separately in each target client.

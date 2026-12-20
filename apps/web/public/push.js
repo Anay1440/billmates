@@ -132,7 +132,11 @@ self.addEventListener("push", (event) => {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const path = resolveNotificationPath(event.notification && event.notification.data);
-  const targetUrl = new URL(path, self.location.origin).href;
+  const target = new URL(path, self.location.origin);
+  const targetUrl = target.href;
+  // WindowClient.url can still reflect the original load after the app
+  // consumes a detail link with history.replaceState.
+  const opensDetail = target.searchParams.has("expense") || target.searchParams.has("settlement");
 
   event.waitUntil(
     (async () => {
@@ -149,7 +153,11 @@ self.addEventListener("notificationclick", (event) => {
       });
 
       if (existing) {
-        if (existing.url !== targetUrl && typeof existing.navigate === "function") {
+        if (!opensDetail && existing.url === targetUrl && typeof existing.focus === "function") {
+          await existing.focus();
+          return;
+        }
+        if (typeof existing.navigate === "function") {
           try {
             const navigated = await existing.navigate(targetUrl);
             const focusTarget = navigated || existing;
@@ -158,12 +166,8 @@ self.addEventListener("notificationclick", (event) => {
             }
             return;
           } catch {
-            // Fall through to focus or openWindow when navigate is unsupported/rejected.
+            // Fall through to openWindow if the existing client cannot navigate.
           }
-        }
-        if (existing.url === targetUrl && typeof existing.focus === "function") {
-          await existing.focus();
-          return;
         }
       }
 

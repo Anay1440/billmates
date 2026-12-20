@@ -1,3 +1,4 @@
+import { checkAmount } from "./common/checkAmount";
 import { test, expect, type Page } from "@playwright/test";
 
 import { waitForOverlayDismissal } from "./common/navigation";
@@ -179,7 +180,10 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
 
   // 4. Visit Home and confirm USD balance stays separate without cluttered helper text.
   await page.goto("/app/home");
-  await expect(page.getByText(/You are owed \$50/).first()).toBeVisible();
+  const trip = page.getByRole("link", { name: /Migration Trip/ });
+  await expect(trip).toContainText("You are owed $50");
+  await checkAmount(trip, "$50", "positive");
+  await checkAmount(page.getByRole("button", { name: /Hotel Booking/ }), "$50", "positive");
   await expect(
     page.getByText(/Estimated combined total \(informational only\)|Combined estimate unavailable/),
   ).toHaveCount(0);

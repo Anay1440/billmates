@@ -114,6 +114,20 @@ function parseTimestamp(value: string): number {
   return isValid(parsed) ? parsed.getTime() : 0;
 }
 
+// Cached lists can predate the expenseDate index. Compare instants, including
+// offsets, and keep the ledger's creation-time tie break before truncating.
+export function recentActiveExpenses<T extends Pick<ExpenseRecord, "status" | "expenseDate" | "createdAt">>(
+  expenses: readonly T[],
+) {
+  return expenses
+    .filter((expense) => expense.status === "active")
+    .sort((a, b) =>
+      parseTimestamp(b.expenseDate) - parseTimestamp(a.expenseDate) ||
+      parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt),
+    )
+    .slice(0, 10);
+}
+
 function monthInfo(value: string): { key: string; label: string } {
   const parsed = parseISO(value);
   if (!isValid(parsed)) {

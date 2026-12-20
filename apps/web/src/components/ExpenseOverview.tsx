@@ -1,3 +1,4 @@
+import { balanceColor } from "../common/BalanceText";
 import { formatMinorUnits } from "@billmates/core";
 import { ChevronRight, Edit3, History, List, MessageSquare, Paperclip, Trash2 } from "lucide-react";
 import { displayExpenseTime } from "../common/expenseTime";
@@ -70,11 +71,9 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
                     <span className="font-medium">{isSelf ? `${display} (You)` : display}</span>
                     <span
                       className={`text-xs font-semibold ${
-                        alloc.netMinor > 0
-                          ? "text-[var(--bm-positive)]"
-                          : alloc.netMinor < 0
-                            ? "text-[var(--bm-negative)]"
-                            : "text-[var(--bm-text-muted)]"
+                        alloc.netMinor === 0
+                          ? "text-[var(--bm-text-muted)]"
+                          : balanceColor(isSelf && alloc.netMinor < 0)
                       }`}
                     >
                       {alloc.netMinor > 0

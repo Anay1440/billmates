@@ -1,3 +1,5 @@
+import { ExpenseBalance } from "../common/BalanceText";
+import { myExpenseNetMinor } from "../common/ledgerEntries";
 import { formatMinorUnits } from "@billmates/core";
 import { Spinner } from "../common/ActionButton";
 import { ExpenseIcon } from "../common/ExpenseIcon";
@@ -97,20 +99,10 @@ export function ActivityTimeline({ model }: { model: ActivityPageModel }) {
         }
 
         const expense = entry.item;
-        const myEntry = expense.participants.find(
-          (p) => p.personId === account.uid || account.claimedGuestIds.includes(p.personId),
+        const myNet = myExpenseNetMinor(
+          expense,
+          (id) => id === account.uid || account.claimedGuestIds.includes(id),
         );
-        const myImportedAlloc =
-          expense.splitMethod === "imported_net"
-            ? expense.importedNet?.netAllocations.find(
-                (a) => a.personId === account.uid || account.claimedGuestIds.includes(a.personId),
-              )
-            : undefined;
-        const myNet = myImportedAlloc
-          ? myImportedAlloc.netMinor
-          : myEntry
-            ? myEntry.paidMinor - myEntry.shareMinor
-            : 0;
         const scopeLabel =
           expense.groupName ?? (expense.scopeType === "personal" ? "Personal" : "Non-group");
 
@@ -144,14 +136,8 @@ export function ActivityTimeline({ model }: { model: ActivityPageModel }) {
                     <span className="text-[var(--bm-text-muted)]">Deleted</span>
                   ) : expense.scopeType === "personal" ? (
                     <span className="text-[var(--bm-text-muted)]">Private</span>
-                  ) : myNet > 0 ? (
-                    <span className="text-[var(--bm-positive)]">
-                      You are owed {formatMinorUnits(myNet, expense.currency)}
-                    </span>
-                  ) : myNet < 0 ? (
-                    <span className="text-[var(--bm-negative)]">
-                      You owe {formatMinorUnits(-myNet, expense.currency)}
-                    </span>
+                  ) : myNet ? (
+                    <ExpenseBalance net={myNet} currency={expense.currency} />
                   ) : (
                     <span className="text-[var(--bm-text-muted)]">Not involved</span>
                   )}

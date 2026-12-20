@@ -54,6 +54,8 @@ Implement CSV and JSON round trips, Splitwise preview and reconciliation, bounde
 
 ## 7. Release and self-hosting
 
+Home and Groups share viewer-specific balance summaries. Recent expenses use expense time. Expense and repayment push links open the corresponding details. Include background notification taps in physical device testing.
+
 Installed Home now previews saved data during session restoration. Verify cold launches with slow connectivity and account switching on physical Android and iOS devices.
 
 The web app now displays the running version and build in This device and offers downloaded updates on Home. Verify the prompt and single reload across installed Android and iOS releases during device testing.
