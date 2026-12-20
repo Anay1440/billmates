@@ -9,7 +9,7 @@ export function useGroupBalanceLabel(groups: readonly GroupSummary[]) {
   const { account } = useAppShell();
   const directoryAmounts = useDirectoryAmounts(groups);
 
-  return (group: GroupSummary) => {
+  function balanceLabel(group: GroupSummary) {
     if (isPersonalGroupId(group.groupId)) return "Private";
     const entries = directoryAmounts(group);
     if (!entries) return "Loading…";
@@ -20,5 +20,7 @@ export function useGroupBalanceLabel(groups: readonly GroupSummary[]) {
       negativePrefix: "You owe",
     });
     return <BalanceText balance={formatted} />;
-  };
+  }
+
+  return { balanceLabel, directoryAmounts };
 }

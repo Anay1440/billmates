@@ -13,6 +13,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
     tipInput,
     setTipInput,
     peoplePool,
+    personLabel,
     addItemRow,
   } = model;
   return (
@@ -101,7 +102,7 @@ export function ExpenseItems({ model }: { model: AddExpenseSheetModel }) {
                       : "border-[var(--bm-border)] text-[var(--bm-text-muted)]"
                   }`}
                 >
-                  {person.displayName}
+                  {personLabel(person.personId, person.displayName)}
                 </button>
               );
             })}

@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { ArrowLeft, ChevronRight, Plus } from "lucide-react";
+import { ArrowLeft, Plus } from "lucide-react";
 import { Link, useParams } from "react-router";
 import { ConfirmDialog } from "../common/ConfirmDialog";
 import {
-  GROUP_FILTER_OPTIONS,
+  buildGroupDirectorySections,
+  filterGroupsByQuery,
   filterGroupsByStatus,
-  getGroupEmptyMessage,
-  isActiveGroupMember,
   type GroupFilter,
 } from "../common/groupFilters";
 import { buildGroupSuggestedSettlements } from "../common/settlementSuggestions";
@@ -15,8 +14,8 @@ import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { LedgerFilterSheet } from "../components/LedgerFilterSheet";
 import { SettleModal } from "../components/SettleModal";
 import { SettlementDetailModal } from "../components/SettlementDetailModal";
-import { UserAvatar } from "../common/UserAvatar";
 import { CreateGroup } from "./CreateGroup";
+import { GroupDirectory } from "./GroupDirectory";
 import { GuestInvitation } from "./GuestInvitation";
 import { SelectedGroup } from "./SelectedGroup";
 import { useGroupsPageModel } from "./useGroupsPageModel";
@@ -28,6 +27,7 @@ export function GroupsPage(props: Parameters<typeof useGroupsPageModel>[0]) {
 function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
   const model = useGroupsPageModel(props);
   const [groupFilter, setGroupFilter] = useState<GroupFilter>("active");
+  const [groupSearch, setGroupSearch] = useState("");
   const {
     groupId,
     account,
@@ -65,8 +65,16 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
     pairBalances,
   } = model;
   const directoryOpen = !groupId && !createOpen;
-  const filteredGroups = directoryOpen ? filterGroupsByStatus(displayGroups, account.uid, groupFilter) : [];
-  const groupBalanceLabel = useGroupBalanceLabel(filteredGroups);
+  const statusGroups = directoryOpen
+    ? filterGroupsByStatus(displayGroups, account.uid, groupFilter)
+    : [];
+  // Balances stay subscribed for the whole status tab, so searching does not
+  // start new Firestore listeners for each keystroke.
+  const { balanceLabel, directoryAmounts } = useGroupBalanceLabel(statusGroups);
+  const filteredGroups = directoryOpen ? filterGroupsByQuery(statusGroups, groupSearch) : [];
+  const directorySections = directoryOpen
+    ? buildGroupDirectorySections(filteredGroups, directoryAmounts)
+    : null;
   const groupSuggestions =
     selectedGroup && !isPersonalGroup && isActiveMember && !selectedGroup.archived
       ? buildGroupSuggestedSettlements({
@@ -95,58 +103,17 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
               New group
             </Link>
           </div>
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter groups">
-            {GROUP_FILTER_OPTIONS.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                aria-pressed={groupFilter === tab.id}
-                onClick={() => setGroupFilter(tab.id)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
-                  groupFilter === tab.id
-                    ? "border-[var(--bm-accent)] bg-[var(--bm-accent-soft)] text-[var(--bm-accent)]"
-                    : "border-[var(--bm-border)] bg-[var(--bm-surface)] text-[var(--bm-text-muted)]"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-          {groupsLoading ? (
-            <div className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 text-sm text-[var(--bm-text-muted)]">
-              Loading groups…
-            </div>
-          ) : filteredGroups.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 text-center text-sm text-[var(--bm-text-muted)]">
-              {getGroupEmptyMessage(groupFilter)}
-            </div>
-          ) : (
-            <nav aria-label="Group list" className="bm-directory">
-              {filteredGroups.map((group) => {
-                const isFormerMember = !isActiveGroupMember(group, account.uid);
-                return (
-                  <Link key={group.groupId} to={"/app/groups/" + group.groupId}>
-                    <UserAvatar displayName={group.name} avatarUrl={group.avatarUrl} />
-                    <span className="min-w-0 flex-1">
-                      <span className="flex min-w-0 items-center gap-2">
-                        <strong className="truncate">{group.name}</strong>
-                        {isFormerMember ? (
-                          <span className="shrink-0 rounded-full bg-[var(--bm-surface-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--bm-text-muted)]">
-                            Former member
-                          </span>
-                        ) : null}
-                      </span>
-                      <span className="wrap-anywhere text-xs text-[var(--bm-text-muted)]">
-                        {groupBalanceLabel(group)}
-                      </span>
-                    </span>
-                    {group.archived && <span className="text-xs">Archived</span>}
-                    <ChevronRight size={18} />
-                  </Link>
-                );
-              })}
-            </nav>
-          )}
+          <GroupDirectory
+            groups={filteredGroups}
+            sections={directorySections}
+            loading={groupsLoading}
+            accountUid={account.uid}
+            groupFilter={groupFilter}
+            onFilterChange={setGroupFilter}
+            search={groupSearch}
+            onSearchChange={setGroupSearch}
+            balanceLabel={balanceLabel}
+          />
         </>
       )}
       {groupId &&
@@ -175,7 +142,6 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
           open={settleOpen}
           scopeType="group"
           groupId={selectedGroup.groupId}
-          scopeTitle={selectedGroup.name}
           accountUid={account.uid}
           claimedGuestIds={account.claimedGuestIds}
           people={members}

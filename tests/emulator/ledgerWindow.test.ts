@@ -4,20 +4,23 @@ import {
 } from "@firebase/rules-unit-testing";
 import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
 import { expect, it } from "vitest";
+import { twoWeekWindow } from "../../apps/web/src/common/dateWindow";
+import { drainQueryPages } from "../../apps/web/src/common/drainQueryPages";
 import {
+  LEDGER_PAGE_SIZE,
   ledgerQuery,
   ledgerStreams,
-  ledgerWindow,
 } from "../../apps/web/src/common/ledgerQuery";
 
-it("bounds both histories by transaction date, including ties, and preserves access when paging", async () => {
+it("bounds both histories by two-week windows, drains ties cleanly, and preserves access", async () => {
   const env = await initializeTestEnvironment({
     projectId: "demo-billmates",
     firestore: { host: "127.0.0.1", port: 8080 },
   });
   const uid = "window-" + Date.now();
-  const period = ledgerWindow(new Date(2026, 11, 21));
-  const previous = ledgerWindow(new Date(2026, 11, 21), 1);
+  const anchor = new Date(2026, 11, 21);
+  const period = twoWeekWindow(anchor, 0);
+  const previous = twoWeekWindow(anchor, 1);
   const viewer = env
     .authenticatedContext(uid, { email_verified: true })
     .firestore();
@@ -46,18 +49,15 @@ it("bounds both histories by transaction date, including ties, and preserves acc
         await batch.commit();
       });
       const source = collection(viewer, stream.name);
-      const head = await getDocs(ledgerQuery(source, uid, stream, period));
-      expect(head.size).toBe(25);
-      expect(head.docs.every((d) => d.data()[field] === period.since)).toBe(
+      const drained = await drainQueryPages(
+        (cursor) => ledgerQuery(source, uid, stream, period, cursor),
+        LEDGER_PAGE_SIZE,
+      );
+      expect(drained.truncated).toBe(false);
+      expect(drained.docs.length).toBe(26);
+      expect(new Set(drained.docs.map((d) => d.id)).size).toBe(26);
+      expect(drained.docs.every((d) => d.data()[field] === period.since)).toBe(
         true,
-      );
-      const cursor = head.docs.at(-1)!;
-      const more = await getDocs(
-        ledgerQuery(source, uid, stream, period, cursor),
-      );
-      expect(more.size).toBe(1);
-      expect(new Set([...head.docs, ...more.docs].map((d) => d.id)).size).toBe(
-        26,
       );
       const older = await getDocs(ledgerQuery(source, uid, stream, previous));
       expect(older.docs.map((d) => d.id)).toEqual([uid + "old"]);

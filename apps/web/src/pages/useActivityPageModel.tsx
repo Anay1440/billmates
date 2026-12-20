@@ -1,19 +1,17 @@
 import {
-  expenseSchema,
   importJobSummarySchema,
-  settlementSchema,
   type ExpenseRecord,
   type ImportJobSummary,
   type SettlementRecord,
 } from "@billmates/schemas";
-import { activityBoundary, compareActivity, type ActivityFilter } from "./activityPages";
-import { useActivitySource } from "./useActivitySource";
 import { useEffect, useRef, useState } from "react";
+import { settlementNames } from "../common/ledgerNames";
+import { useNotificationDeepLink } from "../common/useNotificationDeepLink";
 import { useAppShell } from "../components/AppShell";
 import { callBackend, formatFirebaseError, useAuth } from "../context/AuthContext";
 import { useOffline } from "../offline/OfflineContext";
-import { settlementNames } from "../common/ledgerNames";
-import { useNotificationDeepLink } from "../common/useNotificationDeepLink";
+import { compareActivity, type ActivityFilter } from "./activityPages";
+import { useActivityHistory } from "./useActivitySource";
 
 export function useActivityPageModel() {
   const { account, groups, openAddExpense } = useAppShell();
@@ -22,18 +20,8 @@ export function useActivityPageModel() {
   const { undoImportJob } = useAuth();
   const [legacy, setLegacy] = useState<ImportJobSummary[]>([]);
   const [filter, setFilter] = useState<ActivityFilter>("all");
-  const expenseSource = useActivitySource(account.uid, "expenses", expenseSchema);
-  const settlementSource = useActivitySource(account.uid, "settlements", settlementSchema);
-  const importSource = useActivitySource(account.uid, "importActivity", importJobSummarySchema);
-  const expenses = expenseSource.rows;
-  const settlements = settlementSource.rows;
-  const imports = importSource.rows;
-  const sources = [expenseSource, settlementSource, importSource];
-  const active = sources.filter(source => filter === "all" ||
-    source.name === (filter === "personal" ? "expenses" : filter));
-  const loading = active.some(source => source.loading);
-  const next = activityBoundary(sources, filter);
-  const failed = active.find(source => source.error && !source.ready);
+  const history = useActivityHistory(account.uid);
+  const { expenses, settlements, imports } = history;
   const [undoing, setUndoing] = useState<string | null>(null);
   const [undoError, setUndoError] = useState("");
   const [pendingUndo, setPendingUndo] = useState<{
@@ -50,8 +38,10 @@ export function useActivityPageModel() {
           maxRows: 25,
         });
         if (result.done) {
-          importSource.replace(result.job);
-          setLegacy(rows => rows.map(row => row.importId === result.job.importId ? result.job : row));
+          history.replaceImport(result.job);
+          setLegacy((rows) =>
+            rows.map((row) => (row.importId === result.job.importId ? result.job : row)),
+          );
           break;
         }
       }
@@ -85,24 +75,28 @@ export function useActivityPageModel() {
   useEffect(() => {
     if (!isOnline) return;
     const ids: string[] = JSON.parse(legacyIds);
-    const missing = ids.filter(id => !requested.current.has(id));
+    const missing = ids.filter((id) => !requested.current.has(id));
     for (let i = 0; i < missing.length; i += 60) {
       const batch = missing.slice(i, i + 60);
-      batch.forEach(id => requested.current.add(id));
+      batch.forEach((id) => requested.current.add(id));
       void callBackend<string[], unknown>("getLegacyImportActivity", batch)
-        .then(data => {
+        .then((data) => {
           const jobs = importJobSummarySchema.array().parse(data);
-          setLegacy(previous => previous.concat(jobs));
+          setLegacy((previous) => previous.concat(jobs));
         })
         .catch(() => {
-          batch.forEach(id => requested.current.delete(id));
+          batch.forEach((id) => requested.current.delete(id));
           setUndoError("Could not load earlier imports.");
         });
     }
   }, [legacyIds, isOnline]);
   const visibleLegacy = new Set<string>(JSON.parse(legacyIds));
-  const jobs = [...imports, ...legacy.filter(j => visibleLegacy.has(j.importId) &&
-    !imports.some(i => i.importId === j.importId))];
+  const jobs = [
+    ...imports,
+    ...legacy.filter(
+      (j) => visibleLegacy.has(j.importId) && !imports.some((i) => i.importId === j.importId),
+    ),
+  ];
   const shortName = settlementNames(settlements);
   const filteredExpenses = expenses.filter((e) => {
     if (e.importSource) return false;
@@ -134,7 +128,7 @@ export function useActivityPageModel() {
       createdAt: s.createdAt,
       item: s,
     })),
-  ].filter(row => !next?.cursor || compareActivity(row, next.cursor) <= 0).sort(compareActivity);
+  ].sort(compareActivity);
 
   const inspectedGroup = inspectedExpense?.groupId
     ? groups.find((g) => g.groupId === inspectedExpense.groupId)
@@ -160,15 +154,15 @@ export function useActivityPageModel() {
     settlements,
     filter,
     setFilter,
-    loading,
-    hasOlder: Boolean(next),
-    loadOlder: next?.load,
-    loadingOlder: sources.some(source => source.busy),
-    canLoad: isOnline && active.every(source => source.ready),
-    pageError: failed?.error || next?.error,
-    retry: failed?.retry,
-    replaceExpense: expenseSource.replace,
-    replaceSettlement: settlementSource.replace,
+    loading: history.loading,
+    loadingMore: history.loadingMore,
+    loadError: history.loadError,
+    period: history.period,
+    canLoadMore: history.canLoadMore,
+    truncated: history.truncated,
+    loadMore: history.loadMore,
+    replaceExpense: history.replaceExpense,
+    replaceSettlement: history.replaceSettlement,
     inspectedExpense,
     setInspectedExpense,
     inspectedSettlement,

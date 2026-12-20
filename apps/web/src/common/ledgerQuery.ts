@@ -1,4 +1,3 @@
-import { addDays, startOfDay, subMonths } from "date-fns";
 import {
   limit,
   orderBy,
@@ -9,6 +8,7 @@ import {
   type QueryDocumentSnapshot,
 } from "firebase/firestore";
 import { friendPairScopeIds } from "../utils/friendFilter";
+import { twoWeekWindow, type DateWindow } from "./dateWindow";
 
 export type LedgerTarget =
   | { kind: "group"; gid: string; active: boolean }
@@ -23,16 +23,8 @@ export type LedgerStream = {
   scopeType?: "personal" | "standalone";
 };
 
-export function ledgerWindow(now: Date, period = 0) {
-  // Anchor every boundary to the opening day to avoid drift after a short month.
-  const today = startOfDay(now);
-  return {
-    since: subMonths(today, (period + 1) * 2).toISOString(),
-    until: (period === 0
-      ? addDays(today, 1)
-      : subMonths(today, period * 2)
-    ).toISOString(),
-  };
+export function ledgerWindow(now: Date, period = 0): DateWindow {
+  return twoWeekWindow(now, period);
 }
 
 export function ledgerStreams(target: LedgerTarget): LedgerStream[] {
@@ -61,19 +53,11 @@ export function ledgerStreams(target: LedgerTarget): LedgerStream[] {
 
 export const LEDGER_PAGE_SIZE = 25;
 
-// Hold back sparse rows until every unfinished stream has reached their date.
-export function ledgerBoundary(dates: (string | undefined)[]) {
-  return dates.reduce<string>(
-    (latest, date) => (date && date > latest ? date : latest),
-    "",
-  );
-}
-
 export function ledgerQuery(
   source: CollectionReference,
   uid: string,
   stream: LedgerStream,
-  window: ReturnType<typeof ledgerWindow>,
+  window: DateWindow,
   cursor?: QueryDocumentSnapshot | null,
 ) {
   const date = stream.name === "expenses" ? "expenseDate" : "settlementDate";

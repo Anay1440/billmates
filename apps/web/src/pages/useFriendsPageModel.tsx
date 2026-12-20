@@ -127,10 +127,11 @@ export function useFriendsPageModel({
     try {
       if (member.kind === "guest") {
         await createGuest({ displayName: member.displayName });
+        navigate("/app/friends", { replace: true });
       } else {
         await sendFriendRequest({ targetUid: member.uid });
+        navigate("/app/friends?tab=requests", { replace: true });
       }
-      navigate("/app/friends", { replace: true });
     } catch (err) {
       setError(formatFirebaseError(err));
     } finally {

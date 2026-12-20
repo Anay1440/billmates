@@ -256,7 +256,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
     expenseDialog.locator('img[src^="data:image/jpeg"]').first(),
   ).toBeVisible();
   const done = expenseDialog.getByRole("button", { name: "Done" });
-  await expenseDialog.getByLabel("Exact share for Anay E2E").fill("300");
+  await expenseDialog.getByLabel("Exact share for You").fill("300");
   await expenseDialog.getByLabel("Exact share for Priya").fill("300");
   const devShare = expenseDialog.getByLabel("Exact share for Dev");
   await expenseDialog
@@ -272,7 +272,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
     .getByRole("button", { name: "Fill remaining 50%" })
     .click();
   await expect(
-    expenseDialog.getByLabel("Percentage for Anay E2E"),
+    expenseDialog.getByLabel("Percentage for You"),
   ).toHaveValue("50");
   await expenseDialog
     .getByRole("button", { name: "Exact", exact: true })
@@ -301,7 +301,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await page.getByRole("option", { name: "Multiple payers" }).click();
   // The picker restores focus asynchronously and can interrupt input on WebKit.
   await expect(payerSelect).toBeFocused();
-  const payment = expenseDialog.getByLabel("Paid by Anay E2E");
+  const payment = expenseDialog.getByLabel("Paid by You");
   await payment.fill("895");
   await expect(payment).toHaveValue("895");
   await expect(expenseDialog.getByRole("alert")).toContainText(
@@ -310,7 +310,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await expect(done).toBeDisabled();
   await expenseDialog.getByLabel("Paid by Priya").fill("5");
   await expenseDialog.getByRole("button", { name: "Split method" }).click();
-  await expect(expenseDialog.getByRole("button", { name: /Anay E2E/ })).toBeDisabled();
+  await expect(expenseDialog.getByRole("button", { name: "You", exact: true })).toBeDisabled();
   await expect(expenseDialog.getByRole("button", { name: "Priya", exact: true })).toBeDisabled();
   await expect(expenseDialog.getByRole("button", { name: "Dev", exact: true })).toBeEnabled();
   await done.click();
@@ -370,13 +370,13 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await expect(page.getByText(/^Dev owes you ₹300/)).toBeVisible();
   await page.getByRole("button", { name: "Balances" }).click();
   await expect(page.getByText("Is owed ₹600")).toBeVisible();
-  await expect(page.getByText("Anay (You)", { exact: true })).toBeVisible();
+  await expect(page.getByText("You", { exact: true })).toBeVisible();
   await expect(expenses.getByRole("searchbox")).toHaveCount(0);
   await expenses.getByRole("button", { name: "Search ledger" }).click();
   await page
     .getByRole("searchbox", { name: "Search group ledger" })
     .fill("unknown");
-  await expect(page.getByText("No matching entries loaded.")).toBeVisible();
+  await expect(page.getByText(/No matching entries for /)).toBeVisible();
   await page.getByRole("searchbox").fill("Anay");
   await page.getByRole("button", { name: "Filter ledger" }).click();
   await page.getByRole("combobox", { name: "Category" }).click();
@@ -585,7 +585,7 @@ test("checks discovery, appearance, live friend pictures and friend removal", as
     await friendSearch.fill(friendEmail);
     await expect(friendSearch).toHaveValue(friendEmail);
     await page.getByRole("option", { name: /Priya E2E/ }).click();
-    await expect(page).toHaveURL(/\/app\/friends$/);
+    await expect(page).toHaveURL(/\/app\/friends\?tab=requests$/);
     await friend.bringToFront();
     await friend.getByRole("button", { name: "Requests", exact: true }).click();
     await expect(friend.getByRole("button", { name: "Accept", exact: true })).toBeVisible({ timeout: 10000 });

@@ -82,6 +82,30 @@ it("resolves deep-link paths for every notification kind", () => {
     expect(getNotificationPath({ kind, scopeId: "standalone_u1__u2", relatedId: "exp_2" })).toBe(
       "/app/activity?expense=exp_2",
     );
+    expect(
+      getNotificationPath({
+        kind,
+        scopeId: "standalone_u1__u2",
+        relatedId: "exp_2",
+        recipientUid: "u1",
+      }),
+    ).toBe("/app/friends/u2?expense=exp_2");
+    expect(
+      getNotificationPath({
+        kind,
+        scopeId: "standalone_u1__u2",
+        relatedId: "exp_2",
+        recipientUid: "u2",
+      }),
+    ).toBe("/app/friends/u1?expense=exp_2");
+    expect(
+      getNotificationPath({
+        kind,
+        scopeId: "standalone_u1__u2__u3",
+        relatedId: "exp_2",
+        recipientUid: "u1",
+      }),
+    ).toBe("/app/activity?expense=exp_2");
     expect(getNotificationPath({ kind, scopeId: "personal_u1", relatedId: "exp_3" })).toBe(
       "/app/activity?expense=exp_3",
     );
@@ -98,6 +122,22 @@ it("resolves deep-link paths for every notification kind", () => {
     expect(getNotificationPath({ kind, scopeId: "standalone_u1__u2", relatedId: "set_2" })).toBe(
       "/app/activity?settlement=set_2",
     );
+    expect(
+      getNotificationPath({
+        kind,
+        scopeId: "standalone_u1__u2",
+        relatedId: "set_2",
+        recipientUid: "u1",
+      }),
+    ).toBe("/app/friends/u2?settlement=set_2");
+    expect(
+      getNotificationPath({
+        kind,
+        scopeId: "standalone_u1__u2",
+        relatedId: "set_2",
+        recipientUid: "u2",
+      }),
+    ).toBe("/app/friends/u1?settlement=set_2");
   }
   for (const kind of [
     "recurring_created",

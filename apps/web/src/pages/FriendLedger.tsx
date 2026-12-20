@@ -1,5 +1,6 @@
 import type { PublicProfile } from "@billmates/schemas";
 import { Search, SlidersHorizontal, X } from "lucide-react";
+import { formatLoadedRange } from "../common/dateWindow";
 import { LedgerPaging } from "../common/LedgerPaging";
 import { LedgerHistoryList } from "../common/LedgerHistoryList";
 import { DEFAULT_LEDGER_FILTERS } from "../common/ledgerEntries";
@@ -212,7 +213,11 @@ export function FriendLedger({
         {(search || activeFilters) ? (
           <div className="mt-2 flex items-center justify-between text-xs">
             <span role="status">
-              {ledger.entries.length} of {ledger.totalCount} loaded entries
+              {loading && ledgerModel.isDateFiltered
+                ? "Loading matching entries…"
+                : ledgerModel.isDateFiltered
+                  ? `${ledger.entries.length} matching ${ledger.entries.length === 1 ? "entry" : "entries"}`
+                  : `${ledger.entries.length} of ${ledger.totalCount} loaded entries`}
             </span>
             <button
               type="button"
@@ -228,14 +233,26 @@ export function FriendLedger({
         ) : null}
 
         {loading && ledger.groups.length === 0 ? (
-          <p className="py-5 text-sm text-[var(--bm-text-muted)]">Loading ledger…</p>
+          <p className="py-5 text-sm text-[var(--bm-text-muted)]">
+            {ledgerModel.isDateFiltered && ledgerModel.period
+              ? `Loading entries for ${formatLoadedRange(ledgerModel.period)}…`
+              : "Loading ledger…"}
+          </p>
         ) : ledger.groups.length === 0 ? (
           <p className="py-5 text-sm text-[var(--bm-text-muted)]">
-            {search || activeFilters
-              ? "No matching entries loaded."
-              : ledger.hiddenDeletedCount > 0
-                ? "No active entries loaded. Turn on deleted & undone records in Filters to view them."
-                : `No non-group expenses or repayments with ${friend.displayName} loaded.`}
+            {ledgerModel.offlineFilterGap && ledgerModel.period
+              ? `Reconnect to load entries for ${formatLoadedRange(ledgerModel.period)}.`
+              : search || activeFilters
+                ? ledgerModel.period
+                  ? `No matching entries for ${formatLoadedRange(ledgerModel.period)}.`
+                  : "No matching entries loaded."
+                : ledger.hiddenDeletedCount > 0
+                  ? ledgerModel.period
+                    ? `No active entries for ${formatLoadedRange(ledgerModel.period)}. Turn on deleted & undone records in Filters to view them.`
+                    : "No active entries in this range. Turn on deleted & undone records in Filters to view them."
+                  : ledgerModel.period
+                    ? `No non-group expenses or repayments with ${friend.displayName} for ${formatLoadedRange(ledgerModel.period)}.`
+                    : `No non-group expenses or repayments with ${friend.displayName} loaded.`}
           </p>
         ) : (
           <LedgerHistoryList
@@ -247,7 +264,12 @@ export function FriendLedger({
           />
         )}
 
-        <LedgerPaging history={ledgerModel} />
+        <LedgerPaging
+          history={{
+            ...ledgerModel,
+            empty: ledger.groups.length === 0,
+          }}
+        />
       </section>
 
       <ExpenseDetailModal

@@ -28,7 +28,7 @@ test("Home details link to my outstanding group balance", async ({ page }) => {
     const done = sheet.getByRole("button", { name: "Done" });
     if (!includeMe) {
       await sheet.getByRole("button", { name: "Split method" }).click();
-      await sheet.getByRole("button", { name: /Sam Test/ }).click();
+      await sheet.getByRole("button", { name: "You", exact: true }).click();
       await done.click();
     }
     await done.click();
@@ -80,6 +80,54 @@ test("Home details link to my outstanding group balance", async ({ page }) => {
   await checkOlderHistory(page);
 });
 
+test("Groups directory lists unsettled groups before settled ones and searches by name", async ({
+  page,
+}) => {
+  test.setTimeout(90000);
+  const id = "dir" + Date.now().toString(36);
+  await registerAndOnboard(page, id + "@example.com", "Sam Test", id);
+
+  async function createGroup(name: string) {
+    await page.goto("/app/groups?create=1");
+    await page.getByLabel("Group name").fill(name);
+    await page.getByRole("button", { name: "+ Add Priya & Dev (test members)" }).click();
+    await page.getByRole("button", { name: "Create group", exact: true }).click();
+    await expect(page.getByRole("heading", { name })).toBeVisible();
+  }
+
+  await createGroup("Settled Stay");
+  await createGroup("Goa trip");
+  const group = page.getByRole("region", { name: "Selected group details" });
+  await group.getByRole("button", { name: "Add expense" }).click();
+  const sheet = page.getByRole("dialog");
+  await sheet.getByLabel("Description").fill("Lunch");
+  await sheet.getByLabel("Amount").fill("300");
+  await sheet.getByRole("button", { name: "Save expense" }).click();
+  await expect(sheet).toBeHidden();
+  await waitForOverlayDismissal(page);
+  await page.getByRole("link", { name: "All groups" }).click();
+
+  const list = page.getByRole("navigation", { name: "Group list" });
+  await expect(list.getByRole("link")).toHaveText([/Personal/, /Goa trip/, /Settled Stay/]);
+  await expect(page.getByRole("heading", { name: "Unsettled", level: 2, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settled", level: 2, exact: true })).toBeVisible();
+  const unsettled = page.getByRole("region", { name: "Unsettled", exact: true });
+  const settled = page.getByRole("region", { name: "Settled", exact: true });
+  await expect(unsettled.getByRole("link", { name: /Goa trip/ })).toBeVisible();
+  await expect(unsettled.getByRole("link", { name: /Settled Stay/ })).toHaveCount(0);
+  await expect(settled.getByRole("link", { name: /Settled Stay/ })).toBeVisible();
+  await expect(settled.getByRole("link", { name: /Goa trip/ })).toHaveCount(0);
+
+  const search = page.getByRole("searchbox", { name: "Search groups" });
+  await search.fill("goa");
+  await expect(list.getByRole("link")).toHaveText([/Goa trip/]);
+  await expect(page.getByRole("heading", { name: "Settled", level: 2, exact: true })).toHaveCount(0);
+  await search.fill("zzz");
+  await expect(page.getByText("No groups match your search.")).toBeVisible();
+  await page.getByRole("button", { name: "Clear search" }).click();
+  await expect(list.getByRole("link")).toHaveText([/Personal/, /Goa trip/, /Settled Stay/]);
+});
+
 test("Home opens the accepted friend's standalone ledger", async ({ page, browser }, testInfo) => {
   test.setTimeout(90000);
   const id = Date.now().toString(36);
@@ -92,7 +140,7 @@ test("Home opens the accepted friend's standalone ledger", async ({ page, browse
     await sam.goto("/app/friends/add");
     await sam.getByRole("combobox", { name: "Search for a friend or guest" }).fill(email);
     await sam.getByRole("option", { name: /Alex Test/ }).click();
-    await expect(sam).toHaveURL(/\/app\/friends$/);
+    await expect(sam).toHaveURL(/\/app\/friends\?tab=requests$/);
   } finally {
     await peer.close();
   }

@@ -31,7 +31,6 @@ export function SettleModal({
   open,
   scopeType,
   groupId,
-  scopeTitle,
   accountUid,
   claimedGuestIds,
   people,
@@ -46,7 +45,6 @@ export function SettleModal({
   open: boolean;
   scopeType: "group" | "standalone";
   groupId?: string | null;
-  scopeTitle: string;
   accountUid: string;
   claimedGuestIds: readonly string[];
   people: readonly SettlePersonOption[];
@@ -121,10 +119,8 @@ export function SettleModal({
     () => compactNames(people.map((p) => p.displayName)),
     [people],
   );
-  const personLabel = (p: SettlePersonOption) => {
-    const label = formatName(p.displayName);
-    return p.personId === myPerson?.personId ? `${label} (You)` : label;
-  };
+  const personLabel = (p: SettlePersonOption) =>
+    p.personId === myPerson?.personId ? "You" : formatName(p.displayName);
   const getName = (personId: string) => {
     const person = people.find((p) => p.personId === personId);
     return formatName(person?.displayName ?? personId);
@@ -203,27 +199,22 @@ export function SettleModal({
         className="max-h-[92dvh] w-full max-w-md overflow-y-auto overscroll-contain touch-pan-y rounded-t-2xl sm:rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-xl"
       >
         <div className="flex items-center justify-between gap-3">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {showBack ? (
-              <button
-                type="button"
-                aria-label="Back to suggested settlements"
-                onClick={() => {
-                  setError(null);
-                  setStep("choose");
-                }}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--bm-border)] hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
-              >
-                <ArrowLeft size={18} />
-              </button>
-            ) : null}
-            <div className="min-w-0">
-              <h2 id="settle-modal-title" className="text-lg font-bold">
-                Record settlement
-              </h2>
-              <p className="truncate text-xs text-[var(--bm-text-muted)]">{scopeTitle}</p>
-            </div>
-          </div>
+          {showBack ? (
+            <button
+              type="button"
+              aria-label="Back to suggested settlements"
+              onClick={() => {
+                setError(null);
+                setStep("choose");
+              }}
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--bm-border)] hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
+            >
+              <ArrowLeft size={18} />
+            </button>
+          ) : null}
+          <h2 id="settle-modal-title" className="min-w-0 truncate text-lg font-bold">
+            Record settlement
+          </h2>
           <button
             type="button"
             aria-label="Close record settlement"

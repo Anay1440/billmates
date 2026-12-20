@@ -179,6 +179,11 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
   if (totalReceiptCount > 0) {
     extraNotes.push(`${totalReceiptCount} receipt(s)`);
   }
+  const personLabel = createPersonLabeler(
+    peoplePool.map((p) => p.displayName),
+    isMe,
+    "You",
+  );
   const receiptAuthorLabel = createPersonLabeler(
     [
       ...groupMembers.map((m) => m.displayName),
@@ -273,6 +278,7 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     parsedTags,
     detailNotes,
     extraNotes,
+    personLabel,
     receiptAuthorLabel,
     handleOpenAttachment,
     handleDeleteExistingAttachment,

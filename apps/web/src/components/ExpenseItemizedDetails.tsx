@@ -3,7 +3,7 @@ import { UserAvatar } from "../common/UserAvatar";
 import type { ExpenseDetailModalModel } from "./useExpenseDetailModalModel";
 
 export function ExpenseItemizedDetails({ model }: { model: ExpenseDetailModalModel }) {
-  const { expense, itemizedDetails, profileId, pictures, isSelf, personLabelCapital } = model;
+  const { expense, itemizedDetails, profileId, pictures, personLabelCapital } = model;
   if (!itemizedDetails) {
     return <p className="text-xs text-[var(--bm-text-muted)]">No itemized breakdown available.</p>;
   }
@@ -15,7 +15,7 @@ export function ExpenseItemizedDetails({ model }: { model: ExpenseDetailModalMod
 
   const labelFor = (personId: string) => {
     const rawName = nameById.get(personId) ?? personId;
-    return isSelf(personId) ? `${rawName} (You)` : personLabelCapital(personId, rawName);
+    return personLabelCapital(personId, rawName);
   };
 
   return (

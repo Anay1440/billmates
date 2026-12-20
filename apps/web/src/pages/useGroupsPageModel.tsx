@@ -25,11 +25,15 @@ export function useGroupsPageModel(props: Parameters<typeof useGroupState>[0]) {
     return personId === account.uid || uid === account.uid || account.claimedGuestIds.includes(personId);
   }
 
-  const history = useLedgerHistory(account.uid, !state.gid || state.settingsOpen
-    ? null
-    : state.isPersonalGroup
-      ? { kind: "personal", gid: state.gid }
-      : { kind: "group", gid: state.gid, active: state.isActiveMember });
+  const history = useLedgerHistory(
+    account.uid,
+    !state.gid || state.settingsOpen
+      ? null
+      : state.isPersonalGroup
+        ? { kind: "personal", gid: state.gid }
+        : { kind: "group", gid: state.gid, active: state.isActiveMember },
+    { dateFrom: ledgerFilters.dateFrom, dateTo: ledgerFilters.dateTo },
+  );
   const { expenses, settlements: groupSettlements } = history;
   useNotificationDeepLink({
     expenses,

@@ -71,6 +71,12 @@ export function ActivityTimeline({ model }: { model: ActivityPageModel }) {
         }
         if (entry.kind === "settlement") {
           const s = entry.item;
+          const fromIsMe =
+            s.fromPersonId === account.uid || account.claimedGuestIds.includes(s.fromPersonId);
+          const toIsMe =
+            s.toPersonId === account.uid || account.claimedGuestIds.includes(s.toPersonId);
+          const fromLabel = fromIsMe ? "You" : shortName(s.scopeId, s.fromName);
+          const toLabel = toIsMe ? "you" : shortName(s.scopeId, s.toName);
           return (
             <li key={`set_${s.settlementId}`}>
               <button
@@ -84,7 +90,7 @@ export function ActivityTimeline({ model }: { model: ActivityPageModel }) {
                       s.status === "deleted" ? "line-through text-[var(--bm-text-muted)]" : ""
                     }`}
                   >
-                    {shortName(s.scopeId, s.fromName)} paid {shortName(s.scopeId, s.toName)}
+                    {fromLabel} paid {toLabel}
                     {s.status === "deleted" ? " [Undone]" : ""}
                   </div>
                   <div className="mt-1 text-xs text-[var(--bm-text-muted)]">

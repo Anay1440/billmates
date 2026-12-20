@@ -1,4 +1,5 @@
 import { Search, SlidersHorizontal, X } from "lucide-react";
+import { formatLoadedRange } from "../common/dateWindow";
 import { LedgerPaging } from "../common/LedgerPaging";
 import { PendingDraftsList } from "../components/PendingDraftsList";
 import { DEFAULT_LEDGER_FILTERS } from "../common/ledgerEntries";
@@ -162,7 +163,11 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
         {(search || activeFilters) && (
           <div className="mt-2 flex items-center justify-between text-xs">
             <span role="status">
-              {ledger.entries.length} of {ledger.totalCount} loaded entries
+              {model.loading && model.isDateFiltered
+                ? "Loading matching entries…"
+                : model.isDateFiltered
+                  ? `${ledger.entries.length} matching ${ledger.entries.length === 1 ? "entry" : "entries"}`
+                  : `${ledger.entries.length} of ${ledger.totalCount} loaded entries`}
             </span>
             <button
               type="button"
@@ -177,22 +182,41 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
           </div>
         )}
         {model.loading && ledger.groups.length === 0 ? (
-          <p className="py-5 text-sm text-[var(--bm-text-muted)]">Loading ledger…</p>
+          <p className="py-5 text-sm text-[var(--bm-text-muted)]">
+            {model.isDateFiltered && model.period
+              ? `Loading entries for ${formatLoadedRange(model.period)}…`
+              : "Loading ledger…"}
+          </p>
         ) : ledger.groups.length === 0 ? (
           <p className="py-5 text-sm text-[var(--bm-text-muted)]">
-            {search || activeFilters
-              ? "No matching entries loaded."
-              : ledger.hiddenDeletedCount > 0
-                ? "No active entries loaded. Turn on deleted & undone records in Filters to view them."
-                : isPersonalGroup
-                  ? "No personal expenses loaded."
-                  : "No expenses or repayments loaded."}
+            {model.offlineFilterGap && model.period
+              ? `Reconnect to load entries for ${formatLoadedRange(model.period)}.`
+              : search || activeFilters
+                ? model.period
+                  ? `No matching entries for ${formatLoadedRange(model.period)}.`
+                  : "No matching entries loaded."
+                : ledger.hiddenDeletedCount > 0
+                  ? model.period
+                    ? `No active entries for ${formatLoadedRange(model.period)}. Turn on deleted & undone records in Filters to view them.`
+                    : "No active entries in this range. Turn on deleted & undone records in Filters to view them."
+                  : isPersonalGroup
+                    ? model.period
+                      ? `No personal expenses for ${formatLoadedRange(model.period)}.`
+                      : "No personal expenses loaded."
+                    : model.period
+                      ? `No expenses or repayments for ${formatLoadedRange(model.period)}.`
+                      : "No expenses or repayments loaded."}
           </p>
         ) : (
           <GroupHistory model={model} />
         )}
 
-        <LedgerPaging history={model} />
+        <LedgerPaging
+          history={{
+            ...model,
+            empty: ledger.groups.length === 0,
+          }}
+        />
       </section>
     </>
   );

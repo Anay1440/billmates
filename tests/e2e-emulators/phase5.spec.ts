@@ -248,13 +248,13 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await editSheet.getByRole("button", { name: "Split method" }).click();
   const priya = editSheet.getByRole("button", { name: "Priya", exact: true });
   await expect(priya).toBeDisabled();
-  await editSheet.getByRole("button", { name: "Anay P5 (You)" }).click();
+  await editSheet.getByRole("button", { name: "You", exact: true }).click();
   await editSheet.getByRole("button", { name: "Dev", exact: true }).click();
   await expect(editSheet.getByRole("button", { name: "Priya", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(editSheet.getByRole("button", { name: "Anay P5 (You)" })).toHaveAttribute(
+  await expect(editSheet.getByRole("button", { name: "You", exact: true })).toHaveAttribute(
     "aria-pressed",
     "false",
   );
@@ -276,7 +276,7 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
     "aria-pressed",
     "true",
   );
-  await expect(editSheet.getByRole("button", { name: "Anay P5 (You)" })).toHaveAttribute(
+  await expect(editSheet.getByRole("button", { name: "You", exact: true })).toHaveAttribute(
     "aria-pressed",
     "false",
   );
@@ -305,7 +305,7 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
     "aria-pressed",
     "true",
   );
-  await expect(editSheet.getByRole("button", { name: "Anay P5 (You)" })).toHaveAttribute(
+  await expect(editSheet.getByRole("button", { name: "You", exact: true })).toHaveAttribute(
     "aria-pressed",
     "false",
   );

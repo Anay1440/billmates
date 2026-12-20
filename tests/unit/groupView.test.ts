@@ -1,9 +1,14 @@
 import { describe, expect, it } from "vitest";
 import type { GroupSummary, UserAccount } from "../../packages/schemas/src";
+import type { CurrencySignedAmount } from "../../apps/web/src/common/currencyGroups";
 import {
+  buildGroupDirectorySections,
+  filterGroupsByQuery,
   filterGroupsByStatus,
   getGroupEmptyMessage,
   isActiveGroupMember,
+  isGroupUnsettled,
+  matchesGroupQuery,
 } from "../../apps/web/src/common/groupFilters";
 import {
   buildPersonalGroup,
@@ -169,5 +174,110 @@ describe("group status filters", () => {
     expect(getGroupEmptyMessage("archived")).toBe("No archived groups.");
     expect(getGroupEmptyMessage("former")).toBe("No former groups.");
     expect(getGroupEmptyMessage("all")).toBe("No groups yet.");
+    expect(getGroupEmptyMessage("active", true)).toBe("No groups match your search.");
+  });
+});
+
+describe("group directory ordering and search", () => {
+  const base = {
+    defaultCurrency: "INR" as const,
+    simplifyDebts: true,
+    archived: false,
+    memberUids: ["user_1", "user_2"],
+    activeMemberUids: ["user_1", "user_2"],
+    memberCount: 2,
+    createdBy: "user_1",
+    createdAt: "2026-01-01T00:00:00.000Z",
+  };
+  function group(
+    groupId: string,
+    name: string,
+    updatedAt: string,
+  ): GroupSummary {
+    return { ...base, groupId, name, updatedAt };
+  }
+  const personal = group("personal_user_1", "Personal", "2026-03-01T00:00:00.000Z");
+  const olderUnsettled = group("unsettled_old", "Beach house", "2026-01-01T00:00:00.000Z");
+  const newerUnsettled = group("unsettled_new", "Goa trip", "2026-02-01T00:00:00.000Z");
+  const tieA = group("tie_a", "Alps trip", "2026-01-15T00:00:00.000Z");
+  const tieB = group("tie_b", "Berlin trip", "2026-01-15T00:00:00.000Z");
+  const olderSettled = group("settled_old", "Office lunch", "2026-01-02T00:00:00.000Z");
+  const newerSettled = group("settled_new", "Weekend", "2026-02-02T00:00:00.000Z");
+
+  const amounts = new Map<string, CurrencySignedAmount[]>([
+    ["unsettled_old", [{ currency: "INR", amountMinor: -500 }]],
+    ["unsettled_new", [{ currency: "INR", amountMinor: 1200 }]],
+    ["tie_a", [{ currency: "INR", amountMinor: 100 }]],
+    ["tie_b", [{ currency: "USD", amountMinor: -25 }]],
+    ["settled_old", []],
+    ["settled_new", [{ currency: "INR", amountMinor: 0 }]],
+  ]);
+  const amountsFor = (g: GroupSummary) => amounts.get(g.groupId);
+
+  it("treats only zero or missing entries as settled", () => {
+    expect(isGroupUnsettled(undefined)).toBeNull();
+    expect(isGroupUnsettled([])).toBe(false);
+    expect(isGroupUnsettled([{ currency: "INR", amountMinor: 0 }])).toBe(false);
+    expect(isGroupUnsettled([{ currency: "INR", amountMinor: 250 }])).toBe(true);
+    expect(isGroupUnsettled([{ currency: "INR", amountMinor: -250 }])).toBe(true);
+    expect(
+      isGroupUnsettled([
+        { currency: "INR", amountMinor: 250 },
+        { currency: "INR", amountMinor: -250 },
+      ]),
+    ).toBe(true);
+  });
+
+  it("pins personal, then unsettled before settled, newest first within each", () => {
+    const sections = buildGroupDirectorySections(
+      [
+        olderSettled,
+        tieB,
+        olderUnsettled,
+        personal,
+        newerSettled,
+        tieA,
+        newerUnsettled,
+      ],
+      amountsFor,
+    );
+    expect(sections).not.toBeNull();
+    expect(sections!.personal.map((g) => g.groupId)).toEqual(["personal_user_1"]);
+    expect(sections!.unsettled.map((g) => g.groupId)).toEqual([
+      "unsettled_new",
+      "tie_a",
+      "tie_b",
+      "unsettled_old",
+    ]);
+    expect(sections!.settled.map((g) => g.groupId)).toEqual([
+      "settled_new",
+      "settled_old",
+    ]);
+  });
+
+  it("waits for every shared group balance without blocking the personal group", () => {
+    const partial = (g: GroupSummary) =>
+      g.groupId === "settled_old" ? undefined : amountsFor(g);
+    expect(buildGroupDirectorySections([personal, newerSettled, olderSettled], partial)).toBeNull();
+    expect(buildGroupDirectorySections([personal], partial)).toEqual({
+      personal: [personal],
+      unsettled: [],
+      settled: [],
+    });
+  });
+
+  it("matches group names by every term, case-insensitively", () => {
+    expect(matchesGroupQuery(newerUnsettled, "")).toBe(true);
+    expect(matchesGroupQuery(newerUnsettled, "   ")).toBe(true);
+    expect(matchesGroupQuery(newerUnsettled, "goa")).toBe(true);
+    expect(matchesGroupQuery(newerUnsettled, "GOA TRIP")).toBe(true);
+    expect(matchesGroupQuery(newerUnsettled, "beach")).toBe(false);
+    expect(matchesGroupQuery(newerUnsettled, "goa beach")).toBe(false);
+    expect(
+      filterGroupsByQuery([newerUnsettled, olderUnsettled, newerSettled], "trip").map(
+        (g) => g.groupId,
+      ),
+    ).toEqual(["unsettled_new"]);
+    expect(filterGroupsByQuery([newerUnsettled, olderUnsettled], "")).toHaveLength(2);
   });
 });

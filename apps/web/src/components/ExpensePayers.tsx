@@ -24,6 +24,7 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
     previewResult,
     hasMultipleStandaloneFriends,
     isMe,
+    personLabel,
   } = model;
   const payerPool = hasMultipleStandaloneFriends
     ? peoplePool.filter((person) => isMe(person.personId))
@@ -74,14 +75,17 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
             disabled={membersLoading || payerPool.length === 0 || hasMultipleStandaloneFriends}
             className="w-52 max-w-[65%] rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2.5 text-sm text-[var(--bm-text)]"
           >
-            {payerPool.map((person) => (
-              <SelectItem key={person.personId} value={person.personId} textValue={person.displayName}>
-                <span className="inline-flex items-center gap-2">
-                  {personPicture(person)}
-                  {isMe(person.personId) ? `${person.displayName} (You)` : person.displayName}
-                </span>
-              </SelectItem>
-            ))}
+            {payerPool.map((person) => {
+              const label = personLabel(person.personId, person.displayName);
+              return (
+                <SelectItem key={person.personId} value={person.personId} textValue={label}>
+                  <span className="inline-flex items-center gap-2">
+                    {personPicture(person)}
+                    {label}
+                  </span>
+                </SelectItem>
+              );
+            })}
             {allowMultiPayer ? (
               <SelectItem value={MULTI_PAYER_VALUE} textValue="Multiple payers">
                 <span className="inline-flex items-center gap-2">
@@ -101,29 +105,32 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
 
         {multiPayer && allowMultiPayer ? (
           <div className="space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3">
-            {payerPool.map((person) => (
-              <div key={person.personId} className="flex items-center justify-between gap-3 text-xs">
-                <span className="flex min-w-0 items-center gap-2 font-medium wrap-anywhere">
-                  {personPicture(person)}
-                  {isMe(person.personId) ? `${person.displayName} (You)` : person.displayName}
-                </span>
-                <input
-                  autoComplete="off"
-                  type="search"
-                  inputMode="decimal"
-                  aria-label={`Paid by ${person.displayName}`}
-                  value={contributionsInput[person.personId] ?? ""}
-                  onChange={(e) =>
-                    setContributionsInput((prev) => ({
-                      ...prev,
-                      [person.personId]: e.target.value,
-                    }))
-                  }
-                  placeholder="0"
-                  className="w-28 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-right text-xs font-semibold"
-                />
-              </div>
-            ))}
+            {payerPool.map((person) => {
+              const label = personLabel(person.personId, person.displayName);
+              return (
+                <div key={person.personId} className="flex items-center justify-between gap-3 text-xs">
+                  <span className="flex min-w-0 items-center gap-2 font-medium wrap-anywhere">
+                    {personPicture(person)}
+                    {label}
+                  </span>
+                  <input
+                    autoComplete="off"
+                    type="search"
+                    inputMode="decimal"
+                    aria-label={`Paid by ${label}`}
+                    value={contributionsInput[person.personId] ?? ""}
+                    onChange={(e) =>
+                      setContributionsInput((prev) => ({
+                        ...prev,
+                        [person.personId]: e.target.value,
+                      }))
+                    }
+                    placeholder="0"
+                    className="w-28 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-right text-xs font-semibold"
+                  />
+                </div>
+              );
+            })}
           </div>
         ) : null}
       </div>
@@ -160,7 +167,9 @@ export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
               return (
                 <div key={share.personId} className="flex items-center justify-between text-xs">
                   <span className="font-medium text-[var(--bm-text-muted)]">
-                    {isMe(share.personId) ? "Your share" : `${person?.displayName ?? share.personId}'s share`}
+                    {isMe(share.personId)
+                      ? "Your share"
+                      : `${personLabel(share.personId, person?.displayName ?? share.personId)}'s share`}
                   </span>
                   <span className="font-bold text-[var(--bm-accent)]">
                     {formatMinorUnits(share.shareMinor, currency)}

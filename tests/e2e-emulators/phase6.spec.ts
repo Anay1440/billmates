@@ -126,7 +126,7 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   await openImport(page, testInfo.project.name);
   const splitwiseCsv = [
     "Date,Description,Category,Cost,Currency,Anay P6,Priya,Dev",
-    new Date(Date.now() - 90 * 86400000).toISOString().slice(0, 10) +
+    new Date(Date.now() - 20 * 86400000).toISOString().slice(0, 10) +
       ",Hotel Booking,Lodging,100.00,USD,50.00,-50.00,0.00",
     "2026-04-02,Priya settled up,Payment,12.00,USD,-10.00,10.00,0.00",
   ].join("\n");
@@ -171,7 +171,7 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   await page.getByRole("link", { name: "Back to group" }).click();
 
   await expect(page.getByText("Hotel Booking")).toHaveCount(0);
-  await page.getByRole("button", { name: "Load previous 2 months", exact: true }).click();
+  await page.getByRole("button", { name: "Load older", exact: true }).click();
   // 3. Inspect the imported_net expense in the group list and verify ExpenseDetailModal labeling.
   await expect(page.getByText("Imported net entry (payer & shares unknown)")).toBeVisible();
   await page.getByRole("button", { name: /Hotel Booking/ }).click();

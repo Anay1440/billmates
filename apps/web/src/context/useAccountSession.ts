@@ -18,6 +18,7 @@ import {
 } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
 import { useCallback, useEffect, useState } from "react";
+import { clearCachedHistory } from "../common/ledgerHistoryCache";
 import { isStandaloneDisplayMode, setSessionHint } from "../common/sessionHint";
 import { clearPictureCache, seedPictureCache } from "../common/usePictures";
 import { getServices } from "../firebase";
@@ -221,6 +222,7 @@ export function useAccountSession() {
     const { auth } = getServices();
     setSessionHint(false);
     setRedirectHomeOnSignOut(true);
+    clearCachedHistory();
     try {
       await signOut(auth);
     } finally {
@@ -258,6 +260,7 @@ export function useAccountSession() {
     const { auth } = getServices();
     setSessionHint(false);
     setRedirectHomeOnSignOut(true);
+    clearCachedHistory();
     await signOut(auth).catch(() => undefined);
     setAccount(null);
     return parsed;

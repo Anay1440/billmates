@@ -1,9 +1,14 @@
 import { expect, test } from "@playwright/test";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { doc, writeBatch } from "firebase/firestore";
+import {
+  formatLoadedRange,
+  loadedDateRange,
+  twoWeekWindow,
+} from "../../apps/web/src/common/dateWindow";
 import { registerAndOnboard } from "./common/verification";
 
-test("Activity pages mixed history and keeps older rows through a live insert and reload", async ({
+test("Activity loads two weeks at a time, drains ties, and keeps older rows through live inserts and offline reload", async ({
   page,
 }) => {
   test.setTimeout(90000);
@@ -19,6 +24,11 @@ test("Activity pages mixed history and keeps older rows through a live insert an
     projectId: "demo-billmates",
     firestore: { host: "127.0.0.1", port: 8080 },
   });
+  const now = new Date();
+  const win0 = twoWeekWindow(now, 0);
+  const win1 = twoWeekWindow(now, 1);
+  const win2 = twoWeekWindow(now, 2);
+
   async function seed(live: boolean) {
     await env.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
@@ -34,18 +44,13 @@ test("Activity pages mixed history and keeps older rows through a live insert an
         groupId: null,
         groupName: null,
       };
-      // All expenses share a timestamp so only the document ID splits their pages.
-      const time = (minute: number) =>
-        new Date(Date.UTC(2026, 0, 1, 0, minute)).toISOString();
-      for (let i = live ? 13 : 1; i <= (live ? 13 : 12); i++) {
-        const expenseId = uid + "_exp_" + String(i).padStart(2, "0");
-        const createdAt = time(live ? 40 : 20);
-        batch.set(doc(db, "expenses", expenseId), {
+      const addExpense = (id: string, description: string, createdAt: string) => {
+        batch.set(doc(db, "expenses", id), {
           ...base,
-          expenseId,
+          expenseId: id,
           scopeType: "personal",
           scopeId: "personal_" + uid,
-          description: "Coffee " + i,
+          description,
           totalMinor: 100,
           splitMethod: "equal",
           version: 1,
@@ -62,71 +67,111 @@ test("Activity pages mixed history and keeps older rows through a live insert an
           createdAt,
           updatedAt: createdAt,
         });
-      }
-      if (!live)
-        for (let i = 1; i <= 6; i++) {
-          const settlementId = uid + "_set_" + i;
-          const createdAt = time(i + 25);
-          batch.set(doc(db, "settlements", settlementId), {
-            ...base,
-            settlementId,
-            scopeType: "standalone",
-            scopeId: "pair_" + uid,
-            fromPersonId: uid,
-            fromName: "Sam Test",
-            toPersonId: "other",
-            toName: "Alex",
-            amountMinor: 100,
-            note: "Transfer " + i,
-            settlementDate: createdAt,
-            createdAt,
-            updatedAt: createdAt,
-          });
-          const importId = uid + "_job_" + i;
-          batch.set(doc(db, "importActivity", importId), {
-            importId,
-            authorizedUids: [uid],
-            ownerUid: uid,
-            groupId: "trip",
-            format: "splitwise_csv",
-            status: "completed",
-            nextIndex: i,
-            importedCount: i,
-            replayedCount: 0,
-            heldCount: 0,
-            invalidCount: 0,
-            skippedCount: 0,
-            createdAt: time(i),
-            updatedAt: time(i),
-          });
+      };
+
+      if (live) {
+        addExpense(
+          uid + "_exp_live",
+          "Live coffee",
+          new Date(Date.parse(win0.since) + 12 * 3600_000).toISOString(),
+        );
+      } else {
+        // 26 same-time expenses in the current 2 weeks (> page size 25)
+        const tieTime = new Date(Date.parse(win0.since) + 3600_000).toISOString();
+        for (let i = 1; i <= 26; i++) {
+          addExpense(
+            uid + "_exp_" + String(i).padStart(2, "0"),
+            "Coffee " + i,
+            tieTime,
+          );
         }
+        // 1 repayment in the previous 2 weeks
+        const prevTime = new Date(Date.parse(win1.since) + 3600_000).toISOString();
+        batch.set(doc(db, "settlements", uid + "_set_prev"), {
+          ...base,
+          settlementId: uid + "_set_prev",
+          scopeType: "standalone",
+          scopeId: "pair_" + uid,
+          fromPersonId: uid,
+          fromName: "Sam Test",
+          toPersonId: "other",
+          toName: "Alex",
+          amountMinor: 100,
+          note: "Transfer prev",
+          settlementDate: prevTime,
+          createdAt: prevTime,
+          updatedAt: prevTime,
+        });
+        // 1 import summary two periods back
+        const olderTime = new Date(Date.parse(win2.since) + 3600_000).toISOString();
+        batch.set(doc(db, "importActivity", uid + "_job_old"), {
+          importId: uid + "_job_old",
+          authorizedUids: [uid],
+          ownerUid: uid,
+          groupId: "trip",
+          format: "splitwise_csv",
+          status: "completed",
+          nextIndex: 1,
+          importedCount: 1,
+          replayedCount: 0,
+          heldCount: 0,
+          invalidCount: 0,
+          skippedCount: 0,
+          createdAt: olderTime,
+          updatedAt: olderTime,
+        });
+      }
       await batch.commit();
     });
   }
+
   try {
     await seed(false);
     await page.goto("/app/activity");
-    const older = page.getByRole("button", { name: "Load older", exact: true });
+    const older = page.getByRole("button", {
+      name: "Load older",
+      exact: true,
+    });
     const rows = page.getByRole("main").getByRole("listitem");
-    await expect(rows).toHaveCount(5);
-    await expect(rows.first()).toContainText("Transfer 6");
+
+    // Current 2-week window drains all 26 tied expenses automatically.
+    await expect(rows).toHaveCount(26);
+    await expect(
+      page.getByText("Loaded " + formatLoadedRange(loadedDateRange(now, 0))),
+    ).toBeVisible();
+    await expect(page.getByText("Transfer prev")).toHaveCount(0);
+
+    // Load older reveals the repayment and updates the displayed range.
     await older.press("Enter");
-    await expect(rows).toHaveCount(16);
-    await expect(rows.nth(6)).toContainText("Coffee 12");
+    await expect(rows).toHaveCount(27);
+    await expect(page.getByText(/Transfer prev/)).toBeVisible();
+    await expect(
+      page.getByText("Loaded " + formatLoadedRange(loadedDateRange(now, 1))),
+    ).toBeVisible();
+
+    // Filter switching works immediately across the loaded weeks.
+    await page.getByRole("button", { name: "Repayments", exact: true }).click();
+    await expect(rows).toHaveCount(1);
     await page.getByRole("button", { name: "Personal", exact: true }).click();
-    await expect(rows).toHaveCount(10);
-    await older.click();
-    await expect(rows).toHaveCount(12);
-    await expect(older).toHaveCount(0);
+    await expect(rows).toHaveCount(26);
     await page.getByRole("button", { name: "All", exact: true }).click();
-    await expect(rows).toHaveCount(23);
+    await expect(rows).toHaveCount(27);
+
+    // Load one more 2-week slice to reach the import summary.
     await older.click();
-    await expect(rows).toHaveCount(24);
+    await expect(rows).toHaveCount(28);
     await expect(rows.last()).toContainText("Imported · 1 record");
+    await expect(
+      page.getByText("Loaded " + formatLoadedRange(loadedDateRange(now, 2))),
+    ).toBeVisible();
+
+    // Live insert in window 0 retains all previously loaded older rows.
     await seed(true);
-    await expect(rows.first()).toContainText("Coffee 13");
-    await expect(rows).toHaveCount(25);
+    await expect(rows.first()).toContainText("Live coffee");
+    await expect(rows).toHaveCount(29);
     await expect(page.getByText("Coffee 1", { exact: true })).toHaveCount(1);
+
+    // Edit an entry and verify reload + offline reload preserve it.
     await page.getByText("Coffee 1", { exact: true }).click();
     await page.getByRole("button", { name: "Edit expense" }).click();
     await page.getByLabel("Description").fill("Edited coffee");
@@ -134,18 +179,19 @@ test("Activity pages mixed history and keeps older rows through a live insert an
     await expect(
       page.getByText("Edited coffee", { exact: true }),
     ).toBeVisible();
+
     await page.reload();
-    await expect(rows).toHaveCount(25);
-    await expect(older).toHaveCount(0);
+    await expect(rows).toHaveCount(29);
     await expect(
       page.getByText("Edited coffee", { exact: true }),
     ).toBeVisible();
+
     await page.evaluate(async () => {
       await navigator.serviceWorker.ready;
     });
     await page.context().setOffline(true);
     await page.reload();
-    await expect(rows).toHaveCount(25);
+    await expect(rows).toHaveCount(29);
     await expect(
       page.getByText("Edited coffee", { exact: true }),
     ).toBeVisible();

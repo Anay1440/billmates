@@ -68,7 +68,7 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
                 const isSelf = alloc.personId === accountUid || claimedGuestIds.includes(alloc.personId);
                 return (
                   <li key={alloc.personId} className="flex items-center justify-between py-2">
-                    <span className="font-medium">{isSelf ? `${display} (You)` : display}</span>
+                    <span className="font-medium">{personLabelCapital(alloc.personId, display)}</span>
                     <span
                       className={`text-xs font-semibold ${
                         alloc.netMinor === 0
@@ -97,9 +97,7 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
                     displayName={p.displayName}
                     avatarUrl={pictures.get(profileId(p.personId))}
                   />
-                  {p.personId === accountUid || claimedGuestIds.includes(p.personId)
-                    ? `${p.displayName} (You)`
-                    : p.displayName}
+                  {personLabelCapital(p.personId, p.displayName)}
                 </span>
                 <div className="text-right text-xs text-[var(--bm-text-muted)]">
                   {p.paidMinor > 0 && (

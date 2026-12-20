@@ -1,5 +1,7 @@
 import { Activity } from "lucide-react";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { formatLoadedRange } from "../common/dateWindow";
+import { LedgerPaging } from "../common/LedgerPaging";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { PendingDraftsList } from "../components/PendingDraftsList";
 import { SettlementDetailModal } from "../components/SettlementDetailModal";
@@ -95,38 +97,38 @@ export function ActivityPage() {
       />
 
       {undoError && <p role="alert">{undoError}</p>}
-      {model.pageError && <p role="alert">{model.pageError}</p>}
-      {!loading && !model.pageError && !model.hasOlder && timeline.length === 0 ? (
+      {!loading && !model.loadError && timeline.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--bm-border)] bg-[var(--bm-surface)] p-8 text-center">
           <Activity size={28} className="mx-auto text-[var(--bm-text-muted)]" aria-hidden="true" />
-          <h2 className="mt-3 text-base font-bold">{!isOnline ? "No saved activity" : filter === "all" ? "No ledger activity yet" : "No matching activity"}</h2>
+          <h2 className="mt-3 text-base font-bold">
+            {!isOnline
+              ? "No saved activity"
+              : filter === "all"
+                ? "No activity in this range"
+                : "No matching activity"}
+          </h2>
           <p className="mt-1 text-sm text-[var(--bm-text-muted)]">
-            {!isOnline ? "Reconnect to refresh your activity." : filter === "all"
-              ? "Add an expense from the app or a connected MCP assistant to see it here."
-              : "Choose a different filter to see more activity."}
+            {!isOnline
+              ? "Reconnect to refresh your activity."
+              : model.period
+                ? filter === "all"
+                  ? `No activity found for ${formatLoadedRange(model.period)}.`
+                  : `No matching entries for ${formatLoadedRange(model.period)}. Try loading earlier weeks or choosing another filter.`
+                : filter === "all"
+                  ? "Add an expense from the app or a connected MCP assistant to see it here."
+                  : "Choose a different filter to see more activity."}
           </p>
         </div>
       ) : (
         <ActivityTimeline model={model} />
       )}
 
-      {model.retry ? (
-        <button type="button" className="bm-back cursor-pointer disabled:opacity-50" onClick={model.retry}>Retry</button>
-      ) : model.hasOlder && !loading ? (
-        <div className="space-y-2 text-center">
-          {!timeline.length && <p role="status">No matching entries in this page.</p>}
-          <button
-            type="button"
-            className="bm-back cursor-pointer disabled:opacity-50"
-            disabled={!model.canLoad || model.loadingOlder}
-            aria-busy={model.loadingOlder}
-            onClick={model.loadOlder}
-          >
-            {model.loadingOlder ? "Loading older…" : "Load older"}
-          </button>
-          {!isOnline && <p className="text-sm text-[var(--bm-text-muted)]">Reconnect to load older activity.</p>}
-        </div>
-      ) : null}
+      <LedgerPaging
+        history={{
+          ...model,
+          empty: timeline.length === 0,
+        }}
+      />
 
       <ExpenseDetailModal
         expense={inspectedExpense}

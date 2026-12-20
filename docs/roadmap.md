@@ -64,6 +64,8 @@ Installed Home now previews saved data during session restoration. Verify cold l
 
 The web app now displays the running version and build in This device and offers downloaded updates on Home. Verify the prompt and single reload across installed Android and iOS releases during device testing.
 
+The Groups directory now pins Personal, then lists Unsettled groups before Settled groups from the existing directory balances and adds name search. Verify the grouped order and search on phone and desktop with no extra Firestore reads.
+
 Complete the public landing page, installation guide, accessibility checks and [deployment workflow](deployment.md). Exercise the full journey on Android, iOS and desktop. Verify a clean independent Firebase deployment separately from automated production releases on pushes to main.
 
 **Done when** checks pass for the release commit, an independent operator can follow the guide, and the release record documents tested MCP clients, cost measurements, limitations and recovery steps.

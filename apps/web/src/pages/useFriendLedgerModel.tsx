@@ -35,11 +35,6 @@ export function useFriendLedgerModel({
     [friend.uid, model.guests],
   );
   const otherIdsKey = Array.from(otherIdSet).sort().join(",");
-  const history = useLedgerHistory(account.uid, settingsOpen ? null : {
-    kind: "friend", mine: [...myPersonIds].sort(), theirs: [...otherIdSet].sort(),
-  });
-  const { expenses, settlements } = history;
-
   const [searchOpen, setSearchOpen] = useState(false);
   const searchButton = useRef<HTMLButtonElement>(null);
   const [search, setSearch] = useState("");
@@ -47,6 +42,18 @@ export function useFriendLedgerModel({
   const [filterSheetOpen, setFilterSheetOpen] = useState(false);
   const [inspectedExpense, setInspectedExpense] = useState<ExpenseRecord | null>(null);
   const [inspectedSettlement, setInspectedSettlement] = useState<SettlementRecord | null>(null);
+  const history = useLedgerHistory(
+    account.uid,
+    settingsOpen
+      ? null
+      : {
+          kind: "friend",
+          mine: [...myPersonIds].sort(),
+          theirs: [...otherIdSet].sort(),
+        },
+    { dateFrom: ledgerFilters.dateFrom, dateTo: ledgerFilters.dateTo },
+  );
+  const { expenses, settlements } = history;
 
   const isMePerson = (personId: string, uid: string | null) =>
     myPersonIds.has(personId) || Boolean(uid && myPersonIds.has(uid));

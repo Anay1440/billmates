@@ -87,18 +87,27 @@ function getStandaloneFriendUid(scopeId: string | null | undefined): string | nu
   return uid;
 }
 
-function getAcceptedFriendUid(
-  relatedId: string | null,
+function getOtherPairUid(
+  pairKey: string | null | undefined,
   recipientUid: string | null | undefined,
 ): string | null {
-  if (!relatedId || !recipientUid) return null;
-  const parts = relatedId.split("__");
+  if (!pairKey || !recipientUid) return null;
+  const parts = pairKey.split("__");
   if (parts.length !== 2) return null;
   const [low, high] = parts;
   if (!low || !high) return null;
-  if (recipientUid === low) return high;
-  if (recipientUid === high) return low;
-  return null;
+  const other = recipientUid === low ? high : recipientUid === high ? low : null;
+  if (!other || other.includes("/") || other === "." || other === "..") return null;
+  return other;
+}
+
+function getStandaloneFriendLedgerBase(
+  scopeId: string | null | undefined,
+  recipientUid: string | null | undefined,
+): string | null {
+  if (typeof scopeId !== "string" || !scopeId.startsWith("standalone_")) return null;
+  const friendUid = getOtherPairUid(scopeId.slice("standalone_".length), recipientUid);
+  return friendUid ? `/app/friends/${encodeURIComponent(friendUid)}` : null;
 }
 
 const EXPENSE_KINDS = new Set([
@@ -144,11 +153,13 @@ export function getNotificationPath(notif: {
   const groupBase = isGroupScopeId(scopeId) ? `/app/groups/${encodeURIComponent(scopeId)}` : null;
 
   if (EXPENSE_KINDS.has(kind)) {
-    const base = groupBase ?? "/app/activity";
+    const base =
+      groupBase ?? getStandaloneFriendLedgerBase(scopeId, notif.recipientUid) ?? "/app/activity";
     return relatedId ? `${base}?expense=${encodeURIComponent(relatedId)}` : base;
   }
   if (REPAYMENT_KINDS.has(kind)) {
-    const base = groupBase ?? "/app/activity";
+    const base =
+      groupBase ?? getStandaloneFriendLedgerBase(scopeId, notif.recipientUid) ?? "/app/activity";
     return relatedId ? `${base}?settlement=${encodeURIComponent(relatedId)}` : base;
   }
   if (RECURRING_ACTIVE_KINDS.has(kind) || RECURRING_INACTIVE_KINDS.has(kind)) {
@@ -167,7 +178,7 @@ export function getNotificationPath(notif: {
     return "/app/friends?tab=requests";
   }
   if (kind === "friend_accepted") {
-    const friendUid = getAcceptedFriendUid(relatedId, notif.recipientUid);
+    const friendUid = getOtherPairUid(relatedId, notif.recipientUid);
     return friendUid ? `/app/friends/${encodeURIComponent(friendUid)}` : "/app/friends";
   }
   if (kind === "group_invite") {

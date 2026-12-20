@@ -255,7 +255,6 @@ function FriendsRoute(
         <SettleModal
           open={true}
           scopeType="standalone"
-          scopeTitle={settleTarget.title}
           accountUid={account.uid}
           claimedGuestIds={account.claimedGuestIds}
           people={settleTarget.people}

@@ -30,6 +30,7 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
     orderedSelectedIds,
     previewResult,
     isMe,
+    personLabel,
     toggleParticipant,
   } = model;
   const exactRemainder =
@@ -113,7 +114,7 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
                   >
                     {selected ? <Check size={12} aria-hidden="true" /> : null}
                     {personPicture(person)}
-                    <span>{isMe(person.personId) ? `${person.displayName} (You)` : person.displayName}</span>
+                    <span>{personLabel(person.personId, person.displayName)}</span>
                   </button>
                 );
               })}
@@ -124,12 +125,13 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
             <div className="mt-3 space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3">
               {orderedSelectedIds.map((pid) => {
                 const person = peoplePool.find((p) => p.personId === pid);
+                const label = personLabel(pid, person?.displayName ?? pid);
                 const showFill = exactRemainder?.personId === pid;
                 return (
                   <div key={pid} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
                       {person && personPicture(person)}
-                      {person?.displayName ?? pid}
+                      {label}
                     </span>
                     <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                       {showFill ? (
@@ -151,7 +153,7 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
                         autoComplete="off"
                         type="search"
                         inputMode="decimal"
-                        aria-label={`Exact share for ${person?.displayName ?? pid}`}
+                        aria-label={`Exact share for ${label}`}
                         value={exactInput[pid] ?? ""}
                         onChange={(e) =>
                           setExactInput((prev) => ({
@@ -173,12 +175,13 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
             <div className="mt-3 space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3">
               {orderedSelectedIds.map((pid) => {
                 const person = peoplePool.find((p) => p.personId === pid);
+                const label = personLabel(pid, person?.displayName ?? pid);
                 const showFill = percentRemainder?.personId === pid;
                 return (
                   <div key={pid} className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
                       {person && personPicture(person)}
-                      {person?.displayName ?? pid}
+                      {label}
                     </span>
                     <div className="flex flex-wrap items-center justify-end gap-1.5 shrink-0">
                       {showFill ? (
@@ -203,7 +206,7 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
                           step="0.0001"
                           min="0"
                           max="100"
-                          aria-label={`Percentage for ${person?.displayName ?? pid}`}
+                          aria-label={`Percentage for ${label}`}
                           value={percentInput[pid] ?? ""}
                           onChange={(e) =>
                             setPercentInput((prev) => ({
@@ -227,18 +230,19 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
             <div className="mt-3 space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3">
               {orderedSelectedIds.map((pid) => {
                 const person = peoplePool.find((p) => p.personId === pid);
+                const label = personLabel(pid, person?.displayName ?? pid);
                 return (
                   <div key={pid} className="flex items-center justify-between gap-2 text-xs">
                     <span className="flex min-w-0 items-center gap-2 wrap-anywhere">
                       {person && personPicture(person)}
-                      {person?.displayName ?? pid}
+                      {label}
                     </span>
                     <input
                       autoComplete="off"
                       type="number"
                       step="any"
                       min="0"
-                      aria-label={`Weight for ${person?.displayName ?? pid}`}
+                      aria-label={`Weight for ${label}`}
                       value={weightInput[pid] ?? "1"}
                       onChange={(e) =>
                         setWeightInput((prev) => ({
@@ -270,7 +274,9 @@ export function ExpenseAllocation({ model }: { model: AddExpenseSheetModel }) {
               return (
                 <div key={share.personId} className="flex items-center justify-between text-xs">
                   <span className="font-medium text-[var(--bm-text-muted)]">
-                    {isMe(share.personId) ? "Your share" : `${person?.displayName ?? share.personId}'s share`}
+                    {isMe(share.personId)
+                      ? "Your share"
+                      : `${personLabel(share.personId, person?.displayName ?? share.personId)}'s share`}
                   </span>
                   <span className="font-bold text-[var(--bm-accent)]">
                     {formatMinorUnits(share.shareMinor, currency)}
