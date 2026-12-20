@@ -1,3 +1,5 @@
+import { notifyExpenseChange } from "../common/ledgerNotifications";
+import { runNotifyingTransaction } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
 import {
   expenseSchema,
@@ -35,7 +37,7 @@ export async function executeUndoOperation(args: {
     operationId: input.operationId,
   });
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const nowIso = new Date().toISOString();
     const targetOpRef = db.collection("operations").doc(input.operationId);
     const undoOpRef = db.collection("operations").doc(undoOperationId);
@@ -90,6 +92,7 @@ export async function executeUndoOperation(args: {
 
     if (opKind === "record_settlement") {
       return await undoSettlement({
+        notify,
         targetId,
         tx,
         args,
@@ -168,6 +171,17 @@ export async function executeUndoOperation(args: {
     const actorName = peopleByPersonId.get(actorPersonId)?.displayName ?? actorDisplayName;
     const revisionAuthorizedUids = expense.scopeType === "group" ? activeMemberUids : expense.authorizedUids;
 
+    if (opKind === "create_expense" || opKind === "delete_expense") {
+      await notifyExpenseChange({
+        notify,
+        action: opKind === "create_expense" ? "undoCreate" : "undoDelete",
+        expense,
+        activeMemberUids,
+        actorUid: args.actorUid,
+        actorName,
+        nowIso,
+      });
+    }
     if (opKind === "create_expense") {
       await undoCreatedExpense({
         expense,
@@ -199,6 +213,7 @@ export async function executeUndoOperation(args: {
       });
     } else if (opKind === "edit_expense") {
       await undoExpenseEdit({
+        notify,
         tx,
         expenseRef,
         expectedVersion,

@@ -1,3 +1,5 @@
+import { notifyRepaymentChange } from "../common/ledgerNotifications";
+import type { Notify } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
 import { computeLedgerTransitionDeltas, computeSettlementDeltas, formatMinorUnits } from "@billmates/core";
 import {
@@ -16,6 +18,7 @@ import { applyBalanceDeltasInTx, type LedgerPerson } from "../common/helpers";
 export async function undoSettlement({
   targetId,
   tx,
+  notify,
   args,
   input,
   nowIso,
@@ -28,6 +31,7 @@ export async function undoSettlement({
 }: {
   targetId: string;
   tx: FirebaseFirestore.Transaction;
+  notify: Notify;
   args: { actorUid: string; rawInput: unknown; source: ExpenseSource; approvalId?: string };
   input: { operationId: string; retryKey?: string | undefined };
   nowIso: string;
@@ -101,6 +105,9 @@ export async function undoSettlement({
     });
   }
 
+  await notifyRepaymentChange({
+    notify, action: "undo", settlement, peopleByPersonId, actorUid: args.actorUid, nowIso,
+  });
   const reverseDeltas = computeLedgerTransitionDeltas(
     computeSettlementDeltas({
       fromPersonId: settlement.fromPersonId,

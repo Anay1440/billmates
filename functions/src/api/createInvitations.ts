@@ -12,6 +12,7 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { randomUUID } from "node:crypto";
 import { db } from "../admin";
 import { parseInput } from "../common/auth";
+import { runNotifyingTransaction } from "../common/notify";
 
 export async function executeCreateGuest(args: {
   actorUid: string;
@@ -21,7 +22,7 @@ export async function executeCreateGuest(args: {
   const now = new Date().toISOString();
   const guestId = `guest_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const userRef = db.collection("users").doc(args.actorUid);
     const groupRef = input.groupId ? db.collection("groups").doc(input.groupId) : null;
 
@@ -73,6 +74,16 @@ export async function executeCreateGuest(args: {
         leftAt: null,
         addedBy: args.actorUid,
       });
+      await notify({
+        recipientUids: activeUids,
+        actorUid: args.actorUid,
+        kind: "group_member_added",
+        title: "Guest added",
+        body: `${userSnap.data()?.displayName} added ${member.displayName} to ${group.name}.`,
+        scopeId: group.groupId,
+        relatedId: guestId,
+        nowIso: now,
+      });
       tx.set(groupRef.collection("members").doc(guestId), member);
       tx.update(groupRef, {
         memberCount: activeCount + 1,
@@ -93,7 +104,7 @@ export async function executeCreateInvitation(args: {
   const now = new Date().toISOString();
   const inviteId = `inv_${randomUUID().replace(/-/g, "").slice(0, 20)}`;
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const userRef = db.collection("users").doc(args.actorUid);
     const guestRef = input.kind === "guest_claim" ? db.collection("guests").doc(input.guestId) : null;
     const groupRef =
@@ -164,7 +175,6 @@ export async function executeCreateInvitation(args: {
         createdAt: member.joinedAt,
         updatedAt: now,
       });
-      tx.set(guestRef!, guestData);
     } else {
       throw new HttpsError("not-found", "Guest record not found.");
     }
@@ -174,14 +184,18 @@ export async function executeCreateInvitation(args: {
     }
 
     let groupName: string | null = null;
-    let effectiveGroupId: string | null = input.groupId ?? guestData.groupIds[0] ?? null;
-    if (groupSnap) {
-      if (!groupSnap.exists) {
+    const effectiveGroupId = input.groupId ?? guestData.groupIds[0] ?? null;
+    if (!groupSnap && guestData.createdBy !== args.actorUid) {
+      throw new HttpsError("permission-denied", "Only the creator or a group member can invite this guest.");
+    }
+    if (effectiveGroupId) {
+      const selected = groupSnap ?? await tx.get(db.collection("groups").doc(effectiveGroupId));
+      if (!selected.exists) {
         throw new HttpsError("not-found", "Group not found.");
       }
       const group = groupSummarySchema.parse({
-        ...groupSnap.data(),
-        groupId: groupSnap.id,
+        ...selected.data(),
+        groupId: selected.id,
       });
       const activeUids = group.activeMemberUids ?? group.memberUids;
       if (!activeUids.includes(args.actorUid)) {
@@ -193,12 +207,26 @@ export async function executeCreateInvitation(args: {
       if (group.archived) {
         throw new HttpsError("failed-precondition", "This group is archived and read-only.");
       }
+      if (!guestData.groupIds.includes(group.groupId)) {
+        throw new HttpsError("permission-denied", "This guest does not belong to this group.");
+      }
       groupName = group.name;
-      effectiveGroupId = group.groupId;
-    } else if (guestData.createdBy !== args.actorUid) {
-      throw new HttpsError("permission-denied", "Only the creator or a group member can invite this guest.");
     }
 
+    // Send only to an existing account. Never expose the lookup result to the inviter.
+    const invitedEmailLower = input.invitedEmail.trim().toLowerCase();
+    const recipients = await tx.get(db.collection("users").where("emailLower", "==", invitedEmailLower).limit(1));
+    await notify({
+      recipientUids: recipients.docs.map((doc) => doc.id),
+      actorUid: args.actorUid,
+      kind: "group_invite",
+      title: groupName ? "Group invitation" : "Guest invitation",
+      body: `${actorName} invited you to claim your guest history${groupName ? " in " + groupName : ""}.`,
+      scopeId: effectiveGroupId,
+      relatedId: inviteId,
+      nowIso: now,
+    });
+    if (!guestSnap?.exists) tx.set(guestRef!, guestData);
     tx.set(db.collection("invitations").doc(inviteId), {
       inviteId,
       kind: "guest_claim",
@@ -208,7 +236,7 @@ export async function executeCreateInvitation(args: {
       groupName,
       guestId: guestData.guestId,
       guestName: guestData.displayName,
-      invitedEmailLower: input.invitedEmail.trim().toLowerCase(),
+      invitedEmailLower,
       status: "pending",
       claimedByUid: null,
       claimedAt: null,

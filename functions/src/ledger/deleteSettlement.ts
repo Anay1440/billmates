@@ -1,3 +1,5 @@
+import { notifyRepaymentChange } from "../common/ledgerNotifications";
+import { runNotifyingTransaction } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
 import { computeLedgerTransitionDeltas, computeSettlementDeltas, formatMinorUnits } from "@billmates/core";
 import {
@@ -25,7 +27,7 @@ export async function executeDeleteSettlement(args: {
   const operationId = buildOperationId(args.actorUid, input.retryKey);
   const sourceLabel = args.source.channel === "mcp" ? args.source.clientName || "MCP" : "Web";
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const operationRef = db.collection("operations").doc(operationId);
     const userRef = db.collection("users").doc(args.actorUid);
     const [existingOpSnap, userSnap] = await Promise.all([tx.get(operationRef), tx.get(userRef)]);
@@ -97,6 +99,9 @@ export async function executeDeleteSettlement(args: {
     }
 
     const nowIso = new Date().toISOString();
+    await notifyRepaymentChange({
+      notify, action: "delete", settlement, peopleByPersonId, actorUid: args.actorUid, nowIso,
+    });
     const reverseDeltas = computeLedgerTransitionDeltas(
       computeSettlementDeltas({
         fromPersonId: settlement.fromPersonId,

@@ -1,3 +1,5 @@
+import { notifyExpenseChange } from "../common/ledgerNotifications";
+import type { Notify } from "../common/notify";
 import { loadStandalonePeople, standaloneAccess } from "../common/standalonePeople";
 import { computeLedgerTransitionDeltas } from "@billmates/core";
 import type { ExpenseRecord } from "@billmates/schemas";
@@ -8,6 +10,7 @@ import { applyBalanceDeltasInTx, computeExpenseFromSpec, type LedgerPerson } fro
 
 export async function undoExpenseEdit({
   tx,
+  notify,
   expenseRef,
   expectedVersion,
   expense,
@@ -22,6 +25,7 @@ export async function undoExpenseEdit({
   revisionAuthorizedUids,
 }: {
   tx: FirebaseFirestore.Transaction;
+  notify: Notify;
   expenseRef: FirebaseFirestore.DocumentReference;
   expectedVersion: number;
   expense: ExpenseRecord;
@@ -94,10 +98,12 @@ export async function undoExpenseEdit({
               requireActiveStatus: false,
             }).deltas;
 
+  const deferredWrites: Array<() => void> = [];
   if (financialChanged) {
     const currentDeltas = deltasFromExpenseRecord(expense);
     if (beforeSnap.currency === expense.currency) {
       await applyBalanceDeltasInTx({
+        deferredWrites,
         tx,
         target: {
           scopeType: expense.scopeType,
@@ -111,7 +117,6 @@ export async function undoExpenseEdit({
       });
     } else {
       // Firestore requires reads for both currencies before any balance writes.
-      const deferredWrites: Array<() => void> = [];
       await applyBalanceDeltasInTx({
         deferredWrites,
         tx,
@@ -138,7 +143,6 @@ export async function undoExpenseEdit({
         deltas: restoredCompute,
         nowIso,
       });
-      for (const write of deferredWrites) write();
     }
   }
 
@@ -184,6 +188,10 @@ export async function undoExpenseEdit({
     before: targetRev.after,
     after: beforeSnap,
   });
+  await notifyExpenseChange({
+    notify, action: "undoEdit", expense: restored, activeMemberUids, actorUid: args.actorUid, actorName, nowIso,
+  });
+  for (const write of deferredWrites) write();
   tx.set(expenseRef, restored);
   tx.set(expenseRef.collection("revisions").doc(revId), rev);
 }

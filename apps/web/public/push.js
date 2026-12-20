@@ -4,6 +4,23 @@ const DEFAULT_PUSH_COPY = {
 };
 
 const PUSH_COPY_BY_KIND = {
+  expense_edited: { title: "Expense edited", body: "Open to view the details." },
+  expense_deleted: { title: "Expense deleted", body: "Open to view the details." },
+  expense_restored: { title: "Expense restored", body: "Open to view the details." },
+  repayment_edited: { title: "Repayment edited", body: "Open to view the details." },
+  repayment_deleted: { title: "Repayment deleted", body: "Open to view the details." },
+  repayment_restored: { title: "Repayment restored", body: "Open to view the details." },
+  group_member_added: { title: "Group member added", body: "Open to view the group." },
+  group_member_removed: { title: "Group member removed", body: "Open to view the group." },
+  group_member_left: { title: "Member left the group", body: "Open to view the group." },
+  group_archived: { title: "Group archived", body: "Open to view the group." },
+  group_unarchived: { title: "Group reopened", body: "Open to view the group." },
+  guest_claimed: { title: "Guest account claimed", body: "Open to view the details." },
+  recurring_created: { title: "Recurring schedule created", body: "Open to view the recurring expenses." },
+  recurring_edited: { title: "Recurring schedule edited", body: "Open to view the recurring expenses." },
+  recurring_resumed: { title: "Recurring schedule resumed", body: "Open to view the recurring expenses." },
+  recurring_ended: { title: "Recurring schedule ended", body: "Open to view the recurring expenses." },
+  recurring_deleted: { title: "Recurring schedule deleted", body: "Open to view the recurring expenses." },
   expense: {
     title: "New expense added",
     body: "Open to view the expense details.",
@@ -53,6 +70,43 @@ function isGroupScopeId(scopeId) {
   );
 }
 
+function getStandaloneFriendUid(scopeId) {
+  if (typeof scopeId !== "string" || !scopeId.startsWith("standalone_")) return null;
+  const uid = scopeId.slice("standalone_".length);
+  if (!uid || uid.includes("__") || uid.includes("/") || uid === "." || uid === "..") {
+    return null;
+  }
+  return uid;
+}
+
+const EXPENSE_KINDS = new Set([
+  "expense",
+  "expense_edited",
+  "expense_deleted",
+  "expense_restored",
+  "comment",
+  "recurring_posted",
+]);
+
+const REPAYMENT_KINDS = new Set([
+  "repayment",
+  "repayment_edited",
+  "repayment_deleted",
+  "repayment_restored",
+]);
+
+const RECURRING_ACTIVE_KINDS = new Set([
+  "recurring_created",
+  "recurring_edited",
+  "recurring_paused",
+  "recurring_resumed",
+]);
+
+const RECURRING_INACTIVE_KINDS = new Set([
+  "recurring_ended",
+  "recurring_deleted",
+]);
+
 function resolveNotificationPath(data) {
   if (!data || typeof data !== "object") return DEFAULT_PUSH_URL;
   if (isSafeRelativePath(data.url)) return data.url;
@@ -61,23 +115,44 @@ function resolveNotificationPath(data) {
   const relatedId = typeof data.relatedId === "string" && data.relatedId.length > 0 ? data.relatedId : null;
   const groupBase = isGroupScopeId(scopeId) ? `/app/groups/${encodeURIComponent(scopeId)}` : null;
 
-  if (kind === "expense" || kind === "comment" || kind === "recurring_posted") {
+  if (EXPENSE_KINDS.has(kind)) {
     const base = groupBase || "/app/activity";
     return relatedId ? `${base}?expense=${encodeURIComponent(relatedId)}` : base;
   }
-  if (kind === "repayment") {
+  if (REPAYMENT_KINDS.has(kind)) {
     const base = groupBase || "/app/activity";
     return relatedId ? `${base}?settlement=${encodeURIComponent(relatedId)}` : base;
   }
-  if (kind === "recurring_paused") {
-    return groupBase || "/app/activity";
+  if (RECURRING_ACTIVE_KINDS.has(kind) || RECURRING_INACTIVE_KINDS.has(kind)) {
+    const friendUid = groupBase ? null : getStandaloneFriendUid(scopeId);
+    const base = groupBase
+      ? `${groupBase}/settings/recurring`
+      : friendUid
+        ? `/app/friends/${encodeURIComponent(friendUid)}/settings/recurring`
+        : null;
+    if (!base) return DEFAULT_PUSH_URL;
+    return RECURRING_ACTIVE_KINDS.has(kind) && relatedId
+      ? `${base}?schedule=${encodeURIComponent(relatedId)}`
+      : base;
   }
-  if (kind === "friend_request" || kind === "friend_accepted") {
+  if (kind === "friend_request") {
+    return "/app/friends?tab=requests";
+  }
+  if (kind === "friend_accepted") {
     return "/app/friends";
   }
   if (kind === "group_invite") {
     if (relatedId) return `/invite/${encodeURIComponent(relatedId)}`;
     return groupBase || "/app/groups";
+  }
+  if (kind === "group_member_added" || kind === "group_archived" || kind === "group_unarchived") {
+    return groupBase || "/app/groups";
+  }
+  if (kind === "group_member_removed" || kind === "group_member_left") {
+    return groupBase ? `${groupBase}/settings/members` : "/app/groups";
+  }
+  if (kind === "guest_claimed") {
+    return groupBase ? `${groupBase}/settings/members` : "/app/friends";
   }
   return DEFAULT_PUSH_URL;
 }
@@ -136,7 +211,10 @@ self.addEventListener("notificationclick", (event) => {
   const targetUrl = target.href;
   // WindowClient.url can still reflect the original load after the app
   // consumes a detail link with history.replaceState.
-  const opensDetail = target.searchParams.has("expense") || target.searchParams.has("settlement");
+  const opensDetail =
+    target.searchParams.has("expense") ||
+    target.searchParams.has("settlement") ||
+    target.searchParams.has("schedule");
 
   event.waitUntil(
     (async () => {

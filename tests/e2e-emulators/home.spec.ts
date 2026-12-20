@@ -52,7 +52,10 @@ test("Home orders by expense time and Groups only counts my debts", async ({ pag
   await expect(link).not.toContainText("members");
   await checkAmount(link, "₹100", "negative");
   await page.getByRole("link", { name: "Home", exact: true }).click();
-  await checkAmount(link, "₹100", "negative");
+  await expect(page).toHaveURL(/\/app\/home\/?$/);
+  const homeGroups = page.getByRole("region", { name: "Your groups" });
+  await expect(homeGroups).toBeVisible();
+  await checkAmount(homeGroups.getByRole("link", { name: /Weekend/ }), "₹100", "negative");
   const rows = page.getByRole("region", { name: "Recent expenses" }).getByRole("listitem");
   await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText("Dinner");

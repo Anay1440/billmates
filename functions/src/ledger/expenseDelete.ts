@@ -1,3 +1,5 @@
+import { notifyExpenseChange } from "../common/ledgerNotifications";
+import { runNotifyingTransaction } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
 import { computeLedgerTransitionDeltas, formatMinorUnits } from "@billmates/core";
 import {
@@ -38,7 +40,7 @@ export async function executeDeleteExpense(args: {
   const inputDigest = buildInputDigest(args.actorUid, "delete_expense", input);
   const operationId = buildOperationId(args.actorUid, input.retryKey);
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const nowIso = new Date().toISOString();
     const operationRef = db.collection("operations").doc(operationId);
     const expenseRef = db.collection("expenses").doc(input.expenseId);
@@ -160,6 +162,10 @@ export async function executeDeleteExpense(args: {
       });
     }
 
+    const actorName = peopleByPersonId.get(actorPersonId)?.displayName ?? actorDisplayName;
+    await notifyExpenseChange({
+      notify, action: "delete", expense: existing, activeMemberUids, actorUid: args.actorUid, actorName, nowIso,
+    });
     const reversalDeltas = computeLedgerTransitionDeltas(deltasFromExpenseRecord(existing), null);
 
     const updatedBalances = await applyBalanceDeltasInTx({
@@ -180,7 +186,6 @@ export async function executeDeleteExpense(args: {
     }
 
     const nextVersion = existing.version + 1;
-    const actorName = peopleByPersonId.get(actorPersonId)?.displayName ?? actorDisplayName;
     const sourceLabel = args.source.channel === "web" ? "Web" : args.source.clientName || "MCP";
     const revisionAuthorizedUids =
       existing.scopeType === "group" ? activeMemberUids : existing.authorizedUids;

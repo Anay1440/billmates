@@ -53,7 +53,7 @@ it("registers with the configured public key and active PWA worker", async () =>
 
 it("maps each notification kind to specific push copy without repeating the app name", () => {
   const entries = Object.entries(PUSH_COPY_BY_KIND);
-  expect(entries).toHaveLength(8);
+  expect(entries).toHaveLength(25);
   for (const [kind, copy] of entries) {
     expect(getPushNotificationCopy(kind)).toEqual(copy);
     expect(copy.title.toLowerCase()).not.toContain("billmates");
@@ -68,37 +68,100 @@ it("maps each notification kind to specific push copy without repeating the app 
 });
 
 it("resolves deep-link paths for every notification kind", () => {
-  expect(getNotificationPath({ kind: "expense", scopeId: "grp_trip", relatedId: "exp_1" })).toBe(
-    "/app/groups/grp_trip?expense=exp_1",
+  for (const kind of [
+    "expense",
+    "expense_edited",
+    "expense_deleted",
+    "expense_restored",
+    "comment",
+    "recurring_posted",
+  ]) {
+    expect(getNotificationPath({ kind, scopeId: "grp_trip", relatedId: "exp_1" })).toBe(
+      "/app/groups/grp_trip?expense=exp_1",
+    );
+    expect(getNotificationPath({ kind, scopeId: "standalone_u1__u2", relatedId: "exp_2" })).toBe(
+      "/app/activity?expense=exp_2",
+    );
+    expect(getNotificationPath({ kind, scopeId: "personal_u1", relatedId: "exp_3" })).toBe(
+      "/app/activity?expense=exp_3",
+    );
+  }
+  for (const kind of [
+    "repayment",
+    "repayment_edited",
+    "repayment_deleted",
+    "repayment_restored",
+  ]) {
+    expect(getNotificationPath({ kind, scopeId: "grp_trip", relatedId: "set_1" })).toBe(
+      "/app/groups/grp_trip?settlement=set_1",
+    );
+    expect(getNotificationPath({ kind, scopeId: "standalone_u1__u2", relatedId: "set_2" })).toBe(
+      "/app/activity?settlement=set_2",
+    );
+  }
+  for (const kind of [
+    "recurring_created",
+    "recurring_edited",
+    "recurring_paused",
+    "recurring_resumed",
+  ]) {
+    expect(getNotificationPath({ kind, scopeId: "grp_trip", relatedId: "sch_1" })).toBe(
+      "/app/groups/grp_trip/settings/recurring?schedule=sch_1",
+    );
+    expect(getNotificationPath({ kind, scopeId: "standalone_u1", relatedId: "sch_2" })).toBe(
+      "/app/friends/u1/settings/recurring?schedule=sch_2",
+    );
+    expect(getNotificationPath({ kind, scopeId: null, relatedId: "sch_1" })).toBe("/app/activity");
+  }
+  for (const kind of ["recurring_ended", "recurring_deleted"]) {
+    expect(getNotificationPath({ kind, scopeId: "grp_trip", relatedId: "sch_1" })).toBe(
+      "/app/groups/grp_trip/settings/recurring",
+    );
+    expect(getNotificationPath({ kind, scopeId: "standalone_u1", relatedId: "sch_2" })).toBe(
+      "/app/friends/u1/settings/recurring",
+    );
+    expect(getNotificationPath({ kind, scopeId: null, relatedId: "sch_1" })).toBe("/app/activity");
+  }
+  expect(getNotificationPath({ kind: "friend_request", scopeId: null, relatedId: "u1__u2" })).toBe(
+    "/app/friends?tab=requests",
   );
-  expect(getNotificationPath({ kind: "comment", scopeId: "grp_trip", relatedId: "exp_1" })).toBe(
-    "/app/groups/grp_trip?expense=exp_1",
+  expect(getNotificationPath({ kind: "friend_accepted", scopeId: null, relatedId: "u1__u2" })).toBe(
+    "/app/friends",
   );
-  expect(getNotificationPath({ kind: "recurring_posted", scopeId: "standalone_u1_u2", relatedId: "exp_2" })).toBe(
-    "/app/activity?expense=exp_2",
-  );
-  expect(getNotificationPath({ kind: "expense", scopeId: "personal_u1", relatedId: "exp_3" })).toBe(
-    "/app/activity?expense=exp_3",
-  );
-  expect(getNotificationPath({ kind: "repayment", scopeId: "grp_trip", relatedId: "set_1" })).toBe(
-    "/app/groups/grp_trip?settlement=set_1",
-  );
-  expect(getNotificationPath({ kind: "repayment", scopeId: "standalone_u1_u2", relatedId: "set_2" })).toBe(
-    "/app/activity?settlement=set_2",
-  );
-  expect(getNotificationPath({ kind: "recurring_paused", scopeId: "grp_trip", relatedId: "sch_1" })).toBe(
-    "/app/groups/grp_trip",
-  );
-  expect(getNotificationPath({ kind: "recurring_paused", scopeId: null, relatedId: "sch_1" })).toBe(
-    "/app/activity",
-  );
-  expect(getNotificationPath({ kind: "friend_request", scopeId: null, relatedId: "pair_1" })).toBe("/app/friends");
-  expect(getNotificationPath({ kind: "friend_accepted", scopeId: null, relatedId: "pair_1" })).toBe("/app/friends");
+  expect(
+    getNotificationPath({
+      kind: "friend_accepted",
+      scopeId: null,
+      relatedId: "u1__u2",
+      recipientUid: "u1",
+    }),
+  ).toBe("/app/friends/u2");
   expect(getNotificationPath({ kind: "group_invite", scopeId: "grp_trip", relatedId: "inv_1" })).toBe(
     "/invite/inv_1",
   );
   expect(getNotificationPath({ kind: "group_invite", scopeId: "grp_trip", relatedId: null })).toBe(
     "/app/groups/grp_trip",
+  );
+  expect(getNotificationPath({ kind: "group_member_added", scopeId: "grp_trip", relatedId: null })).toBe(
+    "/app/groups/grp_trip",
+  );
+  expect(getNotificationPath({ kind: "group_member_removed", scopeId: "grp_trip", relatedId: "u2" })).toBe(
+    "/app/groups/grp_trip/settings/members",
+  );
+  expect(getNotificationPath({ kind: "group_member_left", scopeId: "grp_trip", relatedId: "u2" })).toBe(
+    "/app/groups/grp_trip/settings/members",
+  );
+  expect(getNotificationPath({ kind: "group_archived", scopeId: "grp_trip", relatedId: null })).toBe(
+    "/app/groups/grp_trip",
+  );
+  expect(getNotificationPath({ kind: "group_unarchived", scopeId: "grp_trip", relatedId: null })).toBe(
+    "/app/groups/grp_trip",
+  );
+  expect(getNotificationPath({ kind: "guest_claimed", scopeId: "grp_trip", relatedId: "guest_1" })).toBe(
+    "/app/groups/grp_trip/settings/members",
+  );
+  expect(getNotificationPath({ kind: "guest_claimed", scopeId: null, relatedId: "guest_1" })).toBe(
+    "/app/friends",
   );
   expect(getNotificationPath({ kind: "unknown_kind", scopeId: null, relatedId: null })).toBe("/app/activity");
 });
@@ -183,5 +246,64 @@ it("service worker attaches safe destination urls on push and navigates on notif
     waitUntil: (p: Promise<unknown>) => openPromises.push(p),
   });
   await Promise.all(openPromises);
-  expect(openWindow).toHaveBeenCalledWith("https://billmates.example/app/friends");
+  expect(openWindow).toHaveBeenCalledWith("https://billmates.example/app/friends?tab=requests");
+
+  const schedExisting = {
+    url: "https://billmates.example/app/groups/grp_trip/settings/recurring?schedule=sch_1",
+    navigate: vi.fn().mockResolvedValue({ focus: vi.fn().mockResolvedValue(undefined) }),
+    focus: vi.fn().mockResolvedValue(undefined),
+  };
+  const scheduleWorker = loadPushWorker({
+    matchAll: vi.fn().mockResolvedValue([schedExisting]),
+    openWindow,
+  });
+  const schedPromises: Promise<unknown>[] = [];
+  scheduleWorker.listeners.get("notificationclick")!({
+    notification: {
+      close: vi.fn(),
+      data: { kind: "recurring_edited", scopeId: "grp_trip", relatedId: "sch_1" },
+    },
+    waitUntil: (p: Promise<unknown>) => schedPromises.push(p),
+  });
+  await Promise.all(schedPromises);
+  expect(schedExisting.navigate).toHaveBeenCalledWith(
+    "https://billmates.example/app/groups/grp_trip/settings/recurring?schedule=sch_1",
+  );
+  expect(schedExisting.focus).not.toHaveBeenCalled();
+  // Verify fallback path matching for all kinds without data.url
+  const workerFallback = loadPushWorker({
+    matchAll: vi.fn().mockResolvedValue([]),
+    openWindow,
+  });
+  openWindow.mockClear();
+  const fallbackPromises: Promise<unknown>[] = [];
+  for (const kind of Object.keys(PUSH_COPY_BY_KIND)) {
+    const sample = {
+      kind,
+      scopeId:
+        kind === "friend_request" || kind === "friend_accepted"
+          ? null
+          : "grp_trip",
+      relatedId: "id_1",
+    };
+    workerFallback.listeners.get("notificationclick")!({
+      notification: { close: vi.fn(), data: sample },
+      waitUntil: (p: Promise<unknown>) => fallbackPromises.push(p),
+    });
+  }
+  await Promise.all(fallbackPromises);
+  expect(openWindow.mock.calls.map(([u]) => u)).toEqual(
+    Object.keys(PUSH_COPY_BY_KIND).map(
+      (kind) =>
+        "https://billmates.example" +
+        getNotificationPath({
+          kind,
+          scopeId:
+            kind === "friend_request" || kind === "friend_accepted"
+              ? null
+              : "grp_trip",
+          relatedId: "id_1",
+        }),
+    ),
+  );
 });

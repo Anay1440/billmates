@@ -6,7 +6,6 @@ import {
   groupSummarySchema,
   recurringExpenseSchema,
   removeGroupMemberInputSchema,
-  type NotificationRecord,
 } from "@billmates/schemas";
 import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
@@ -14,7 +13,7 @@ import { db } from "../admin";
 import { getActiveMemberUids } from "../common/members";
 import { buildApprovalParamsDigest, consumeMcpApprovalInTx } from "../common/approvals";
 import type { ExpenseSource } from "../ledger/operations";
-import { dispatchWebPushNotifications, writeNotificationInTx } from "../triggers/notifications";
+import { runNotifyingTransaction } from "../common/notify";
 import { parseInput } from "../common/auth";
 async function transitionMemberToFormer(args: {
   actorUid: string;
@@ -32,7 +31,7 @@ async function transitionMemberToFormer(args: {
   }
   const now = new Date().toISOString();
 
-  const txOutcome = await db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const groupRef = db.collection("groups").doc(args.groupId);
     const balancesQuery = db.collection("balances").where("groupId", "==", args.groupId);
     const pairBalancesQuery = db.collection("pairBalances").where("groupId", "==", args.groupId);
@@ -67,10 +66,7 @@ async function transitionMemberToFormer(args: {
       throw new HttpsError("not-found", "Member not found in this group.");
     }
     if (target.status === "former") {
-      return {
-        result: { group, member: target },
-        notifications: [] as NotificationRecord[],
-      };
+      return { group, member: target };
     }
 
     const activeMembers = members.filter((m) => m.status === "active");
@@ -82,6 +78,45 @@ async function transitionMemberToFormer(args: {
         "failed-precondition",
         "At least one registered active member must remain in the group.",
       );
+    }
+
+    // Prepare notifications before consuming an MCP approval, which writes to the transaction.
+    const schedulesToPause = schedulesSnap.docs
+      .map((d) => recurringExpenseSchema.safeParse(d.data()))
+      .filter((r) => r.success)
+      .map((r) => r.data)
+      .filter(
+        (sched) =>
+          sched.status === "active" &&
+          (sched.participantIds.includes(target.personId) ||
+            (target.uid ? sched.participantIds.includes(target.uid) : false) ||
+            sched.payerId === target.personId ||
+            (sched.contributions ?? []).some((c) => c.personId === target.personId)),
+      );
+    const leaving = target.uid === args.actorUid;
+    await notify({
+      recipientUids: activeUids,
+      actorUid: args.actorUid,
+      kind: leaving ? "group_member_left" : "group_member_removed",
+      title: leaving ? "Member left" : "Member removed",
+      body: leaving
+        ? `${target.displayName} left ${group.name}.`
+        : `${target.displayName} was removed from ${group.name}.`,
+      scopeId: group.groupId,
+      relatedId: target.personId,
+      nowIso: now,
+    });
+    for (const sched of schedulesToPause) {
+      await notify({
+        recipientUids: [sched.createdBy],
+        actorUid: args.actorUid,
+        kind: "recurring_paused",
+        title: "Recurring expense paused",
+        body: `"${sched.description}" in ${group.name} was paused because ${target.displayName} left the group.`,
+        scopeId: group.groupId,
+        relatedId: sched.scheduleId,
+        nowIso: now,
+      });
     }
 
     if (args.source?.channel === "mcp") {
@@ -107,23 +142,6 @@ async function transitionMemberToFormer(args: {
         nowIso: now,
       });
     }
-
-    // Read schedule creators' user docs before writing anything.
-    const schedulesToPause = schedulesSnap.docs
-      .map((d) => recurringExpenseSchema.safeParse(d.data()))
-      .filter((r) => r.success)
-      .map((r) => r.data)
-      .filter(
-        (sched) =>
-          sched.status === "active" &&
-          (sched.participantIds.includes(target.personId) ||
-            (target.uid ? sched.participantIds.includes(target.uid) : false) ||
-            sched.payerId === target.personId ||
-            (sched.contributions ?? []).some((c) => c.personId === target.personId)),
-      );
-    const creatorUids = Array.from(new Set(schedulesToPause.map((s) => s.createdBy)));
-    const creatorSnaps = await Promise.all(creatorUids.map((uid) => tx.get(db.collection("users").doc(uid))));
-    const creatorByUid = new Map(creatorUids.map((uid, idx) => [uid, creatorSnaps[idx]!]));
 
     const updatedMember = groupMemberSchema.parse({
       ...target,
@@ -171,7 +189,6 @@ async function transitionMemberToFormer(args: {
       }
     }
 
-    const notifications: NotificationRecord[] = [];
     for (const sched of schedulesToPause) {
       tx.update(db.collection("recurringExpenses").doc(sched.scheduleId), {
         status: "paused",
@@ -179,34 +196,10 @@ async function transitionMemberToFormer(args: {
         nextRunAt: null,
         updatedAt: now,
       });
-      const cSnap = creatorByUid.get(sched.createdBy);
-      const written = writeNotificationInTx({
-        tx,
-        recipientUserData: cSnap?.data() as Record<string, unknown> | undefined,
-        payload: {
-          recipientUid: sched.createdBy,
-          kind: "recurring_paused",
-          title: "Recurring expense paused",
-          body: `"${sched.description}" in ${group.name} was paused because ${target.displayName} left the group.`,
-          scopeId: group.groupId,
-          relatedId: sched.scheduleId,
-          eventOccurredAt: now,
-        },
-        nowIso: now,
-      });
-      if (written) notifications.push(written);
     }
 
-    return {
-      result: { group: updatedGroup, member: updatedMember },
-      notifications,
-    };
+    return { group: updatedGroup, member: updatedMember };
   });
-
-  if (txOutcome.notifications.length > 0) {
-    await dispatchWebPushNotifications(txOutcome.notifications);
-  }
-  return txOutcome.result;
 }
 
 export async function executeRemoveGroupMember(args: {

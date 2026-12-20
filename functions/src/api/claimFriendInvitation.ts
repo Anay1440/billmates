@@ -2,10 +2,10 @@ import { canonicalPairKey } from "@billmates/core";
 import {
   claimInvitationResultSchema,
   friendshipRecordSchema,
-  notificationRecordSchema,
 } from "@billmates/schemas";
 import { HttpsError } from "firebase-functions/v2/https";
 import { db } from "../admin";
+import type { Notify } from "../common/notify";
 import { toProfile } from "./friendRequests";
 
 export async function claimFriendInvitation({
@@ -14,12 +14,14 @@ export async function claimFriendInvitation({
   tx,
   input,
   now,
+  notify,
 }: {
   invite: Record<string, unknown>;
   args: { actorUid: string; actorEmail: string | null; rawInput: unknown };
   tx: FirebaseFirestore.Transaction;
   input: { inviteId: string };
   now: string;
+  notify: Notify;
 }) {
   const inviterUid = String(invite.createdBy);
   if (inviterUid === args.actorUid) {
@@ -77,22 +79,17 @@ export async function claimFriendInvitation({
     updatedAt: now,
   });
 
-  const notifRef = db.collection("notifications").doc();
+  await notify({
+    actorUid: args.actorUid,
+    recipientUids: [inviterUid],
+    kind: "friend_request",
+    title: "New friend request",
+    body: `${senderProfile.displayName} (@${senderProfile.username}) requested to connect via your friend link.`,
+    scopeId: null,
+    relatedId: pairKey,
+    nowIso: now,
+  });
   tx.set(friendshipRef, friendship);
-  tx.set(
-    notifRef,
-    notificationRecordSchema.parse({
-      notificationId: notifRef.id,
-      recipientUid: inviterUid,
-      kind: "friend_request",
-      title: "New friend request",
-      body: `${senderProfile.displayName} (@${senderProfile.username}) requested to connect via your friend link.`,
-      scopeId: null,
-      relatedId: pairKey,
-      read: false,
-      createdAt: now,
-    }),
-  );
 
   return claimInvitationResultSchema.parse({
     inviteId: input.inviteId,

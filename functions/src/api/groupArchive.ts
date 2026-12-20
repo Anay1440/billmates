@@ -14,6 +14,7 @@ import {
 } from "../common/approvals";
 import type { ExpenseSource } from "../ledger/operations";
 import { parseInput } from "../common/auth";
+import { runNotifyingTransaction } from "../common/notify";
 
 export async function executeArchiveGroup(args: {
   actorUid: string;
@@ -30,7 +31,7 @@ export async function executeArchiveGroup(args: {
   }
   const now = new Date().toISOString();
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const groupRef = db.collection("groups").doc(input.groupId);
     const schedulesQuery = db
       .collection("recurringExpenses")
@@ -56,6 +57,17 @@ export async function executeArchiveGroup(args: {
     if (group.archived) {
       return group;
     }
+
+    await notify({
+      recipientUids: activeUids,
+      actorUid: args.actorUid,
+      kind: "group_archived",
+      title: "Group archived",
+      body: `${group.name} is now read-only.`,
+      scopeId: group.groupId,
+      relatedId: null,
+      nowIso: now,
+    });
 
     if (args.source?.channel === "mcp") {
       if (!args.approvalId || !args.source.grantId) {
@@ -115,7 +127,7 @@ export async function executeUnarchiveGroup(args: {
   const nowDate = new Date();
   const now = nowDate.toISOString();
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const groupRef = db.collection("groups").doc(input.groupId);
     const schedulesQuery = db
       .collection("recurringExpenses")
@@ -141,6 +153,17 @@ export async function executeUnarchiveGroup(args: {
     if (!group.archived) {
       return group;
     }
+
+    await notify({
+      recipientUids: activeUids,
+      actorUid: args.actorUid,
+      kind: "group_unarchived",
+      title: "Group unarchived",
+      body: `${group.name} is active again.`,
+      scopeId: group.groupId,
+      relatedId: null,
+      nowIso: now,
+    });
 
     const updated = groupSummarySchema.parse({
       ...group,

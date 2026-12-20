@@ -17,6 +17,8 @@ import { db } from "../admin";
 import { buildInputDigest, buildOperationId, normalizeTags } from "../common/helpers";
 import { createExpenseInTx, type ExpenseSource } from "../ledger/operations";
 import { dispatchWebPushNotifications } from "../triggers/notifications";
+import { runNotifyingTransaction } from "../common/notify";
+import { notifyScheduleChange } from "../common/notifyScheduleChange";
 import { assertAccountNotClosing, parseInput } from "../common/auth";
 import {
   buildExpenseInputFromSchedule,
@@ -60,7 +62,7 @@ export async function executeCreateSchedule(args: {
   const todayLocal = getTodayInTimeZone(input.timeZone, nowDate);
   const startsImmediately = input.firstDate <= todayLocal;
 
-  const txOutcome = await db.runTransaction(async (tx) => {
+  const txOutcome = await runNotifyingTransaction(async (tx, notify) => {
     const operationRef = db.collection("operations").doc(operationId);
     const userRef = db.collection("users").doc(args.actorUid);
     const groupRef =
@@ -224,6 +226,11 @@ export async function executeCreateSchedule(args: {
       createdAt: nowIso,
       updatedAt: nowIso,
     });
+
+    // An immediate first posting already generated the expense notification.
+    if (!initialExpense) {
+      await notifyScheduleChange(notify, "created", schedule, args.actorUid, nowIso, peopleByPersonId.values());
+    }
 
     const summaryText = initialExpense
       ? `Saved "${schedule.description}" and scheduled ${schedule.frequency} repeats${schedule.nextOccurrenceDate ? ` (next on ${schedule.nextOccurrenceDate})` : ""}.`

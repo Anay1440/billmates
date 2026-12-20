@@ -10,6 +10,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { HttpsError } from "firebase-functions/v2/https";
 import { db } from "../admin";
 import { assertAccountNotClosing, parseInput } from "../common/auth";
+import { runNotifyingTransaction } from "../common/notify";
 import { claimFriendInvitation } from "./claimFriendInvitation";
 export * from "./createInvitations";
 export { executeRemoveGuest } from "./removeGuest";
@@ -22,7 +23,7 @@ export async function executeClaimInvitation(args: {
   const input = parseInput(claimInvitationInputSchema, args.rawInput);
   const now = new Date().toISOString();
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const inviteRef = db.collection("invitations").doc(input.inviteId);
     const userRef = db.collection("users").doc(args.actorUid);
 
@@ -44,7 +45,7 @@ export async function executeClaimInvitation(args: {
     const userData = userSnap.data() as Record<string, unknown>;
 
     if (invite.kind === "friend") {
-      return await claimFriendInvitation({ invite, args, tx, input, now });
+      return await claimFriendInvitation({ invite, args, tx, input, now, notify });
     }
 
     // Guest claim invitation: verify matching verified email strictly before reading/exposing history.
@@ -120,6 +121,32 @@ export async function executeClaimInvitation(args: {
       db.collection("recurringExpenses").where("participantIds", "array-contains", guestId),
     );
 
+    // Only the new claim is an event. Never replay the guest's ledger into the inbox.
+    const claim = {
+      actorUid: args.actorUid,
+      kind: "guest_claimed" as const,
+      title: "Guest history claimed",
+      relatedId: guestId,
+      nowIso: now,
+    };
+    if (!groupIds.length) {
+      await notify({
+        ...claim,
+        recipientUids: [String(invite.createdBy)],
+        body: `${guest.displayName} claimed your guest invitation.`,
+        scopeId: null,
+      });
+    }
+    for (const [index, snap] of groupSnaps.entries()) {
+      if (!snap.exists || !memberSnaps[index]?.exists) continue;
+      const group = groupSummarySchema.parse({ ...snap.data(), groupId: snap.id });
+      await notify({
+        ...claim,
+        recipientUids: group.activeMemberUids ?? group.memberUids,
+        body: `${guest.displayName} claimed their guest history in ${group.name}.`,
+        scopeId: group.groupId,
+      });
+    }
     for (let i = 0; i < groupIds.length; i += 1) {
       const gSnap = groupSnaps[i]!;
       const mSnap = memberSnaps[i]!;

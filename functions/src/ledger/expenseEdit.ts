@@ -1,3 +1,5 @@
+import { notifyExpenseChange } from "../common/ledgerNotifications";
+import { runNotifyingTransaction } from "../common/notify";
 import { standaloneAccess } from "../common/standalonePeople";
 import type { EditExpenseInput } from "@billmates/schemas";
 import {
@@ -35,7 +37,7 @@ export async function executeEditExpense(args: {
   });
   const operationId = buildOperationId(args.actorUid, input.retryKey);
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const nowIso = new Date().toISOString();
     const operationRef = db.collection("operations").doc(operationId);
     const expenseRef = db.collection("expenses").doc(input.expenseId);
@@ -131,6 +133,7 @@ export async function executeEditExpense(args: {
       nextPairAllocations,
       nextSplitDetails,
       updatedBalances,
+      deferredWrites,
     } = await recalculateExpense({
       existing,
       hasFinancialInput,
@@ -216,6 +219,10 @@ export async function executeEditExpense(args: {
       },
     });
 
+    await notifyExpenseChange({
+      notify, action: "edit", expense: updatedExpense, activeMemberUids, actorUid: args.actorUid, actorName, nowIso,
+    });
+    for (const write of deferredWrites) write();
     tx.set(expenseRef, updatedExpense);
     tx.set(expenseRef.collection("revisions").doc(revisionId), revision);
     if (existing.groupId) {

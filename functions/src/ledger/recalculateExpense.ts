@@ -43,6 +43,8 @@ export async function recalculateExpense({
   let nextParticipantIds = existing.participantIds;
   let nextPairAllocations = existing.pairAllocations;
   let nextSplitDetails = existing.splitDetails ?? {};
+  // Read all balances and notification recipients before the first Firestore write.
+  const deferredWrites: Array<() => void> = [];
   let updatedBalances: BalanceRecord[] = [];
 
   if (existing.splitMethod === "imported_net" && hasFinancialInput) {
@@ -155,6 +157,7 @@ export async function recalculateExpense({
 
       if (transitionDeltas) {
         updatedBalances = await applyBalanceDeltasInTx({
+          deferredWrites,
           tx,
           target: balanceTarget,
           currency: nextCurrency,
@@ -162,8 +165,6 @@ export async function recalculateExpense({
           nowIso,
         });
       } else {
-        // Firestore requires reads for both currencies before any balance writes.
-        const deferredWrites: Array<() => void> = [];
         // Currency changed: reverse old currency, apply new currency.
         await applyBalanceDeltasInTx({
           deferredWrites,
@@ -181,7 +182,6 @@ export async function recalculateExpense({
           deltas: computed.deltas,
           nowIso,
         });
-        for (const write of deferredWrites) write();
       }
 
       nextTotalMinor = computed.totalMinor;
@@ -201,5 +201,6 @@ export async function recalculateExpense({
     nextPairAllocations,
     nextSplitDetails,
     updatedBalances,
+    deferredWrites,
   };
 }

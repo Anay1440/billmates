@@ -24,6 +24,7 @@ import {
   type LedgerFilters,
 } from "../common/ledgerEntries";
 import { compactNames } from "../common/ledgerNames";
+import { useNotificationDeepLink } from "../common/useNotificationDeepLink";
 import { getServices } from "../firebase";
 import { useOffline } from "../offline/OfflineContext";
 import { expenseInvolvesPair, friendPairScopeIds } from "../utils/friendFilter";
@@ -280,6 +281,13 @@ export function useFriendLedgerModel({
     return compactNames(names);
   }, [account.displayName, friend.displayName, expenses, settlements]);
   const activeFilters = hasActiveLedgerFilters(ledgerFilters);
+
+  useNotificationDeepLink({
+    expenses,
+    settlements,
+    onOpenExpense: setInspectedExpense,
+    onOpenSettlement: setInspectedSettlement,
+  });
 
   function closeSearch() {
     setSearch("");

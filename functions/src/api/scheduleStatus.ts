@@ -1,5 +1,5 @@
 import { findNextFutureOccurrence } from "@billmates/core";
-import type { GroupSummary } from "@billmates/schemas";
+import type { GroupMember, GroupSummary } from "@billmates/schemas";
 import {
   groupMemberSchema,
   groupSummarySchema,
@@ -11,6 +11,9 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { db } from "../admin";
 import { assertAccountNotClosing, parseInput } from "../common/auth";
 import { stripUndefinedDeep } from "../common/recurringHelpers";
+import { runNotifyingTransaction } from "../common/notify";
+import { notifyScheduleChange } from "../common/notifyScheduleChange";
+
 async function transitionScheduleStatus(args: {
   actorUid: string;
   scheduleId: string;
@@ -19,7 +22,7 @@ async function transitionScheduleStatus(args: {
   const nowDate = new Date();
   const nowIso = nowDate.toISOString();
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const schedRef = db.collection("recurringExpenses").doc(args.scheduleId);
     const userRef = db.collection("users").doc(args.actorUid);
     const [schedSnap, userSnap] = await Promise.all([tx.get(schedRef), tx.get(userRef)]);
@@ -30,6 +33,7 @@ async function transitionScheduleStatus(args: {
     const sched = recurringExpenseSchema.parse(schedSnap.data());
 
     let group: GroupSummary | null = null;
+    let members: GroupMember[] = [];
     if (sched.scopeType === "group" && sched.groupId) {
       const [gSnap, mSnap] = await Promise.all([
         tx.get(db.collection("groups").doc(sched.groupId)),
@@ -44,10 +48,10 @@ async function transitionScheduleStatus(args: {
       if (group.archived) {
         throw new HttpsError("failed-precondition", "This group is archived and read-only.");
       }
+      members = mSnap.docs.map((d) => groupMemberSchema.parse(d.data()));
       if (args.action === "resume") {
         const activeIds = new Set(
-          mSnap.docs
-            .map((d) => groupMemberSchema.parse(d.data()))
+          members
             .filter((m) => m.status === "active")
             .map((m) => m.personId),
         );
@@ -121,6 +125,10 @@ async function transitionScheduleStatus(args: {
     }
 
     const cleanUpdated = stripUndefinedDeep(updated);
+    if (updated.status !== sched.status) {
+      const action = updated.status === "active" ? "resumed" : updated.status;
+      await notifyScheduleChange(notify, action, updated, args.actorUid, nowIso, members);
+    }
     tx.set(schedRef, cleanUpdated);
     return cleanUpdated;
   });
@@ -159,7 +167,8 @@ export async function executeDeleteSchedule(args: {
 }): Promise<{ deleted: true; scheduleId: string }> {
   const input = parseInput(scheduleActionInputSchema, args.rawInput);
 
-  return db.runTransaction(async (tx) => {
+  const nowIso = new Date().toISOString();
+  return runNotifyingTransaction(async (tx, notify) => {
     const schedRef = db.collection("recurringExpenses").doc(input.scheduleId);
     const userRef = db.collection("users").doc(args.actorUid);
     const [schedSnap, userSnap] = await Promise.all([tx.get(schedRef), tx.get(userRef)]);
@@ -169,6 +178,7 @@ export async function executeDeleteSchedule(args: {
     assertAccountNotClosing(userSnap.data() as Record<string, unknown>);
     const sched = recurringExpenseSchema.parse(schedSnap.data());
 
+    let members: GroupMember[] = [];
     if (sched.scopeType === "group" && sched.groupId) {
       const gSnap = await tx.get(db.collection("groups").doc(sched.groupId));
       if (!gSnap.exists) throw new HttpsError("not-found", "Group not found.");
@@ -180,6 +190,9 @@ export async function executeDeleteSchedule(args: {
       if (group.archived) {
         throw new HttpsError("failed-precondition", "This group is archived and read-only.");
       }
+      const refs = sched.participantIds.map((id) => gSnap.ref.collection("members").doc(id));
+      const snapshots = await tx.getAll(...refs);
+      members = snapshots.filter((s) => s.exists).map((s) => groupMemberSchema.parse(s.data()));
     } else if (sched.scopeType === "personal") {
       if (sched.createdBy !== args.actorUid) {
         throw new HttpsError("permission-denied", "Access denied.");
@@ -188,6 +201,7 @@ export async function executeDeleteSchedule(args: {
       throw new HttpsError("permission-denied", "Access denied.");
     }
 
+    await notifyScheduleChange(notify, "deleted", sched, args.actorUid, nowIso, members);
     tx.delete(schedRef);
     return { deleted: true as const, scheduleId: input.scheduleId };
   });

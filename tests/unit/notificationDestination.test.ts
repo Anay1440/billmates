@@ -5,7 +5,7 @@ it("keeps the same outlet when consuming notification targets and preserves othe
   const path = "/app/groups/trip";
   const page = notificationDestination(path, "?tab=one%20two");
   expect(page.hasLink).toBe(false);
-  for (const kind of ["expense", "settlement"]) {
+  for (const kind of ["expense", "settlement", "schedule"]) {
     const link = notificationDestination(path, `?${kind}=id%2B1&tab=one%20two`);
     expect(link).toEqual({ kind, id: "id+1", view: page.view, hasLink: true });
   }

@@ -514,7 +514,14 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
         ),
       ),
     );
-    expect(devNotifsSnap.size).toBe(0);
+    // The invitation itself is current activity. No prior ledger event is backfilled.
+    expect(devNotifsSnap.docs.map((d) => d.data())).toEqual([
+      expect.objectContaining({
+        kind: "group_invite",
+        scopeId: goaGroupId,
+        relatedId: inviteId,
+      }),
+    ]);
 
     // Dev cannot see Priya's standalone taxi!
     await assertFails(getDoc(doc(devDb, "expenses", taxiExpenseId)));

@@ -2,7 +2,6 @@ import { HttpsError } from "firebase-functions/v2/https";
 import { canonicalPairKey, normalizeUsername } from "@billmates/core";
 import {
   friendshipRecordSchema,
-  notificationRecordSchema,
   publicProfileSchema,
   removeFriendInputSchema,
   removeFriendResultSchema,
@@ -13,6 +12,7 @@ import {
 } from "@billmates/schemas";
 import { db } from "../admin";
 import { parseInput } from "../common/auth";
+import { runNotifyingTransaction } from "../common/notify";
 
 export function toProfile(uid: string, data: Record<string, unknown>) {
   return publicProfileSchema.parse({
@@ -73,7 +73,7 @@ export async function executeSendFriendRequest(args: {
   );
   const now = new Date().toISOString();
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const friendshipRef = db.collection("friendships").doc(pairKey);
     const senderProfileRef = db.collection("profiles").doc(args.actorUid);
     const targetProfileRef = db.collection("profiles").doc(targetUid!);
@@ -133,21 +133,18 @@ export async function executeSendFriendRequest(args: {
       updatedAt: now,
     });
 
-    const notifRef = db.collection("notifications").doc();
-    const notif = notificationRecordSchema.parse({
-      notificationId: notifRef.id,
-      recipientUid: targetUid!,
+    await notify({
+      actorUid: args.actorUid,
+      recipientUids: [record.recipientUid],
       kind: "friend_request",
       title: "New friend request",
       body: `${senderProfile.displayName} (@${senderProfile.username}) sent you a friend request.`,
       scopeId: null,
       relatedId: pairKey,
-      read: false,
-      createdAt: now,
+      nowIso: now,
     });
 
     tx.set(friendshipRef, record);
-    tx.set(notifRef, notif);
     return record;
   });
 }
@@ -159,7 +156,7 @@ export async function executeRespondFriendRequest(args: {
   const input = parseInput(respondFriendRequestInputSchema, args.rawInput);
   const now = new Date().toISOString();
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const friendshipRef = db.collection("friendships").doc(input.pairId);
     const snap = await tx.get(friendshipRef);
     if (!snap.exists) {
@@ -190,25 +187,20 @@ export async function executeRespondFriendRequest(args: {
       updatedAt: now,
     });
 
-    tx.set(friendshipRef, updated);
     if (nextStatus === "accepted") {
-      const notifRef = db.collection("notifications").doc();
-      tx.set(
-        notifRef,
-        notificationRecordSchema.parse({
-          notificationId: notifRef.id,
-          recipientUid: existing.senderUid,
-          kind: "friend_accepted",
-          title: "Friend request accepted",
-          body: `${existing.recipientProfile.displayName} accepted your friend request.`,
-          scopeId: null,
-          relatedId: existing.pairId,
-          read: false,
-          createdAt: now,
-        }),
-      );
+      await notify({
+        actorUid: args.actorUid,
+        recipientUids: [existing.senderUid],
+        kind: "friend_accepted",
+        title: "Friend request accepted",
+        body: `${existing.recipientProfile.displayName} accepted your friend request.`,
+        scopeId: null,
+        relatedId: existing.pairId,
+        nowIso: now,
+      });
     }
 
+    tx.set(friendshipRef, updated);
     return updated;
   });
 }

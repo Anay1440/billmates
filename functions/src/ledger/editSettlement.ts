@@ -1,3 +1,5 @@
+import { notifyRepaymentChange } from "../common/ledgerNotifications";
+import { runNotifyingTransaction } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
 import { computeLedgerTransitionDeltas, computeSettlementDeltas, formatMinorUnits } from "@billmates/core";
 import {
@@ -26,7 +28,7 @@ export async function executeEditSettlement(args: {
   const operationId = buildOperationId(args.actorUid, input.retryKey);
   const sourceLabel = args.source.channel === "mcp" ? args.source.clientName || "MCP" : "Web";
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const operationRef = db.collection("operations").doc(operationId);
     const userRef = db.collection("users").doc(args.actorUid);
     const [existingOpSnap, userSnap] = await Promise.all([tx.get(operationRef), tx.get(userRef)]);
@@ -103,6 +105,16 @@ export async function executeEditSettlement(args: {
     const nextNote = input.note === undefined ? settlement.note : input.note || null;
     const nowIso = new Date().toISOString();
 
+    const updatedSettlement = settlementSchema.parse({
+      ...settlement,
+      amountMinor: nextAmountMinor,
+      note: nextNote,
+      updatedAt: nowIso,
+    });
+
+    await notifyRepaymentChange({
+      notify, action: "edit", settlement: updatedSettlement, peopleByPersonId, actorUid: args.actorUid, nowIso,
+    });
     let updatedBalances: BalanceRecord[] = [];
     if (nextAmountMinor !== settlement.amountMinor) {
       const transitionDeltas = computeLedgerTransitionDeltas(
@@ -130,13 +142,6 @@ export async function executeEditSettlement(args: {
         nowIso,
       });
     }
-
-    const updatedSettlement = settlementSchema.parse({
-      ...settlement,
-      amountMinor: nextAmountMinor,
-      note: nextNote,
-      updatedAt: nowIso,
-    });
 
     tx.update(settlementRef, {
       amountMinor: nextAmountMinor,

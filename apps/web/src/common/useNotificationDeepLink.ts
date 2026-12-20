@@ -26,16 +26,17 @@ export function useNotificationDeepLink({
   const navigate = useNavigate();
   const { view, kind, id, hasLink } = notificationDestination(pathname, search);
   const pending = useRef<ExpenseRecord | SettlementRecord | null>(null);
+  const handlesLink = hasLink && (kind === "expense" || kind === "settlement");
   // Only the matching record can supersede an in-flight lookup. Unrelated
   // ledger snapshots and freshly assembled lists must leave it running.
-  const local = !id
+  const local = !id || !handlesLink
     ? null
     : kind === "expense"
       ? expenses.find((item) => item.expenseId === id)
       : settlements.find((item) => item.settlementId === id);
 
   useEffect(() => {
-    if (!hasLink) {
+    if (!handlesLink) {
       // Wait for the router to commit the clean URL before the dialog pushes
       // its Back entry. Another snapshot must never replace that entry.
       const record = pending.current;
@@ -65,7 +66,7 @@ export function useNotificationDeepLink({
       cancelled = true;
     };
   }, [
-    hasLink,
+    handlesLink,
     view,
     kind,
     id,

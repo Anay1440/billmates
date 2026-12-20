@@ -10,6 +10,7 @@ import {
   type GroupSummary,
 } from "@billmates/schemas";
 import { db } from "../admin";
+import { runNotifyingTransaction } from "../common/notify";
 import { assertAccountNotClosing, parseInput, requireVerifiedUser } from "../common/auth";
 import { assertAcceptedFriendship, friendshipRefForPair } from "../common/members";
 import {
@@ -49,7 +50,7 @@ export async function executeCreateGroup(args: {
       member.kind === "guest",
   );
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const callerRef = db.collection("users").doc(args.actorUid);
     const extraProfileRefs = extraUserUids.map((uid) =>
       db.collection("profiles").doc(uid),
@@ -162,6 +163,16 @@ export async function executeCreateGroup(args: {
       updatedAt: now,
     });
 
+    await notify({
+      recipientUids: extraUserUids,
+      actorUid: args.actorUid,
+      kind: "group_member_added",
+      title: "Added to a group",
+      body: `${caller.displayName} added you to ${group.name}.`,
+      scopeId: group.groupId,
+      relatedId: null,
+      nowIso: now,
+    });
     tx.set(groupRef, group);
     for (const member of members) {
       tx.set(groupRef.collection("members").doc(member.personId), member);

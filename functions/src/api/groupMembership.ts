@@ -19,6 +19,7 @@ import {
   getActiveMemberUids,
 } from "../common/members";
 import { parseInput } from "../common/auth";
+import { runNotifyingTransaction } from "../common/notify";
 export * from "./groupDeparture";
 
 export async function executeUpdateGroup(args: {
@@ -89,7 +90,7 @@ async function runAddGroupMembers(args: {
     (m): m is { kind: "guest"; displayName: string } => m.kind === "guest",
   );
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const groupRef = db.collection("groups").doc(args.groupId);
     const balancesQuery = db.collection("balances").where("groupId", "==", args.groupId);
     const pairBalancesQuery = db.collection("pairBalances").where("groupId", "==", args.groupId);
@@ -214,6 +215,30 @@ async function runAddGroupMembers(args: {
       updatedAt: now,
     });
 
+    const actor = existingMembers.find((member) => member.uid === args.actorUid);
+    const actorName = actor?.displayName ?? "A member";
+    const added = membersToWrite.length === 1
+      ? membersToWrite[0]!.displayName
+      : `${membersToWrite.length} members`;
+    const event = {
+      actorUid: args.actorUid,
+      kind: "group_member_added" as const,
+      scopeId: group.groupId,
+      relatedId: null,
+      nowIso: now,
+    };
+    await notify({
+      ...event,
+      recipientUids: activeUids,
+      title: "Group membership updated",
+      body: `${actorName} added ${added} to ${group.name}.`,
+    });
+    await notify({
+      ...event,
+      recipientUids: addedUids,
+      title: "Added to a group",
+      body: `${actorName} added you to ${group.name}.`,
+    });
     tx.set(groupRef, updatedGroup);
     for (const memberDoc of membersToWrite) {
       tx.set(groupRef.collection("members").doc(memberDoc.personId), memberDoc);

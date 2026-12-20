@@ -10,8 +10,15 @@ export async function checkAmount(row: Locator, amount: string, tone: "positive"
     el.append(probe);
     const expected = getComputedStyle(probe).color;
     probe.remove();
-    return { amount: style.color, label: getComputedStyle(el.parentElement!).color, expected };
+    return {
+      connected: el.isConnected,
+      amount: style.color,
+      label: getComputedStyle(el.parentElement!).color,
+      expected,
+    };
   }, tone);
+  expect(colors.connected).toBe(true);
+  expect(colors.amount).not.toBe("");
   expect(colors.amount).toBe(colors.expected);
   expect(colors.label).not.toBe(colors.amount);
 }

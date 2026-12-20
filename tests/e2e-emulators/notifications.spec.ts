@@ -6,7 +6,7 @@ import { registerAndOnboard } from "./common/verification";
 test("notification links open details on startup and dismiss without reopening", async ({
   page,
 }) => {
-  test.setTimeout(60_000);
+  test.setTimeout(90_000);
   const username = "links_" + Date.now().toString(36);
   await registerAndOnboard(
     page,
@@ -19,6 +19,10 @@ test("notification links open details on startup and dismiss without reopening",
   await page.getByRole("button", { name: "Add Priya & Dev" }).click();
   await page.getByRole("button", { name: "Create group", exact: true }).click();
   const group = page.getByRole("region", { name: "Selected group details" });
+  await expect(page.getByText("Refreshing saved data…")).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("status").filter({ hasText: /^Offline/ })).toHaveCount(0, {
+    timeout: 15_000,
+  });
   await group.getByRole("button", { name: "Add expense" }).click();
   const sheet = page.getByRole("dialog", { name: "Add expense" });
   await sheet.getByLabel("Description").fill("Trip lunch");
@@ -79,4 +83,49 @@ test("notification links open details on startup and dismiss without reopening",
   await page.reload();
   await expect(page.getByRole("button", { name: /Trip lunch/ })).toBeVisible();
   await expect(details).toBeHidden();
+
+  await page.goto(
+    getNotificationPath({ kind: "expense_edited", scopeId, relatedId: expenseId }),
+  );
+  await expect(details).toBeVisible();
+  await details.getByRole("button", { name: "Close expense details" }).click();
+  await waitForOverlayDismissal(page);
+  await expect(page).toHaveURL("/app/groups/" + scopeId);
+
+  await expect(page.getByText("Refreshing saved data…")).toBeHidden({ timeout: 15_000 });
+  await expect(page.getByRole("status").filter({ hasText: /^Offline/ })).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await group.getByRole("button", { name: "Add expense" }).click();
+  await sheet.getByLabel("Description").fill("Weekly wifi");
+  await sheet.getByLabel("Amount").fill("600");
+  await sheet.getByRole("button", { name: /Receipts & repeat/ }).click();
+  await sheet.getByRole("switch").click();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  const scheduled = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/createSchedule") &&
+      response.request().method() === "POST",
+  );
+  await sheet.getByRole("button", { name: "Save expense" }).click();
+  const { scheduleId } = (await (await scheduled).json()).result.schedule;
+  await expect(sheet).toBeHidden();
+  await waitForOverlayDismissal(page);
+
+  await page.goto(
+    getNotificationPath({ kind: "recurring_created", scopeId, relatedId: scheduleId }),
+  );
+  const scheduleDialog = page.getByRole("dialog", { name: "Recurring expense details" });
+  await expect(scheduleDialog).toBeVisible();
+  await expect(scheduleDialog).toContainText("Weekly wifi");
+  await page.waitForFunction(() => Boolean(history.state?.__bmOverlayId));
+  await page.goBack();
+  await expect(scheduleDialog).toBeHidden();
+  await expect(page).toHaveURL("/app/groups/" + scopeId + "/settings/recurring");
+
+  await page.goto(getNotificationPath({ kind: "friend_request" }));
+  await expect(page.getByRole("button", { name: "Requests", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });

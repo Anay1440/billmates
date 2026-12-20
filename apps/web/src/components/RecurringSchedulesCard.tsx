@@ -1,7 +1,11 @@
-import type { RecurringExpenseRecord } from "@billmates/schemas";
+import { recurringExpenseSchema, type RecurringExpenseRecord } from "@billmates/schemas";
+import { doc, getDoc } from "firebase/firestore";
 import { ChevronRight } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams } from "react-router";
 import { ExpenseIcon } from "../common/ExpenseIcon";
+import { notificationDestination } from "../common/notificationDestination";
+import { getServices } from "../firebase";
 import { RecurringDetailModal } from "./RecurringDetailModal";
 
 function capitalize(word: string): string {
@@ -24,7 +28,46 @@ export function RecurringSchedulesCard({
   onEdit: (schedule: RecurringExpenseRecord, onCancel: () => void) => void;
 }) {
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
+  const { pathname, search } = useLocation();
+  const { groupId } = useParams();
+  const navigate = useNavigate();
+  const { view, kind, id, hasLink } = notificationDestination(pathname, search);
+  const handlesLink = hasLink && kind === "schedule";
+  const pendingScheduleId = useRef<string | null>(null);
   const visibleSchedules = schedules.filter((sched) => sched.status !== "ended");
+  const localSchedule =
+    handlesLink && id ? (visibleSchedules.find((s) => s.scheduleId === id) ?? null) : null;
+
+  useEffect(() => {
+    if (!handlesLink) {
+      const targetId = pendingScheduleId.current;
+      pendingScheduleId.current = null;
+      if (targetId) setSelectedScheduleId(targetId);
+      return;
+    }
+    if (pendingScheduleId.current) return;
+    let cancelled = false;
+    async function resolve() {
+      if (!id) return null;
+      if (localSchedule) return localSchedule.scheduleId;
+      const snapshot = await getDoc(doc(getServices().db, "recurringExpenses", id));
+      const parsed = recurringExpenseSchema.safeParse(snapshot.data());
+      if (!parsed.success || parsed.data.status === "ended") return null;
+      if (groupId && parsed.data.groupId !== groupId) return null;
+      return parsed.data.scheduleId;
+    }
+    void resolve()
+      .catch(() => null)
+      .then((resolvedId) => {
+        if (cancelled) return;
+        pendingScheduleId.current = resolvedId ?? null;
+        void navigate(view, { replace: true });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [handlesLink, view, id, localSchedule, groupId, navigate]);
+
   const selectedSchedule =
     selectedScheduleId
       ? (visibleSchedules.find((s) => s.scheduleId === selectedScheduleId) ?? null)

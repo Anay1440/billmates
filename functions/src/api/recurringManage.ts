@@ -1,4 +1,7 @@
 import { standaloneAccess } from "../common/standalonePeople";
+import { isDeepStrictEqual } from "node:util";
+import { runNotifyingTransaction } from "../common/notify";
+import { notifyScheduleChange } from "../common/notifyScheduleChange";
 import { computeOccurrenceDate, isValidIsoDate, isValidTimeZone, localDateToRunAtIso } from "@billmates/core";
 import type { GroupMember, GroupSummary } from "@billmates/schemas";
 import {
@@ -30,7 +33,7 @@ export async function executeUpdateSchedule(args: {
   const nowDate = new Date();
   const nowIso = nowDate.toISOString();
 
-  return db.runTransaction(async (tx) => {
+  return runNotifyingTransaction(async (tx, notify) => {
     const schedRef = db.collection("recurringExpenses").doc(input.scheduleId);
     const userRef = db.collection("users").doc(args.actorUid);
     const [schedSnap, userSnap] = await Promise.all([tx.get(schedRef), tx.get(userRef)]);
@@ -245,6 +248,11 @@ export async function executeUpdateSchedule(args: {
     });
 
     const cleanUpdated = stripUndefinedDeep(updated);
+    if (isDeepStrictEqual(cleanUpdated, stripUndefinedDeep({ ...sched, updatedAt: nowIso }))) return sched;
+    await notifyScheduleChange(
+      notify, updated.status === "ended" ? "ended" : "edited", updated, args.actorUid, nowIso,
+      peopleByPersonId.values(),
+    );
     tx.set(schedRef, cleanUpdated);
     return cleanUpdated;
   });

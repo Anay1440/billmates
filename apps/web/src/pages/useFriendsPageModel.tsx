@@ -7,7 +7,7 @@ import {
 } from "@billmates/schemas";
 import { collection, onSnapshot, query, where } from "firebase/firestore";
 import { useEffect, useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 import { formatSignedMultiCurrency } from "../common/multiCurrency";
 import { useExchangeRates } from "../common/useExchangeRates";
 import { useAppShell } from "../components/AppShell";
@@ -17,11 +17,17 @@ import { formatFirebaseError, useAuth } from "../context/AuthContext";
 import { getServices } from "../firebase";
 import { computeFriendBalances } from "../utils/friendBalances";
 import {
+  FRIEND_FILTER_OPTIONS,
   isFriendUnsettled,
   matchesFriendQuery,
   type FriendFilter,
 } from "../utils/friendFilter";
 import { linkedFriendUids } from "../utils/memberSearch";
+
+function parseFriendFilterParam(search: string): FriendFilter | null {
+  const raw = new URLSearchParams(search).get("tab");
+  return FRIEND_FILTER_OPTIONS.some((opt) => opt.id === raw) ? (raw as FriendFilter) : null;
+}
 
 export function useFriendsPageModel({
   adding = false,
@@ -30,6 +36,7 @@ export function useFriendsPageModel({
   adding?: boolean;
   friendUid?: string;
 }) {
+  const location = useLocation();
   const navigate = useNavigate();
   const [method, setMethod] = useState<"Search" | "QR invite">("Search");
   const { account, friends, guests, openAddExpense } = useAppShell();
@@ -82,7 +89,13 @@ export function useFriendsPageModel({
 
   // Friend directory search & quick filter state
   const [friendSearch, setFriendSearch] = useState("");
-  const [friendFilter, setFriendFilter] = useState<FriendFilter>("friends");
+  const [friendFilter, setFriendFilter] = useState<FriendFilter>(
+    () => parseFriendFilterParam(location.search) ?? "friends",
+  );
+  const tabParam = parseFriendFilterParam(location.search);
+  useEffect(() => {
+    if (tabParam) setFriendFilter(tabParam);
+  }, [tabParam]);
 
   useEffect(() => {
     if (adding) return;
