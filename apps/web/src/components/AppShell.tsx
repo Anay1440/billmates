@@ -10,6 +10,7 @@ import { Activity, CloudOff, Home, Plus, RefreshCw, UserPlus, Users } from "luci
 import { Link, NavLink, Navigate, Outlet, matchPath, useOutletContext } from "react-router";
 import { type PendingExpenseDraft } from "../offline/db";
 import { AddExpenseSheet } from "./AddExpenseSheet";
+import { MobileInstallLink } from "./MobileInstallLink";
 import { ShellNavigation } from "./ShellNavigation";
 import { BillMatesLogo } from "../common/BillMatesLogo";
 import { UserAvatar } from "../common/UserAvatar";
@@ -199,6 +200,7 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
             <span>BillMates</span>
           </Link>
           <div className="flex items-center gap-2">
+            <MobileInstallLink />
             <Link to="/app/settings" aria-label="Profile and settings" className="rounded-full p-0.5">
               <UserAvatar displayName={account.displayName} avatarUrl={account.avatarUrl} size="sm" />
             </Link>
