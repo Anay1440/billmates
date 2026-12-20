@@ -8,6 +8,10 @@ Open [BillMates](https://billmates.web.app) or the HTTPS address of your own hos
 
 If installation is unavailable, use the site in the browser. Check that the address is correct and uses HTTPS. An installed copy may ask you to sign in once because its storage is separate from the browser; reopening afterward goes straight to your ledger.
 
+## App updates
+
+Find your running version and build under **Settings → This device → App version**. Choose **Check for updates** while online. Once an update has downloaded, Home offers **Update now** or **Later**. Updating reloads this tab once and keeps queued expenses. Finish any open edits in other tabs before reloading them. **Later** hides the Home banner for this tab session. You can still update from **This device**. No notification permission is needed.
+
 ## Background alerts
 
 Open **Settings → This device → Enable Web Push** on each phone and allow notifications. On iPhone or iPad, open BillMates from the Home Screen first. To test, put the app in the background and have another member add a shared expense. The alert shows the activity summary (for example, who added an expense, its description and amount) without repeating the app name. Disabling alerts here affects only this installation.

@@ -246,6 +246,8 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await expect(page.getByText("User A Private Draft")).toHaveCount(0);
 
   await page.goto("/app/settings?section=device");
+  await expect(page.getByText(/BillMates v\d+\.\d+\.\d+ \(Build/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Check for updates" })).toBeVisible();
   await page.getByRole("button", { name: "Enable Web Push" }).click();
   await expect(page.getByText(/Web Push is not configured/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Enable Web Push" })).toBeEnabled();

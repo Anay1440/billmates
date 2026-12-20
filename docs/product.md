@@ -122,7 +122,7 @@ Open a group and verify Obligations appears first. Switch to Balances. Only one 
 ### More ledger acceptance tests
 
 - **Pictures** — Add, replace or remove a picture in Settings → Profile. Verify it in exact search, friend requests, accepted friends, Payers & split and Payments & shares on a saved expense. Remove it and check that existing rows show initials. Verify that an active member can change the group picture in group settings and see it in Groups and the group header. Archived groups and former members cannot change it.
-- **Friend requests** — A pending or declined request never appears in the accepted friends list. The sender cannot accept on behalf of the recipient. A repeated acceptance creates no duplicate.
+- **Friend requests** — A pending or declined request never appears in the accepted friends list. The sender cannot accept on behalf of the recipient. Accept the only request and verify Requests is empty and Friends shows one person. A repeated acceptance creates no duplicate. Remove that friend from their settings and verify the empty Friends directory.
 - **Guest removal** — Add a guest from Add friend, then select Guests in the Friends directory. Choose Remove beside the guest and confirm. Removing the last guest shows “No guests yet.” Shared expenses and balances stay intact.
 - **History** — A new Goa trip member sees the earlier lunch without acquiring a share. Priya’s standalone taxi remains private.
 - **Soft deletion** — Delete the ₹400 taxi before any repayment. Priya’s standalone debt falls by ₹200. A retry leaves the balance unchanged. The expense remains visible in history as deleted.
@@ -153,6 +153,8 @@ Open a group and verify Obligations appears first. Switch to Balances. Only one 
 - **Currency isolation** — If A owes B INR 500 and B owes C USD 6, enabling debt simplification must leave both debts intact. When a repayment could apply to multiple currencies, ask which one before saving.
 
 ### Offline, collaboration and account deletion acceptance tests
+
+- **App updates** — Verify the running version under This device. Deploy a second build with two tabs open. Check for updates and dismiss the Home banner with Later. Verify it stays dismissed on reload and This device still offers Update now. With a queued offline expense, update once and verify the new build, one reload, the retained draft and an uninterrupted editor in the other tab. Verify first installation shows no update prompt.
 
 - **Offline queue & reload** — Sign in, view Home and a group so snapshots are cached, then go offline and save an expense. It appears with **Pending sync** and the draft text. Reload while still offline: the cached home/group data and pending draft stay visible without redirecting to onboarding. Reconnect, abort the first `createExpense` response, and allow retry: the same operation ID is replayed and Activity shows exactly one expense.
 - **Offline isolation & sign-out** — Queue a draft as User A, then sign out. A warning titled **Unsynced offline expenses** offers **Discard offline drafts & sign out**; confirming clears User A's local drafts and cache. Sign in as User B on the same browser and confirm User A's draft is neither shown nor replayed.

@@ -435,7 +435,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await context.close();
 });
 
-test("checks discovery, appearance, live friend pictures and friend and guest removal", async ({
+test("checks discovery, appearance, live friend pictures and friend removal", async ({
   browser,
   page,
 }, testInfo) => {
@@ -559,10 +559,11 @@ test("checks discovery, appearance, live friend pictures and friend and guest re
     const requestPhoto = friend.locator('nav[aria-label="Friend list"] img[src^="data:image/jpeg"]');
     await expect(requestPhoto).toBeVisible({ timeout: 10000 });
     await friend.getByRole("button", { name: "Accept", exact: true }).click();
+    await expect(friend.getByText("No pending friend requests.")).toBeVisible({ timeout: 10000 });
     await friend.getByRole("button", { name: "Friends", exact: true }).click();
     await expect(
       friend.getByRole("navigation", { name: "Friend list" }).getByRole("link"),
-    ).toHaveCount(1);
+    ).toHaveCount(1, { timeout: 10000 });
     const friendPhoto = friend.locator('nav[aria-label="Friend list"] img[src^="data:image/jpeg"]');
     await expect(friendPhoto).toBeVisible({ timeout: 10000 });
     await page.bringToFront();
@@ -582,27 +583,7 @@ test("checks discovery, appearance, live friend pictures and friend and guest re
     ).toBeVisible();
     await friend.getByRole("button", { name: "Remove friend" }).click();
     await expect(friend).toHaveURL(/\/app\/friends$/);
-    await expect(
-      friend.getByRole("navigation", { name: "Friend list" }),
-    ).toHaveCount(0, {
-      timeout: 10000,
-    });
-
-    // Add and then remove a guest from the Friends directory.
-    await friend.getByRole("link", { name: "Add friend" }).click();
-    await friend.getByRole("combobox", { name: "Search for a friend or guest" }).fill("Temp Guest");
-    await friend.getByRole("option", { name: /Temp Guest.*guest/i }).click();
-    await expect(friend).toHaveURL(/\/app\/friends$/);
-    await friend.getByRole("button", { name: "Guests", exact: true }).click();
-    await expect(friend.getByText("Temp Guest")).toBeVisible({ timeout: 10000 });
-    await friend.getByRole("button", { name: "Remove Temp Guest" }).click();
-    await expect(
-      friend.getByRole("alertdialog", { name: "Remove Temp Guest?" }),
-    ).toBeVisible();
-    await friend.getByRole("button", { name: "Remove guest" }).click();
-    await expect(friend.getByText("No guests yet.")).toBeVisible({
-      timeout: 10000,
-    });
+    await expect(friend.getByText(/^No friends yet\./)).toBeVisible({ timeout: 10000 });
   } finally {
     await peer.close();
   }
@@ -610,6 +591,25 @@ test("checks discovery, appearance, live friend pictures and friend and guest re
   expect(
     await page.evaluate(() => document.body.scrollWidth <= innerWidth),
   ).toBe(true);
+});
+
+test("adds and removes the last guest from the Friends directory", async ({ page }, testInfo) => {
+  const user = "guest_" + testInfo.project.name + "_" + Date.now().toString(36);
+  await registerAndOnboard(page, user + "@example.com", "Guest Test", user);
+  // The discovery test covers the link. Start directly on the guest form.
+  await page.goto("/app/friends/add");
+  const search = page.getByRole("combobox", { name: "Search for a friend or guest" });
+  await search.focus();
+  await search.fill("Temp Guest");
+  await expect(search).toHaveValue("Temp Guest");
+  await page.getByRole("option", { name: /Temp Guest.*guest/i }).click();
+  await expect(page).toHaveURL(/\/app\/friends$/);
+  await page.getByRole("button", { name: "Guests", exact: true }).click();
+  await expect(page.getByText("Temp Guest")).toBeVisible({ timeout: 10000 });
+  await page.getByRole("button", { name: "Remove Temp Guest" }).click();
+  const dialog = page.getByRole("alertdialog", { name: "Remove Temp Guest?" });
+  await dialog.getByRole("button", { name: "Remove guest" }).click();
+  await expect(page.getByText("No guests yet.")).toBeVisible({ timeout: 10000 });
 });
 
 test("supports Phase 4 expense panels, personal expense, edits, soft deletion, settlements, undo, archive and QR invites", async ({

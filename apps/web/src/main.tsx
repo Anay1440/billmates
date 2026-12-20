@@ -11,8 +11,10 @@ import "./style.css";
 import { ThemeProvider } from "./context/ThemeContext";
 import { LandingPage } from "./pages/LandingPage";
 import { initPwaInstallListener } from "./common/usePwaInstall";
+import { startUpdates } from "./pwa/updates";
 
 initPwaInstallListener();
+if (import.meta.env.PROD) startUpdates();
 
 const AuthenticatedApp = lazy(() => import("./AuthenticatedApp"));
 

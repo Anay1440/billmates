@@ -54,6 +54,8 @@ Implement CSV and JSON round trips, Splitwise preview and reconciliation, bounde
 
 ## 7. Release and self-hosting
 
+The web app now displays the running version and build in This device and offers downloaded updates on Home. Verify the prompt and single reload across installed Android and iOS releases during device testing.
+
 Complete the public landing page, installation guide, accessibility checks and [deployment workflow](deployment.md). Exercise the full journey on Android, iOS and desktop. Verify a clean independent Firebase deployment separately from automated production releases on pushes to main.
 
 **Done when** checks pass for the release commit, an independent operator can follow the guide, and the release record documents tested MCP clients, cost measurements, limitations and recovery steps.

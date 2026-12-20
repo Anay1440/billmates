@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
 import { PendingDraftsList } from "../components/PendingDraftsList";
 import { HomeGroups } from "./HomeGroups";
+import { UpdateBanner } from "../pwa/UpdateControls";
 import { RecentExpenses } from "./RecentExpenses";
 import { useHomePageModel } from "./useHomePageModel";
 
@@ -37,6 +38,7 @@ export function HomePage() {
         </div>
       </div>
 
+      <UpdateBanner />
       {/* Overall balance */}
       <section
         aria-labelledby="overall-balance-heading"

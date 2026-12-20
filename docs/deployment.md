@@ -80,6 +80,8 @@ On a secure origin with an active service worker, enable notifications in Settin
 
 ## GitHub Actions
 
+Set the semantic release version in `apps/web/package.json`. Vite embeds it with GitHub’s automatic `GITHUB_RUN_NUMBER` (UTC build timestamp outside Actions). Re-running the same workflow keeps its run number. The generated worker detects changes through its precache manifest even when the semantic version is unchanged. Existing installations need to load the first prompt-enabled build before they can offer the new controls on later releases.
+
 [Verify and deploy](../.github/workflows/ci.yml) checks pull requests and main pushes without cloud credentials. For continuous deployment configure [Workload Identity Federation](https://github.com/google-github-actions/auth) with a separate deployment account. Bind trust to the repository and owner IDs, main ref, production environment and push workflow. Protect the environment. Restrict deployment rights to the project and required identities. For new endpoints, an administrator may need to configure invocation first.
 
 Set production environment variables `FIREBASE_PROJECT_ID` (mapped to `PROJECT_ID`), `BILLMATES_RUNTIME_ACCOUNT`, `VITE_FIREBASE_CONFIG`, `GCP_WORKLOAD_IDENTITY_PROVIDER` (full provider resource name) and `GCP_SERVICE_ACCOUNT` (deployer email).

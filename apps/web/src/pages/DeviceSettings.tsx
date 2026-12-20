@@ -1,6 +1,7 @@
 import { Bell, CheckCircle2, Download } from "lucide-react";
 import { Spinner } from "../common/ActionButton";
 import { InstallStepsList } from "../components/InstallGuide";
+import { VersionSettings } from "../pwa/UpdateControls";
 import type { SettingsPageModel } from "./useSettingsPageModel";
 
 export function DeviceSettings({ model }: { model: SettingsPageModel }) {
@@ -110,6 +111,7 @@ export function DeviceSettings({ model }: { model: SettingsPageModel }) {
           </div>
         ) : null}
       </section>
+      <VersionSettings />
     </>
   );
 }
