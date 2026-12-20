@@ -15,9 +15,7 @@ export function BalanceText({
       {balance.parts.map(({ label, amount, tone }, index) => (
         <Fragment key={index}>
           {label}
-          <span className={tone === "neutral" ? undefined : balanceColor(tone === "negative" && isSelf)}>
-            {amount}
-          </span>
+          <AmountText text={amount} owes={tone === "neutral" ? null : tone === "negative" && isSelf} />
         </Fragment>
       ))}
     </>
@@ -26,6 +24,18 @@ export function BalanceText({
 
 export function balanceColor(viewerOwes: boolean) {
   return viewerOwes ? "text-[var(--bm-negative)]" : "text-[var(--bm-positive)]";
+}
+
+/** Keep the operators between formatted currency amounts in the label color. */
+export function AmountText({ text, owes }: { text: string; owes: boolean | null }) {
+  if (owes === null) return <>{text}</>;
+  return (
+    <>
+      {text.split(/ (\+|≈) /).map((part, index) =>
+        index % 2 ? ` ${part} ` : <span key={index} className={balanceColor(owes)}>{part}</span>,
+      )}
+    </>
+  );
 }
 
 export function ExpenseBalance({

@@ -1,4 +1,4 @@
-import { balanceColor } from "../common/BalanceText";
+import { AmountText } from "../common/BalanceText";
 import { simplifyBalances, type CurrencyCode } from "@billmates/core";
 import { formatMultiCurrencySum, groupObligationsByPair } from "../common/multiCurrency";
 import type { GroupsPageModel } from "./useGroupsPageModel";
@@ -65,7 +65,7 @@ export function PairObligations({ model }: { model: GroupsPageModel }) {
           return (
             <>
               {`${fromLabel} ${fromIsMe ? "owe" : "owes"} ${toLabel} `}
-              <span className={`font-semibold ${balanceColor(fromIsMe)}`}>{sum.text}</span>
+              <span className="font-semibold"><AmountText text={sum.text} owes={fromIsMe} /></span>
             </>
           );
         };

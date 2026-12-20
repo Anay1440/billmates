@@ -1,5 +1,5 @@
 import { formatMinorUnits } from "@billmates/core";
-import { balanceColor } from "../common/BalanceText";
+import { AmountText, balanceColor } from "../common/BalanceText";
 import { ArrowRight, Plus, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router";
 import { ExpenseDetailModal } from "../components/ExpenseDetailModal";
@@ -64,9 +64,7 @@ export function HomePage() {
               overallNetFormatted.parts.map(({ amount, tone }, index) => (
                 <span key={tone}>
                   {index > 0 ? " · " : ""}
-                  <span className={balanceColor(tone === "negative")}>
-                    {tone === "negative" ? "-" : ""}{amount}
-                  </span>
+                  <AmountText text={tone === "negative" ? "-" + amount : amount} owes={tone === "negative"} />
                 </span>
               ))
             ) : (
@@ -74,10 +72,10 @@ export function HomePage() {
             )}
           </p>
           <p className="mt-1 text-sm text-[var(--bm-text-muted)]">
-            You owe <span className="font-medium text-[var(--bm-negative)]">{overallOweSum.text}</span>
+            You owe <span className="font-medium"><AmountText text={overallOweSum.text} owes /></span>
             {" · "}
             You are owed{" "}
-            <span className="font-medium text-[var(--bm-positive)]">{overallOwedSum.text}</span>
+            <span className="font-medium"><AmountText text={overallOwedSum.text} owes={false} /></span>
           </p>
         </div>
       </section>
