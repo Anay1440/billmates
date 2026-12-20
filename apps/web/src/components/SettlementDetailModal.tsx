@@ -30,7 +30,7 @@ export function SettlementDetailModal({
   fromLabel: string;
   toLabel: string;
   onClose: () => void;
-  onUpdated: (message: string) => void;
+  onUpdated: (message: string, settlement: SettlementRecord) => void;
 }) {
   const { editSettlement, deleteSettlement } = useAuth();
   const [amount, setAmount] = useState("");
@@ -88,7 +88,7 @@ export function SettlementDetailModal({
         note: nextNote,
         retryKey: editRetryKey,
       });
-      onUpdated(result.receiptText);
+      onUpdated(result.receiptText, result.settlement);
       onClose();
     } catch (err) {
       setError(formatFirebaseError(err));
@@ -106,7 +106,7 @@ export function SettlementDetailModal({
         settlementId: settlement.settlementId,
         retryKey: deleteRetryKey,
       });
-      onUpdated(result.receiptText);
+      onUpdated(result.receiptText, result.settlement);
       onClose();
     } catch (err) {
       setError(formatFirebaseError(err));

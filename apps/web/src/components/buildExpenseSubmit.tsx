@@ -80,7 +80,7 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
     if (editingExpense && descriptiveOnly) {
       setSubmitting(true);
       try {
-        await editExpense({
+        const result = await editExpense({
           expenseId: editingExpense.expenseId,
           expectedVersion: editingExpense.version,
           description: description.trim(),
@@ -89,7 +89,7 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
           expenseDate: timestamp,
           retryKey,
         });
-        onSaved?.();
+        onSaved?.(result.expense);
         onClose();
       } catch (err) {
         setError(formatFirebaseError(err));
@@ -260,7 +260,7 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
         await discardDraft(editingDraft.localId);
       }
 
-      onSaved?.();
+      onSaved?.(result.expense);
       onClose();
     } catch (err) {
       if (!editingExpense && !editingSchedule && !repeatEnabled && isOnline && isNetworkFailure(err)) {

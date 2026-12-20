@@ -6,23 +6,34 @@ import {
   type ImportJobSummary,
   type SettlementRecord,
 } from "@billmates/schemas";
-import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/firestore";
-import { useEffect, useState } from "react";
+import { activityBoundary, compareActivity, type ActivityFilter } from "./activityPages";
+import { useActivitySource } from "./useActivitySource";
+import { useEffect, useRef, useState } from "react";
 import { useAppShell } from "../components/AppShell";
 import { callBackend, formatFirebaseError, useAuth } from "../context/AuthContext";
-import { getServices } from "../firebase";
 import { useOffline } from "../offline/OfflineContext";
-import { loadUserSnapshot } from "../offline/db";
 import { settlementNames } from "../common/ledgerNames";
 import { useNotificationDeepLink } from "../common/useNotificationDeepLink";
 
 export function useActivityPageModel() {
   const { account, groups, openAddExpense } = useAppShell();
-  const { isOnline, pendingDrafts, syncing, recordSnapshot, syncNow, retryNeedsReviewDraft, discardDraft } =
+  const { isOnline, pendingDrafts, syncing, syncNow, retryNeedsReviewDraft, discardDraft } =
     useOffline();
   const { undoImportJob } = useAuth();
   const [legacy, setLegacy] = useState<ImportJobSummary[]>([]);
-  const [imports, setImports] = useState<ImportJobSummary[]>([]);
+  const [filter, setFilter] = useState<ActivityFilter>("all");
+  const expenseSource = useActivitySource(account.uid, "expenses", expenseSchema);
+  const settlementSource = useActivitySource(account.uid, "settlements", settlementSchema);
+  const importSource = useActivitySource(account.uid, "importActivity", importJobSummarySchema);
+  const expenses = expenseSource.rows;
+  const settlements = settlementSource.rows;
+  const imports = importSource.rows;
+  const sources = [expenseSource, settlementSource, importSource];
+  const active = sources.filter(source => filter === "all" ||
+    source.name === (filter === "personal" ? "expenses" : filter));
+  const loading = active.some(source => source.loading);
+  const next = activityBoundary(sources, filter);
+  const failed = active.find(source => source.error && !source.ready);
   const [undoing, setUndoing] = useState<string | null>(null);
   const [undoError, setUndoError] = useState("");
   const [pendingUndo, setPendingUndo] = useState<{
@@ -38,7 +49,11 @@ export function useActivityPageModel() {
           importId: job.importId,
           maxRows: 25,
         });
-        if (result.done) break;
+        if (result.done) {
+          importSource.replace(result.job);
+          setLegacy(rows => rows.map(row => row.importId === result.job.importId ? result.job : row));
+          break;
+        }
       }
       setPendingUndo(null);
     } catch (error) {
@@ -47,10 +62,6 @@ export function useActivityPageModel() {
       setUndoing(null);
     }
   }
-  const [expenses, setExpenses] = useState<ExpenseRecord[]>([]);
-  const [settlements, setSettlements] = useState<SettlementRecord[]>([]);
-  const [filter, setFilter] = useState<ActivityFilter>("all");
-  const [loading, setLoading] = useState(true);
   const [inspectedExpense, setInspectedExpense] = useState<ExpenseRecord | null>(null);
   const [inspectedSettlement, setInspectedSettlement] = useState<SettlementRecord | null>(null);
 
@@ -61,88 +72,6 @@ export function useActivityPageModel() {
     onOpenSettlement: setInspectedSettlement,
   });
 
-  useEffect(() => {
-    setLoading(true);
-    let cancelled = false;
-    // A delayed IndexedDB read must never replace a newer Firestore snapshot.
-    const received = new Set<string>();
-    void (async () => {
-      const [cachedExp, cachedSet] = await Promise.all([
-        loadUserSnapshot<ExpenseRecord[]>(account.uid, "activity_expenses"),
-        loadUserSnapshot<SettlementRecord[]>(account.uid, "activity_settlements"),
-      ]);
-      if (cancelled) return;
-      if (!received.has("Expenses") && cachedExp?.data) {
-        setExpenses(cachedExp.data);
-        setLoading(false);
-      }
-      if (!received.has("Settlements") && cachedSet?.data) setSettlements(cachedSet.data);
-    })();
-
-    const { db } = getServices();
-    const expQ = query(
-      collection(db, "expenses"),
-      where("authorizedUids", "array-contains", account.uid),
-      orderBy("createdAt", "desc"),
-      where("sourceChannel", "in", ["web", "mcp"]),
-      limit(30),
-    );
-    const setQ = query(
-      collection(db, "settlements"),
-      where("authorizedUids", "array-contains", account.uid),
-      orderBy("createdAt", "desc"),
-      where("sourceChannel", "in", ["web", "mcp"]),
-      limit(30),
-    );
-    const unsubImports = onSnapshot(
-      query(
-        collection(db, "importActivity"),
-        where("authorizedUids", "array-contains", account.uid),
-        orderBy("createdAt", "desc"),
-        limit(30),
-      ),
-      (snap) => {
-        setImports(snap.docs.map((d) => importJobSummarySchema.parse(d.data())));
-      },
-      () => setUndoError("Could not load import activity."),
-    );
-    const unsubExp = onSnapshot(
-      expQ,
-      (snap) => {
-        if (snap.metadata.fromCache && snap.empty) return;
-        const list: ExpenseRecord[] = [];
-        for (const docSnap of snap.docs) {
-          const parsed = expenseSchema.safeParse(docSnap.data());
-          if (parsed.success) list.push(parsed.data);
-        }
-        received.add("Expenses");
-        setExpenses(list);
-        setLoading(false);
-        void recordSnapshot("activity_expenses", list);
-      },
-      () => setLoading(false),
-    );
-
-    const unsubSet = onSnapshot(setQ, (snap) => {
-      if (snap.metadata.fromCache && snap.empty) return;
-      const list: SettlementRecord[] = [];
-      for (const docSnap of snap.docs) {
-        const parsed = settlementSchema.safeParse(docSnap.data());
-        if (parsed.success) list.push(parsed.data);
-      }
-      received.add("Settlements");
-      setSettlements(list);
-      void recordSnapshot("activity_settlements", list);
-    });
-
-    return () => {
-      cancelled = true;
-      unsubImports();
-      unsubExp();
-      unsubSet();
-    };
-  }, [account.uid, recordSnapshot]);
-
   const legacyIds = JSON.stringify(
     [
       ...new Set(
@@ -152,21 +81,28 @@ export function useActivityPageModel() {
       ),
     ].sort(),
   );
+  const requested = useRef(new Set<string>());
   useEffect(() => {
-    if (legacyIds === "[]" || !isOnline) return;
-    let cancelled = false;
-    void callBackend<string[], unknown>("getLegacyImportActivity", JSON.parse(legacyIds))
-      .then((data) => {
-        if (!cancelled) setLegacy(importJobSummarySchema.array().parse(data));
-      })
-      .catch(() => {
-        if (!cancelled) setUndoError("Could not load earlier imports.");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [legacyIds, isOnline, account.uid]);
-  const jobs = [...imports, ...legacy.filter((j) => !imports.some((i) => i.importId === j.importId))];
+    if (!isOnline) return;
+    const ids: string[] = JSON.parse(legacyIds);
+    const missing = ids.filter(id => !requested.current.has(id));
+    for (let i = 0; i < missing.length; i += 60) {
+      const batch = missing.slice(i, i + 60);
+      batch.forEach(id => requested.current.add(id));
+      void callBackend<string[], unknown>("getLegacyImportActivity", batch)
+        .then(data => {
+          const jobs = importJobSummarySchema.array().parse(data);
+          setLegacy(previous => previous.concat(jobs));
+        })
+        .catch(() => {
+          batch.forEach(id => requested.current.delete(id));
+          setUndoError("Could not load earlier imports.");
+        });
+    }
+  }, [legacyIds, isOnline]);
+  const visibleLegacy = new Set<string>(JSON.parse(legacyIds));
+  const jobs = [...imports, ...legacy.filter(j => visibleLegacy.has(j.importId) &&
+    !imports.some(i => i.importId === j.importId))];
   const shortName = settlementNames(settlements);
   const filteredExpenses = expenses.filter((e) => {
     if (e.importSource) return false;
@@ -198,7 +134,7 @@ export function useActivityPageModel() {
       createdAt: s.createdAt,
       item: s,
     })),
-  ].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  ].filter(row => !next?.cursor || compareActivity(row, next.cursor) <= 0).sort(compareActivity);
 
   const inspectedGroup = inspectedExpense?.groupId
     ? groups.find((g) => g.groupId === inspectedExpense.groupId)
@@ -225,6 +161,14 @@ export function useActivityPageModel() {
     filter,
     setFilter,
     loading,
+    hasOlder: Boolean(next),
+    loadOlder: next?.load,
+    loadingOlder: sources.some(source => source.busy),
+    canLoad: isOnline && active.every(source => source.ready),
+    pageError: failed?.error || next?.error,
+    retry: failed?.retry,
+    replaceExpense: expenseSource.replace,
+    replaceSettlement: settlementSource.replace,
     inspectedExpense,
     setInspectedExpense,
     inspectedSettlement,
@@ -235,4 +179,3 @@ export function useActivityPageModel() {
   };
 }
 export type ActivityPageModel = NonNullable<ReturnType<typeof useActivityPageModel>>;
-type ActivityFilter = "all" | "expenses" | "settlements" | "personal";

@@ -30,6 +30,7 @@ export interface AddExpenseLaunchOptions {
   readonly editingDraft?: PendingExpenseDraft | null;
   readonly editingSchedule?: RecurringExpenseRecord | null;
   readonly trigger?: HTMLElement | null;
+  readonly onExpenseSaved?: (expense: ExpenseRecord) => void;
   readonly onCancel?: () => void;
 }
 
@@ -86,6 +87,7 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
     storageWarning,
     syncNow,
     onCancelRef,
+    onExpenseSavedRef,
     openAddExpense,
     closeAddExpense,
   } = useShellSession(preview?.groups);
@@ -287,8 +289,9 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
         editingDraft={editingDraft}
         editingSchedule={editingSchedule}
         onClose={closeAddExpense}
-        onSaved={() => {
+        onSaved={(expense) => {
           onCancelRef.current = null;
+          if (expense) onExpenseSavedRef.current?.(expense);
         }}
       />
     </div>

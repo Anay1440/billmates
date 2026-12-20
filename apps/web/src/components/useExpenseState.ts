@@ -53,7 +53,7 @@ export function useExpenseState({
   editingDraft?: PendingExpenseDraft | null;
   editingSchedule?: RecurringExpenseRecord | null;
   onClose: () => void;
-  onSaved?: () => void;
+  onSaved?: (expense?: ExpenseRecord) => void;
 }) {
   const {
     firebaseUser,

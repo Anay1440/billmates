@@ -45,6 +45,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
     useOffline();
 
   const triggerRef = useRef<HTMLElement | null>(null);
+  const onExpenseSavedRef = useRef<AddExpenseLaunchOptions["onExpenseSaved"]>(undefined);
   const onCancelRef = useRef<(() => void) | null>(null);
 
   const accountUid = account?.uid;
@@ -158,6 +159,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
         opts.trigger ??
         trigger ??
         (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      onExpenseSavedRef.current = opts.onExpenseSaved;
       onCancelRef.current = opts.onCancel ?? null;
       setSheetGroupId(opts.groupId ?? null);
       setSheetScopeType(opts.scopeType ?? null);
@@ -171,6 +173,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
   );
 
   const closeAddExpense = useCallback(() => {
+    onExpenseSavedRef.current = undefined;
     const onCancel = onCancelRef.current;
     onCancelRef.current = null;
     setSheetOpen(false);
@@ -219,6 +222,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
     storageWarning,
     syncNow,
     onCancelRef,
+    onExpenseSavedRef,
     openAddExpense,
     closeAddExpense,
   };

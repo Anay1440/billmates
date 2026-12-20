@@ -56,7 +56,7 @@ Implement CSV and JSON round trips, Splitwise preview and reconciliation, bounde
 
 Friends now filters authorized pair balances by the viewer’s account and claimed identities in Firestore. Verify both pair balance indexes are ready after deployment.
 
-Home expands existing viewer balances into ledger links. Groups and Activity own their respective lists. Expense and repayment push links open the corresponding details. Include background notification taps in physical device testing.
+Home expands existing viewer balances into ledger links. Groups and Activity own their respective lists. Activity uses three bounded live queries with cursor pagination and cached older pages. Expense and repayment push links open the corresponding details. Include background notification taps in physical device testing.
 
 Installed Home now previews saved data during session restoration. Verify cold launches with slow connectivity and account switching on physical Android and iOS devices.
 

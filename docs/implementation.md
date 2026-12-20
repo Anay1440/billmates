@@ -51,6 +51,14 @@ Balance details uses the same signed net records as Overall balance. Resolve gro
 - For the web app, reuse already-loaded data without extra reads and label partial views. For MCP, test an indexed `sum()` over an authorized numeric field for one scope, currency and bounded date range. A query scanning 500 billable index entries costs one read, so 100 such requests cost 100 reads before permission checks and other queries. Measure with Query Explain. Separate categories, groups and currencies may require additional queries.
 - A user's share inside a variable participant list may require extra per-person records to aggregate. Count those writes and corrections too. Defer unsupported summaries if they need history scans or costly duplication. Do not run background analytics jobs or maintain live chart listeners.
 
+## Activity history
+
+Activity listens for the newest 10 authorized web or MCP expenses, 5 repayments from those channels and 5 import summaries. Earlier web imports can require a separate lookup. Resolve only newly encountered legacy IDs in batches of up to 60. Filter the loaded rows locally.
+
+Each stream orders by creation time and document ID descending. All shows the combined list through the newest unfinished cursor. This may display fewer than 20 rows initially. Load older reads one page after that cursor, with no new listener. Personal and Expenses advance only expenses. Repayments advances only repayments. A full page can require one more request to confirm the end. Keep displaced rows when a live update overlaps the loaded sequence. Reset that stream if a gap opens.
+
+Keep the loaded pages while switching filters. Cache up to three pages per stream in per-user IndexedDB for offline use. On reopening online, reuse older pages for up to five minutes when the live page still overlaps. Apply local edit, deletion and undo results immediately. Changes from other devices outside the live page appear when the relevant history is fetched again.
+
 ## Automatic recurring expenses on a small budget
 
 1. On Add expense, offer **Repeat** with a frequency, first date, local time zone, optional end date and preview of the next charge. Propose daily, weekly, monthly and yearly presets. Save today's expense and its schedule together when starting today. A future start creates only the schedule until due.
