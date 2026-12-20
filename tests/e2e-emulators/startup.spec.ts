@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { registerAndOnboard } from "./common/verification";
 
-test("installed Home shows saved groups during auth and then refreshes", async ({
+test("cached navigation and draft entry work while authentication is stalled", async ({
   page,
   context,
 }) => {
@@ -35,6 +35,24 @@ test("installed Home shows saved groups during auth and then refreshes", async (
   );
   await expect(balance).toContainText("200");
   await expect(page.getByText("Saved trip", { exact: true })).toBeVisible();
+  // A rendered expense can precede the IndexedDB commit, especially on WebKit.
+  await expect.poll(() => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open("billmates-offline-v1");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      return await new Promise<boolean>((resolve, reject) => {
+        const snapshots = db.transaction("snapshots").objectStore("snapshots");
+        const request = snapshots.index("key").get("home_recent_expenses");
+        request.onsuccess = () => resolve(request.result?.data[0]?.description === "Train tickets");
+        request.onerror = () => reject(request.error);
+      });
+    } finally {
+      db.close();
+    }
+  })).toBe(true);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "standalone", { value: true });
     const original = window.fetch.bind(window);
@@ -51,16 +69,30 @@ test("installed Home shows saved groups during auth and then refreshes", async (
   });
   await page.reload();
   await expect(page.getByText("Refreshing saved data…")).toBeVisible();
-  await expect(
-    page.locator("[inert]").getByText("Saved trip", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.locator("[inert]").getByText("Train tickets"),
-  ).toBeVisible();
+  await expect(page.getByText("Offline", { exact: true })).toBeVisible();
+  await expect(page.getByText("Train tickets")).toBeVisible();
   await expect(balance).toContainText("200");
   await addGroup("New trip");
   await expect(page.getByText("New trip")).toHaveCount(0);
+  const trip = page.getByRole("link", { name: /Saved trip/ });
+  await trip.press("Enter");
+  const group = page.getByRole("region", { name: "Selected group details" });
+  const add = group.getByRole("button", { name: "Add expense" });
+  await add.click();
+  await page.getByLabel("Description").fill("Station snacks");
+  await page.getByLabel("Amount").fill("90");
+  await page.getByRole("button", { name: "Save expense" }).click();
+  await expect(page.getByText("1 pending sync")).toBeVisible();
+  await expect(page.getByText("Refreshing saved data…")).toBeVisible();
+  await add.click();
+  await page.getByLabel("Description").fill("Keep typing");
   await page.evaluate(() => window.dispatchEvent(new Event("resume-auth")));
+  await expect(page.getByText("Offline", { exact: true })).toHaveCount(0);
+  await expect(page.getByLabel("Description")).toHaveValue("Keep typing");
+  await page.getByRole("button", { name: "Close add expense" }).click();
+  await expect(page.getByText("1 pending sync")).toHaveCount(0);
+  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await expect(page.getByText("Station snacks", { exact: true })).toHaveCount(1);
   await expect(page.getByText("New trip")).toBeVisible();
   await expect(page.getByText("Refreshing saved data…")).toHaveCount(0);
   await expect(

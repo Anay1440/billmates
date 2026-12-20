@@ -40,7 +40,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
   const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [editingDraft, setEditingDraft] = useState<PendingExpenseDraft | null>(null);
   const [editingSchedule, setEditingSchedule] = useState<RecurringExpenseRecord | null>(null);
-  const { isOnline, lastSyncAt, pendingDrafts, syncing, storageWarning, recordSnapshot, syncNow } =
+  const { startup, isOnline, lastSyncAt, pendingDrafts, syncing, storageWarning, recordSnapshot, syncNow } =
     useOffline();
 
   const triggerRef = useRef<HTMLElement | null>(null);
@@ -48,15 +48,16 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
 
   useEffect(() => {
     // SessionShell is keyed by UID, so the preview survives confirmation only for that user.
-    if (!account) return;
+    const uid = account?.uid ?? startup?.account.uid;
+    if (!uid) return;
     let cancelled = false;
     // A delayed IndexedDB read must never replace a newer Firestore snapshot.
     const received = new Set<string>();
     void (async () => {
       const [cachedGroups, cachedFriends, cachedGuests] = await Promise.all([
-        loadUserSnapshot<GroupSummary[]>(account.uid, "groups"),
-        loadUserSnapshot<FriendshipRecord[]>(account.uid, "friends"),
-        loadUserSnapshot<GuestRecord[]>(account.uid, "guests"),
+        loadUserSnapshot<GroupSummary[]>(uid, "groups"),
+        loadUserSnapshot<FriendshipRecord[]>(uid, "friends"),
+        loadUserSnapshot<GuestRecord[]>(uid, "guests"),
       ]);
       if (cancelled) return;
       if (!received.has("Groups") && cachedGroups?.data) {
@@ -67,6 +68,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
       if (!received.has("Guests") && cachedGuests?.data) setGuests(cachedGuests.data);
     })();
 
+    if (!account) return () => { cancelled = true; };
     const { db } = getServices();
 
     const groupsQuery = query(
@@ -140,7 +142,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
       unsubFriends();
       unsubGuests();
     };
-  }, [account, recordSnapshot]);
+  }, [account, startup, recordSnapshot]);
 
   const openAddExpense = useCallback(
     (groupIdOrOptions: string | null | AddExpenseLaunchOptions = null, trigger?: HTMLElement | null) => {

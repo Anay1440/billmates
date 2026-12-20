@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { parseHomeSnapshot } from "../../apps/web/src/offline/useStartupHome";
+import { parseHomeSnapshot, selectStartupHome } from "../../apps/web/src/offline/useStartupHome";
 
 const profile = {
   uid: "a",
@@ -17,6 +17,14 @@ const profile = {
 
 test("a complete Home cache may contain empty lists", () => {
   expect(parseHomeSnapshot("a", profile, [], [], [])?.account.uid).toBe("a");
+});
+
+test("cached startup ends immediately on sign-out or a different verified user", () => {
+  const saved = parseHomeSnapshot("a", profile, [], [], []);
+  expect(selectStartupHome(saved, true, undefined)).toBe(saved);
+  expect(selectStartupHome(saved, false, "a")).toBe(saved);
+  expect(selectStartupHome(saved, false, "b")).toBeNull();
+  expect(selectStartupHome(saved, false, undefined)).toBeNull();
 });
 
 test("startup skips a different or closing account and incomplete or malformed data", () => {

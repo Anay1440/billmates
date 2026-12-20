@@ -31,6 +31,7 @@ export function useAccountSession() {
   const { syncPreferences } = useTheme();
   const [authLoading, setAuthLoading] = useState(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [syncedUid, setSyncedUid] = useState<string | null>(null);
   const [accountLoading, setAccountLoading] = useState(false);
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [emailVerified, setEmailVerified] = useState(false);
@@ -74,6 +75,7 @@ export function useAccountSession() {
       setFirebaseUser(user);
       const verified = Boolean(user?.emailVerified);
       setEmailVerified(verified);
+      if (!sameSession || !verified) setSyncedUid(null);
       if (user && verified) {
         setRedirectHomeOnSignOut(false);
         if (!sameSession) setAccountLoading(true);
@@ -137,6 +139,7 @@ export function useAccountSession() {
     const userDocRef = doc(db, "users", uid);
     const unsubscribe = onSnapshot(
       userDocRef,
+      { includeMetadataChanges: true },
       (snap) => {
         if (cancelled) return;
         // When offline, Firestore can emit an empty snapshot from its local
@@ -156,12 +159,14 @@ export function useAccountSession() {
         } else {
           serverAccount = null;
         }
+        if (!snap.metadata.fromCache) setSyncedUid(serverAccount?.uid ?? null);
         applyAccountState();
       },
       () => {
         if (cancelled) return;
         // A listener failure (e.g. offline) must not discard a cached account.
         listenerFailed = true;
+        setSyncedUid(null);
         applyAccountState();
       },
     );
@@ -223,6 +228,7 @@ export function useAccountSession() {
       const saved = userAccountSchema.parse(data);
       await saveUserSnapshot(saved.uid, "account", saved).catch(() => undefined);
       setAccount(saved);
+      setSyncedUid(saved.uid);
       syncPreferences(saved.themeAccent, saved.appearanceMode);
       return saved;
     },
@@ -256,6 +262,7 @@ export function useAccountSession() {
     authError,
     clearAuthError,
     accountLoading,
+    accountSynced: syncedUid !== null && syncedUid === account?.uid,
     firebaseUser,
     emailVerified,
     account,

@@ -18,7 +18,8 @@ import { BillMatesLogo } from "../common/BillMatesLogo";
 import { UserAvatar } from "../common/UserAvatar";
 import { useAuth } from "../context/AuthContext";
 import { useDevicePush } from "../pwa/useDevicePush";
-import { useStartupHome, type StartupHome } from "../offline/useStartupHome";
+import { useOffline } from "../offline/OfflineContext";
+import type { StartupHome } from "../offline/useStartupHome";
 import { useShellSession } from "./useShellSession";
 
 export interface AddExpenseLaunchOptions {
@@ -51,11 +52,8 @@ export function useAppShell(): AppShellContext {
 }
 
 export function AppShell() {
-  const { authLoading, accountLoading, account, firebaseUser, emailVerified } = useAuth();
-  const saved = useStartupHome(authLoading || (accountLoading && !account));
-  const preview = !firebaseUser || (emailVerified && firebaseUser.uid === saved?.account.uid)
-    ? saved
-    : null;
+  const { firebaseUser } = useAuth();
+  const { startup: preview } = useOffline();
   return <SessionShell key={firebaseUser?.uid ?? preview?.account.uid} preview={preview} />;
 }
 function SessionShell({ preview }: { preview: StartupHome | null }) {
@@ -122,8 +120,8 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
     { to: "/app/activity", label: "Activity", icon: Activity },
   ];
 
-  const shell = (
-    <div inert={Boolean(preview)} className="min-h-screen bg-[var(--bm-bg)] text-[var(--bm-text)] md:flex">
+  return (
+    <div className="min-h-screen bg-[var(--bm-bg)] text-[var(--bm-text)] md:flex">
       {/* Desktop sidebar */}
       <aside
         aria-label="Desktop sidebar"
@@ -228,6 +226,7 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
                     <span>Offline</span>
                   </span>
                 ) : null}
+                {preview && <span>Refreshing saved data…</span>}
                 {lastSyncAt ? (
                   <span className="text-[var(--bm-text-muted)]">
                     Last synced {new Date(lastSyncAt).toLocaleTimeString()}
@@ -270,39 +269,27 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
 
       {/* Mobile bottom navigation in exact required order: Home, Groups, +, Friends, Activity */}
       <ShellNavigation currentGroup={currentGroup} openAddExpense={openAddExpense} />
-      {!preview && (
-        <AddExpenseSheet
-          open={sheetOpen}
-          accountUid={account.uid}
-          accountName={account.displayName}
-          claimedGuestIds={account.claimedGuestIds}
-          defaultCurrency={account.defaultCurrency}
-          customCategories={account.customCategories}
-          groups={groups}
-          friends={friends}
-          guests={guests}
-          initialGroupId={sheetGroupId}
-          initialScopeType={sheetScopeType}
-          initialCounterpartyId={sheetCounterpartyId}
-          editingExpense={editingExpense}
-          editingDraft={editingDraft}
-          editingSchedule={editingSchedule}
-          onClose={closeAddExpense}
-          onSaved={() => {
-            onCancelRef.current = null;
-          }}
-        />
-      )}
+      <AddExpenseSheet
+        open={sheetOpen}
+        accountUid={account.uid}
+        accountName={account.displayName}
+        claimedGuestIds={account.claimedGuestIds}
+        defaultCurrency={account.defaultCurrency}
+        customCategories={account.customCategories}
+        groups={groups}
+        friends={friends}
+        guests={guests}
+        initialGroupId={sheetGroupId}
+        initialScopeType={sheetScopeType}
+        initialCounterpartyId={sheetCounterpartyId}
+        editingExpense={editingExpense}
+        editingDraft={editingDraft}
+        editingSchedule={editingSchedule}
+        onClose={closeAddExpense}
+        onSaved={() => {
+          onCancelRef.current = null;
+        }}
+      />
     </div>
-  );
-  return (
-    <>
-      {preview && (
-        <div role="status" className="fixed bottom-24 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--bm-surface)] px-4 py-2 text-sm text-[var(--bm-text)] shadow">
-          Refreshing saved data…
-        </div>
-      )}
-      {shell}
-    </>
   );
 }

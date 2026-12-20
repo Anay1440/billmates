@@ -8,7 +8,6 @@ import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
 import {
   hasSessionHint,
-  isStandaloneDisplayMode,
   SESSION_HINT_KEY,
 } from "../common/sessionHint";
 import { readRedirectPending } from "../context/redirectPending";
@@ -16,8 +15,8 @@ import { getServices } from "../firebase";
 import { loadUserSnapshot } from "./db";
 
 // Firebase Auth reloads the user over the network before its first observer
-// callback. Read only the local identity for display. If the SDK changes its
-// persistence layout, skip the preview and wait for the normal auth flow.
+// callback. Read only the local identity for offline access. If the SDK changes its
+// persistence layout, skip cached startup and wait for the normal auth flow.
 function persistedUid(): Promise<string | null> {
   const { auth } = getServices();
   const key = `firebase:authUser:${auth.app.options.apiKey}:${auth.app.name}`;
@@ -102,11 +101,18 @@ async function readHome() {
   );
 }
 
+export function selectStartupHome(
+  saved: StartupHome | null,
+  authLoading: boolean,
+  verifiedUid: string | undefined,
+) {
+  return authLoading || verifiedUid === saved?.account.uid ? saved : null;
+}
+
 export function useStartupHome(loading: boolean) {
   const { pathname } = useLocation();
   const [saved, setSaved] = useState<StartupHome | null>(null);
-  const eligible =
-    loading && pathname === "/app/home" && isStandaloneDisplayMode();
+  const eligible = loading && pathname.startsWith("/app/");
   useEffect(() => {
     if (!eligible || !hasSessionHint() || readRedirectPending()) {
       setSaved(null);

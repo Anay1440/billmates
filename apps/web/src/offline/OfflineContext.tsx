@@ -10,6 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { selectStartupHome, useStartupHome, type StartupHome } from "./useStartupHome";
 import { useAuth } from "../context/AuthContext";
 import {
   clearOfflineDataForUser,
@@ -42,6 +43,7 @@ export interface QueueOfflineExpenseInput {
 }
 
 interface OfflineContextValue {
+  readonly startup: StartupHome | null;
   readonly isOnline: boolean;
   readonly lastSyncAt: string | null;
   readonly pendingDrafts: readonly PendingExpenseDraft[];
@@ -59,8 +61,13 @@ interface OfflineContextValue {
 const OfflineContext = createContext<OfflineContextValue | null>(null);
 
 export function OfflineProvider({ children }: { children: ReactNode }) {
-  const { account, firebaseUser, createExpense, createAttachmentUpload } = useAuth();
-  const [isOnline, setIsOnline] = useState<boolean>(() =>
+  const {
+    account, firebaseUser, createExpense, createAttachmentUpload,
+    authLoading, accountLoading, accountSynced, emailVerified,
+  } = useAuth();
+  const saved = useStartupHome(authLoading || (accountLoading && !account));
+  const startup = selectStartupHome(saved, authLoading, emailVerified ? firebaseUser?.uid : undefined);
+  const [connected, setConnected] = useState<boolean>(() =>
     typeof navigator !== "undefined" ? navigator.onLine : true,
   );
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
@@ -69,7 +76,10 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
   const syncInFlightRef = useRef(false);
 
-  const currentUid = account && firebaseUser?.uid === account.uid ? account.uid : null;
+  const confirmedUid = account && firebaseUser?.uid === account.uid ? account.uid : null;
+  const currentUid = confirmedUid ?? startup?.account.uid ?? null;
+  // Browser connectivity alone does not mean Firebase has restored this session.
+  const isOnline = connected && accountSynced && !!confirmedUid;
 
   const refreshDrafts = useCallback(async () => {
     if (!currentUid) {
@@ -82,7 +92,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       getLatestSyncTimestamp(currentUid),
       estimateStorageWarning(),
     ]);
-    if (getServices().auth.currentUser?.uid !== currentUid) return;
+    const active = getServices().auth.currentUser;
+    if (active && active.uid !== currentUid) return;
     setPendingDrafts(drafts);
     setLastSyncAt(latestSync);
     setStorageWarning(warn);
@@ -90,7 +101,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   const syncNow = useCallback(
     async (force = false) => {
-      if (!currentUid || !firebaseUser) return;
+      if (!accountSynced || !currentUid || firebaseUser?.uid !== currentUid) return;
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
       if (syncInFlightRef.current) return;
 
@@ -113,7 +124,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
         await refreshDrafts();
       }
     },
-    [currentUid, firebaseUser, createExpense, createAttachmentUpload, refreshDrafts],
+    [accountSynced, currentUid, firebaseUser, createExpense, createAttachmentUpload, refreshDrafts],
   );
 
   useEffect(() => {
@@ -125,11 +136,11 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     const onOnline = () => {
-      setIsOnline(true);
+      setConnected(true);
       void syncNow(true);
     };
     const onOffline = () => {
-      setIsOnline(false);
+      setConnected(false);
     };
     const onVisibility = () => {
       if (document.visibilityState === "visible" && navigator.onLine) {
@@ -159,7 +170,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   const recordSnapshot = useCallback(
     async (key: string, data: unknown) => {
-      if (!currentUid) return;
+      if (!currentUid || getServices().auth.currentUser?.uid !== currentUid) return;
       try {
         const ts = await saveUserSnapshot(currentUid, key, data);
         setLastSyncAt(ts);
@@ -248,6 +259,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<OfflineContextValue>(
     () => ({
+      startup,
       isOnline,
       lastSyncAt,
       pendingDrafts: pendingDrafts.filter((d) => d.uid === currentUid),
@@ -262,6 +274,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       syncNow,
     }),
     [
+      startup,
       isOnline,
       lastSyncAt,
       pendingDrafts,
