@@ -80,9 +80,9 @@ On a secure origin with an active service worker, enable notifications in Settin
 
 ## GitHub Actions
 
-Verification runs four jobs in parallel. The core job runs lint, type checks, unit tests, the build, Firebase integration tests and public Playwright tests. Three Playwright shards each build the app and start a separate Firebase Emulator Suite for authenticated journeys. Each shard keeps one worker. The jobs cache Firebase emulator binaries and the `verify` gate requires all four jobs to pass before deployment. This trades extra runner minutes for a shorter wait when four runners are available.
+Verification runs six jobs in parallel. The core job runs lint, type checks, unit tests, the build and public Playwright tests. The integration job runs Firebase emulator tests without installing browsers. Four Playwright shards each start a separate Firebase Emulator Suite for authenticated journeys with one worker per shard. Using four shards spreads the iPhone WebKit tests across runners. Emulator jobs cache Firebase binaries. The `verify` gate requires all six jobs to pass before deployment. Parallel jobs can shorten the wait when runners are available at the cost of extra runner minutes.
 
-Locally, `pnpm check` runs the same coverage sequentially with one build and separate emulator sessions. To reproduce an authenticated shard after `pnpm build`, run `node scripts/emulators.mjs e2e 1/3` (or `2/3`, `3/3`).
+Locally, `pnpm check` runs the same coverage sequentially with one build and separate emulator sessions. To reproduce an authenticated shard after `pnpm build`, run `node scripts/emulators.mjs e2e 1/4` (or `2/4`, `3/4`, `4/4`).
 
 Set the semantic release version in `apps/web/package.json`. Vite embeds it with GitHub’s automatic `GITHUB_RUN_NUMBER` (UTC build timestamp outside Actions). Re-running the same workflow keeps its run number. The generated worker detects changes through its precache manifest even when the semantic version is unchanged. Existing installations need to load the first prompt-enabled build before they can offer the new controls on later releases.
 

@@ -40,6 +40,7 @@ There is **no daily expense quota**. Proposed initial configuration interprets â
 - For a throttled HTTP request return [429 with Retry-After](https://www.rfc-editor.org/rfc/rfc6585.html#section-4). For partially successful batches return item-level outcomes with `retryAfterSeconds` and preserve successful receipts. Never report a throttled expense as saved.
 - Pace offline replay automatically. Proposed handling for large imports and recurring jobs is separate bounded queues with resumable progress and backoff. Do not discard work or exhaust the user's interactive allowance. Public bulk tools must use the interactive limit.
 - Test a burst across two clients at 12:00:59 and 12:01:01. With 19 successful entries still in the window, defer the twentieth even across the minute boundary. Retry when a slot opens. Verify that hundreds of entries spaced throughout the day succeed and that simultaneous requests cannot exceed either limit.
+- In the Phase 3 emulator test, seed one expired and 17 recent account timestamps. Create expense 18 through the web and race web and MCP for slot 19. Exactly one succeeds. Replaying expense 18 must return its original operation ID and leave the window unchanged.
 
 ## Proposed MCP behavior and acceptance tests
 

@@ -806,25 +806,42 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
       groupAccessMode: "all",
     });
 
-    // Fire 10 web + 10 MCP expense requests simultaneously (20 total; max 19 allowed in 60s).
-    const webCalls = Array.from({ length: 10 }, (_, idx) =>
-      callFunction("createExpense", burstUser.idToken, {
-        scopeType: "group",
-        groupId,
-        description: `Web item ${idx}`,
-        amountMinor: 200,
-        currency: "INR",
-        payerId: burstUser.uid,
-        participantIds: [burstUser.uid, buddyId],
-        retryKey: `burst-web-${idx}`,
-      }).then((res) => ({
-        channel: "web" as const,
-        ok: res.ok,
-        throttled: !res.ok && res.code === "RESOURCE_EXHAUSTED",
-      })),
-    );
+    // Leave two slots open without starting 20 contending Functions workers.
+    const ratePath = `rateLimits/account_${burstUser.uid}`;
+    const now = Date.now();
+    const recent = Array.from({ length: 17 }, (_, i) => now - 17 + i);
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      await setDoc(doc(ctx.firestore(), ratePath), {
+        timestampsMs: [now - 61_000, ...recent],
+      });
+    });
 
-    const mcpCalls = Array.from({ length: 10 }, (_, idx) =>
+    const expense = {
+      groupId,
+      amountMinor: 200,
+      currency: "INR",
+      payerId: burstUser.uid,
+      participantIds: [burstUser.uid, buddyId],
+    };
+    const webExpense = (retryKey: string) =>
+      callFunction<
+        Record<string, unknown>,
+        { replayed: boolean; operationId: string }
+      >("createExpense", burstUser.idToken, {
+        ...expense,
+        scopeType: "group",
+        description: "Web item",
+        retryKey,
+      });
+
+    const first = await webExpense("burst-web-0");
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.result.replayed).toBe(false);
+
+    // Both channels compete for slot 19. Either can win.
+    const [web, mcp] = await Promise.all([
+      webExpense("burst-web-1"),
       fetch(`${hostingBase}/mcp`, {
         method: "POST",
         headers: {
@@ -834,52 +851,44 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
         },
         body: JSON.stringify({
           jsonrpc: "2.0",
-          id: idx + 1,
+          id: 1,
           method: "tools/call",
           params: {
             name: "create_expense",
             arguments: {
-              groupId,
-              description: `MCP item ${idx}`,
-              amountMinor: 200,
-              currency: "INR",
-              payerId: burstUser.uid,
-              participantIds: [burstUser.uid, buddyId],
-              retryKey: `burst-mcp-${idx}`,
+              ...expense,
+              description: "MCP item",
+              retryKey: "burst-mcp-0",
             },
           },
         }),
-      }).then(async (res) => ({
-        channel: "mcp" as const,
-        ok: res.status === 200,
-        throttled: res.status === 429,
-        retryAfter: res.headers.get("retry-after"),
-        body: await res.text(),
-      })),
-    );
-
-    const outcomes = await Promise.all([...webCalls, ...mcpCalls]);
-    const succeeded = outcomes.filter((o) => o.ok);
-    const throttled = outcomes.filter((o) => o.throttled);
-
-    expect(succeeded).toHaveLength(19);
-    expect(throttled).toHaveLength(1);
-    const throttledMcp = throttled.find((o) => o.channel === "mcp");
-    if (throttledMcp && "retryAfter" in throttledMcp) {
-      expect(Number(throttledMcp.retryAfter)).toBeGreaterThanOrEqual(1);
+      }),
+    ]);
+    const body = await mcp.text();
+    if (web.ok) {
+      expect(mcp.status).toBe(429);
+      expect(Number(mcp.headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    } else {
+      expect(web.code).toBe("RESOURCE_EXHAUSTED");
+      expect(mcp.status).toBe(200);
+      expect(body).toContain('"structuredContent"');
     }
 
-    // Retrying one of the succeeded keys must STILL succeed without consuming a slot.
-    const replayCheck = await callFunction("createExpense", burstUser.idToken, {
-      scopeType: "group",
-      groupId,
-      description: "Web item 0",
-      amountMinor: 200,
-      currency: "INR",
-      payerId: burstUser.uid,
-      participantIds: [burstUser.uid, buddyId],
-      retryKey: "burst-web-0",
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const rateRef = doc(ctx.firestore(), ratePath);
+      const before = (await getDoc(rateRef)).data()?.timestampsMs;
+      expect(before).toEqual([
+        ...recent,
+        expect.any(Number),
+        expect.any(Number),
+      ]);
+
+      const replay = await webExpense("burst-web-0");
+      expect(replay).toMatchObject({
+        ok: true,
+        result: { replayed: true, operationId: first.result.operationId },
+      });
+      expect((await getDoc(rateRef)).data()?.timestampsMs).toEqual(before);
     });
-    expect(replayCheck.ok).toBe(true);
   }, 45000);
 });
