@@ -7,6 +7,7 @@ import type {
 } from "@billmates/schemas";
 import { useEffect, useState } from "react";
 import { formatFirebaseError, useAuth } from "../context/AuthContext";
+import { mergeImportParticipants } from "./GroupMigrationModalShared";
 import { downloadExportResult } from "../utils/exportDownload";
 
 export function useGroupMigrationModalModel({
@@ -30,6 +31,9 @@ export function useGroupMigrationModalModel({
     {},
   );
   const [preview, setPreview] = useState<ImportPreviewResult | null>(null);
+  const [participants, setParticipants] = useState<ImportPreviewResult["unresolvedParticipants"]>([]);
+  const [settingsChanged, setSettingsChanged] = useState(false);
+  const [reviewing, setReviewing] = useState(false);
   const [activeJob, setActiveJob] = useState<ImportJobSummary | null>(initialResumeJob ?? null);
   const [assumeSinglePayer, setAssumeSinglePayer] = useState(true);
   const [success, setSuccess] = useState(false);
@@ -50,12 +54,7 @@ export function useGroupMigrationModalModel({
 
   const activeMembers = members.filter((m) => m.status === "active");
 
-  async function runPreview(
-    nextContent = content,
-    nextMappings = participantMappings,
-    singlePayer = assumeSinglePayer,
-  ) {
-    setPreview(null);
+  async function runPreview(nextContent = content, nextMappings = participantMappings, initial = false) {
     if (!group || !nextContent.trim()) {
       setError("Choose a CSV or JSON file first.");
       return;
@@ -67,10 +66,18 @@ export function useGroupMigrationModalModel({
         groupId: group.groupId,
         format: "auto",
         content: nextContent,
-        assumeSinglePayer: singlePayer,
+        assumeSinglePayer,
         participantMappings: nextMappings,
       });
       setPreview(result);
+      setSettingsChanged(false);
+      if (initial) {
+        setParticipants(result.unresolvedParticipants);
+        setReviewing(result.format !== "splitwise_csv" && !result.unresolvedParticipants.length);
+      } else {
+        setParticipants((previous) => mergeImportParticipants(previous, result.unresolvedParticipants));
+        setReviewing(true);
+      }
     } catch (err) {
       setError(formatFirebaseError(err));
     } finally {
@@ -91,7 +98,7 @@ export function useGroupMigrationModalModel({
     try {
       const text = await file.text();
       setContent(text);
-      await runPreview(text, {});
+      await runPreview(text, {}, true);
     } catch {
       setError("Could not read the file. Choose it again.");
     } finally {
@@ -99,7 +106,7 @@ export function useGroupMigrationModalModel({
     }
   }
 
-  async function handleMappingChange(rawName: string, mapping: ImportParticipantMapping | null) {
+  function handleMappingChange(rawName: string, mapping: ImportParticipantMapping | null) {
     const next = { ...participantMappings };
     if (mapping === null) {
       delete next[rawName];
@@ -107,9 +114,7 @@ export function useGroupMigrationModalModel({
       next[rawName] = mapping;
     }
     setParticipantMappings(next);
-    if (content.trim()) {
-      await runPreview(content, next);
-    }
+    setSettingsChanged(true);
   }
 
   function finish(job: ImportJobSummary) {
@@ -135,7 +140,7 @@ export function useGroupMigrationModalModel({
   }
 
   async function handleCommitImport() {
-    if (!group || !preview) return;
+    if (!group || !preview || !reviewing || busy) return;
     setBusy(true);
     setError(null);
     try {
@@ -148,6 +153,7 @@ export function useGroupMigrationModalModel({
         importId: preview.importId,
         ...(fileName.trim() ? { fileName: fileName.trim() } : {}),
       });
+      setPreview(null);
       setActiveJob(created.job);
       if (created.job.status === "completed") finish(created.job);
       else {
@@ -196,23 +202,39 @@ export function useGroupMigrationModalModel({
 
   return {
     group,
-    members,
     isActiveMember,
     fileName,
-    content,
     participantMappings,
     preview,
-    setPreview,
+    participants,
+    reviewing,
+    editSetup: () => {
+      setError(null);
+      setReviewing(false);
+    },
+    cancelPreview: () => {
+      setPreview(null);
+      setError(null);
+      setFileName("");
+      setContent("");
+      setParticipantMappings({});
+    },
     activeJob,
     assumeSinglePayer,
-    setAssumeSinglePayer,
+    setAssumeSinglePayer: (checked: boolean) => {
+      setSettingsChanged(true);
+      setAssumeSinglePayer(checked);
+    },
     success,
     busy,
     exportBusy,
     exportStatus,
     error,
     activeMembers,
-    runPreview,
+    reviewRows: () => {
+      if (settingsChanged) return runPreview();
+      setReviewing(true);
+    },
     handleFilePicked,
     handleMappingChange,
     handleCommitImport,

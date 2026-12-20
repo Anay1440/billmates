@@ -14,21 +14,70 @@ async function openImport(page: Page, project: string) {
   await page.getByLabel("Group name").fill("Migration Trip");
   await page.getByRole("button", { name: "Add Priya & Dev" }).click();
   await page.getByRole("button", { name: "Create group", exact: true }).click();
-  await expect(
-    page.getByRole("heading", { name: /Migration Trip/ }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: /Migration Trip/ })).toBeVisible();
 
   // 2. Open Import / Export page from group settings (not a dialog), preview a Splitwise CSV with an imported_net row + held repayment.
   await page.getByRole("button", { name: "Settings" }).click();
   await page.getByRole("link", { name: /Import \/ Export/ }).click();
-  await expect(page).toHaveURL(
-    /\/app\/groups\/[^/]+\/settings\/import-export$/,
-  );
+  await expect(page).toHaveURL(/\/app\/groups\/[^/]+\/settings\/import-export$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(
-    page.getByRole("heading", { name: "Import & export" }),
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Import & export" })).toBeVisible();
 }
+
+async function checkImportLayout(page: Page) {
+  for (const accent of ["Graphite", "Teal", "Indigo"]) {
+    for (const dark of ["true", "false"]) {
+      const fits = await page.evaluate(
+        ({ accent, dark }) => {
+          const root = document.documentElement;
+          root.dataset.accent = accent;
+          root.dataset.dark = dark;
+          return root.scrollWidth <= root.clientWidth;
+        },
+        { accent, dark },
+      );
+      expect(fits, accent + " dark=" + dark).toBe(true);
+    }
+  }
+}
+
+test("match people locally and revisit settings before import", async ({ page }, testInfo) => {
+  await openImport(page, testInfo.project.name);
+  await page.getByLabel("Choose CSV / JSON").setInputFiles({
+    name: "guests.csv",
+    mimeType: "text/csv",
+    buffer: Buffer.from(
+      "Date,Description,Category,Cost,Currency,Alex,Sam\n2026-04-01,Hotel,Lodging,100,USD,50,-50",
+    ),
+  });
+  const alex = page.getByRole("combobox", { name: "Map participant Alex" });
+  const sam = page.getByRole("combobox", { name: "Map participant Sam" });
+  await expect(alex).toBeVisible();
+  await checkImportLayout(page);
+  await expect(page.getByRole("button", { name: "Export JSON" })).toHaveCount(0);
+  const requests: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST" && req.url().includes("previewImport")) requests.push(req.url());
+  });
+  await alex.click();
+  await page.getByRole("option", { name: /Create guest/ }).click();
+  await sam.click();
+  await page.getByRole("option", { name: /Priya/ }).click();
+  await expect(alex).toContainText("Create guest");
+  expect(requests).toHaveLength(0);
+  await page.getByRole("button", { name: "Review rows" }).click();
+  await expect(page.getByRole("button", { name: "Import 1 ready row" })).toBeEnabled();
+  expect(requests).toHaveLength(1);
+  await checkImportLayout(page);
+  await page.getByRole("button", { name: "Edit settings" }).click();
+  await expect(alex).toContainText("Create guest");
+  await expect(sam).toContainText("Priya");
+  await page.getByRole("button", { name: "Review rows" }).click();
+  await expect(page.getByRole("button", { name: "Import 1 ready row" })).toBeEnabled();
+  expect(requests).toHaveLength(1);
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+});
 
 test("filter Splitwise rows without changing the import plan", async ({ page }, testInfo) => {
   await openImport(page, testInfo.project.name);
@@ -45,24 +94,24 @@ test("filter Splitwise rows without changing the import plan", async ({ page }, 
     mimeType: "text/csv",
     buffer: Buffer.from(splitwiseCsv),
   });
-  await expect(page.getByText(/1 ready · 1 held · 1 invalid · 1 skipped/)).toBeVisible();
+  await page.getByRole("button", { name: "Review rows" }).click();
   await expect(page.getByText(/Hotel Booking/)).toHaveCount(0);
   for (const [status, description] of [
-    [/held \(1\)/i, /Priya settled up/],
-    [/invalid \(1\)/i, /Bad cost/],
-    [/skipped \(1\)/i, /Total balance/],
+    [/held 1/i, /Priya settled up/],
+    [/invalid 1/i, /Bad cost/],
+    [/skipped 1/i, /Total balance/],
   ] as const) {
     await expect(page.getByText(description)).toBeVisible();
-    await page.getByRole("checkbox", { name: status }).uncheck();
+    await page.getByRole("button", { name: status }).click();
     await expect(page.getByText(description)).toHaveCount(0);
   }
   await expect(page.getByText("No rows match the selected filters.")).toBeVisible();
-  const ready = page.getByRole("checkbox", { name: /ready \(1\)/i });
+  const ready = page.getByRole("button", { name: /^ready 1$/i });
   await ready.focus();
   await ready.press("Space");
   await expect(page.getByText(/Hotel Booking/)).toBeVisible();
-  await ready.uncheck();
-  await expect(page.getByRole("button", { name: "Import 1 ready row(s)" })).toBeEnabled();
+  await ready.click();
+  await expect(page.getByRole("button", { name: "Import 1 ready row" })).toBeEnabled();
 });
 
 test("Phase 6 Splitwise preview & import, group/settings export, and Home converted estimate", async ({
@@ -94,19 +143,20 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
     buffer: Buffer.from(splitwiseCsv),
   });
 
-  await expect(page.getByText("Detected: Splitwise CSV")).toBeVisible();
-  await expect(page.getByText(/1 ready · 1 held/)).toBeVisible();
-  await page.getByRole("checkbox", { name: /Assume one payer/ }).uncheck();
-  await page.getByRole("checkbox", { name: /ready \(1\)/i }).check();
-  await expect(page.getByText("imported net", { exact: true })).toBeVisible();
-  await page.getByRole("checkbox", { name: /ready \(1\)/i }).uncheck();
+  await expect(page.getByText(/Splitwise CSV · trip.csv/)).toBeVisible();
 
-  await page.getByRole("button", { name: "Import 1 ready row(s)" }).click();
+  await page.getByRole("switch", { name: /Assume one payer/ }).click();
+  await page.getByRole("button", { name: "Review rows" }).click();
+  await page.getByRole("button", { name: /^ready 1$/i }).click();
+  await expect(page.getByText("imported net", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: /^ready 1$/i }).click();
+
+  await page.getByRole("button", { name: "Import 1 ready row" }).click();
   await expect(page.getByText("Imported successfully")).toBeVisible({
     timeout: 15_000,
   });
 
-  await expect(page.getByText("Detected: Splitwise CSV")).toHaveCount(0);
+  await expect(page.getByText(/Splitwise CSV · trip.csv/)).toHaveCount(0);
   // Trigger group JSON export download cleanly on the page.
   const downloadPromise = page.waitForEvent("download");
   await page.getByRole("button", { name: "Export JSON" }).click();
@@ -119,9 +169,7 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   await page.getByRole("link", { name: "Back to group" }).click();
 
   // 3. Inspect the imported_net expense in the group list and verify ExpenseDetailModal labeling.
-  await expect(
-    page.getByText("Imported net entry (payer & shares unknown)"),
-  ).toBeVisible();
+  await expect(page.getByText("Imported net entry (payer & shares unknown)")).toBeVisible();
   await page.getByRole("button", { name: /Hotel Booking/ }).click();
   await expect(page.getByText("Imported net impact")).toBeVisible();
   await expect(page.getByText("+$50")).toBeVisible();
@@ -133,14 +181,10 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   await page.goto("/app/home");
   await expect(page.getByText(/You are owed \$50/).first()).toBeVisible();
   await expect(
-    page.getByText(
-      /Estimated combined total \(informational only\)|Combined estimate unavailable/,
-    ),
+    page.getByText(/Estimated combined total \(informational only\)|Combined estimate unavailable/),
   ).toHaveCount(0);
   await expect(
-    page.getByText(
-      /Actual debts and repayments always remain in their original currencies/i,
-    ),
+    page.getByText(/Actual debts and repayments always remain in their original currencies/i),
   ).toHaveCount(0);
 
   // 5. Visit Settings and verify account CSV export works.
