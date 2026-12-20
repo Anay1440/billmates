@@ -160,11 +160,12 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
           schedules={groupSchedules}
           canManage={isActiveMember}
           groupArchived={selectedGroup.archived}
-          onEdit={(sched) =>
+          onEdit={(sched, onCancel) =>
             openAddExpense({
               groupId: isPersonalGroup ? null : selectedGroup.groupId,
               scopeType: isPersonalGroup ? "personal" : "group",
               editingSchedule: sched,
+              onCancel,
             })
           }
         />

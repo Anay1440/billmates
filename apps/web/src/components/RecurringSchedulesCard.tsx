@@ -21,7 +21,7 @@ export function RecurringSchedulesCard({
   groupArchived?: boolean;
   loading?: boolean;
   emptyMessage?: string;
-  onEdit: (schedule: RecurringExpenseRecord) => void;
+  onEdit: (schedule: RecurringExpenseRecord, onCancel: () => void) => void;
 }) {
   const [selectedScheduleId, setSelectedScheduleId] = useState<string | null>(null);
   const visibleSchedules = schedules.filter((sched) => sched.status !== "ended");
@@ -92,7 +92,7 @@ export function RecurringSchedulesCard({
         canManage={canManage}
         groupArchived={groupArchived}
         onClose={() => setSelectedScheduleId(null)}
-        onEdit={onEdit}
+        onEdit={(sched) => onEdit(sched, () => setSelectedScheduleId(sched.scheduleId))}
       />
     </section>
   );

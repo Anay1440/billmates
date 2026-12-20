@@ -15,6 +15,7 @@ import { getServices } from "../firebase";
 import { createPersonLabeler } from "../common/ledgerNames";
 import { useBackDismiss } from "../common/useBackDismiss";
 import { usePictures } from "../common/usePictures";
+import { parseItemizedSplitDetails } from "../utils/itemizedDetails";
 
 export function useExpenseDetailModalModel({
   expense,
@@ -68,7 +69,7 @@ export function useExpenseDetailModalModel({
   const [deleting, setDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [retryKey, setRetryKey] = useState(() => `del_${Date.now()}`);
-  const [panel, setPanel] = useState<"Overview" | "History" | "Discussion" | "Receipts">("Overview");
+  const [panel, setPanel] = useState<"Overview" | "Items" | "History" | "Discussion" | "Receipts">("Overview");
   const dialogRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -177,6 +178,7 @@ export function useExpenseDetailModalModel({
         : isActiveGroupMember);
   const latestRevision = revisions[revisions.length - 1];
   const latestComment = comments[comments.length - 1];
+  const itemizedDetails = parseItemizedSplitDetails(expense);
   const isSelf = (personId: string) => personId === accountUid || claimedGuestIds.includes(personId);
   const namePool = [
     ...members.map((m) => m.displayName).filter((name): name is string => Boolean(name)),
@@ -297,6 +299,7 @@ export function useExpenseDetailModalModel({
     canModify,
     latestRevision,
     latestComment,
+    itemizedDetails,
     isSelf,
     personLabel,
     personLabelCapital,

@@ -1,5 +1,5 @@
 import { formatMinorUnits } from "@billmates/core";
-import { ChevronRight, Edit3, History, MessageSquare, Paperclip, Trash2 } from "lucide-react";
+import { ChevronRight, Edit3, History, List, MessageSquare, Paperclip, Trash2 } from "lucide-react";
 import { displayExpenseTime } from "../common/expenseTime";
 import type { ExpenseDetailModalModel } from "./useExpenseDetailModalModel";
 import { UserAvatar } from "../common/UserAvatar";
@@ -21,6 +21,7 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
     canModify,
     latestRevision,
     latestComment,
+    itemizedDetails,
     personLabel,
     personLabelCapital,
   } = model;
@@ -119,6 +120,29 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
       <div className="bm-directory">
         {(
           [
+            ...(itemizedDetails
+              ? [
+                  {
+                    key: "Items" as const,
+                    icon: List,
+                    label: `Items (${itemizedDetails.items.length})`,
+                    note: [
+                      `Subtotal ${formatMinorUnits(itemizedDetails.itemsSubtotalMinor, expense.currency)}`,
+                      itemizedDetails.discountMinor > 0
+                        ? `-${formatMinorUnits(itemizedDetails.discountMinor, expense.currency)} disc`
+                        : null,
+                      itemizedDetails.taxMinor > 0
+                        ? `+${formatMinorUnits(itemizedDetails.taxMinor, expense.currency)} tax`
+                        : null,
+                      itemizedDetails.tipMinor > 0
+                        ? `+${formatMinorUnits(itemizedDetails.tipMinor, expense.currency)} tip`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                  },
+                ]
+              : []),
             {
               key: "History" as const,
               icon: History,
@@ -149,7 +173,7 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
                     : `${attachments.length} receipts attached`,
             },
           ] satisfies {
-            key: "History" | "Discussion" | "Receipts";
+            key: "Items" | "History" | "Discussion" | "Receipts";
             icon: typeof History;
             label: string;
             note: string;

@@ -4,6 +4,7 @@ import { ConfirmDialog } from "../common/ConfirmDialog";
 import { ExpenseComments } from "./ExpenseComments";
 import { ExpenseHistory } from "./ExpenseHistory";
 import { ExpenseIcon } from "../common/ExpenseIcon";
+import { ExpenseItemizedDetails } from "./ExpenseItemizedDetails";
 import { ExpenseOverview } from "./ExpenseOverview";
 import { ExpenseReceipts } from "./ExpenseReceipts";
 import { useExpenseDetailModalModel } from "./useExpenseDetailModalModel";
@@ -81,11 +82,13 @@ export function ExpenseDetailModal(props: Parameters<typeof useExpenseDetailModa
                 <ArrowLeft size={18} />
               </button>
               <h2 id="expense-detail-title" className="text-lg font-bold wrap-anywhere">
-                {panel === "History"
-                  ? "Revision history"
-                  : panel === "Discussion"
-                    ? "Discussion"
-                    : "Receipts"}
+                {panel === "Items"
+                  ? "Items"
+                  : panel === "History"
+                    ? "Revision history"
+                    : panel === "Discussion"
+                      ? "Discussion"
+                      : "Receipts"}
               </h2>
               <button
                 type="button"
@@ -100,6 +103,8 @@ export function ExpenseDetailModal(props: Parameters<typeof useExpenseDetailModa
 
           {panel === "Overview" ? (
             <ExpenseOverview model={model} />
+          ) : panel === "Items" ? (
+            <ExpenseItemizedDetails model={model} />
           ) : panel === "History" ? (
             <ExpenseHistory model={model} />
           ) : panel === "Receipts" ? (

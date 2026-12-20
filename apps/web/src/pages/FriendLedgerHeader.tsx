@@ -147,11 +147,12 @@ export function FriendLedgerHeader({
             loading={schedulesLoading}
             canManage={true}
             emptyMessage={`No recurring expenses with ${friend.displayName} yet. Add an expense and turn on Repeat expense to create one.`}
-            onEdit={(sched) =>
+            onEdit={(sched, onCancel) =>
               openAddExpense({
                 scopeType: "standalone",
                 counterpartyId: friend.uid,
                 editingSchedule: sched,
+                onCancel,
               })
             }
           />
