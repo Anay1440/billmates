@@ -6,6 +6,10 @@ BillMates is an open-source expense ledger for friends and groups. Record who pa
 
 **Phase 7 is in progress.** The local app includes offline drafts, recurring expenses, assistant connections, migration and currency estimates. See the [release record](docs/release.md) for verification gaps, the [installation guide](docs/install.md) for device setup and [deployment](docs/deployment.md) for self-hosting. [MIT license](LICENSE).
 
+## Launch video
+
+<video src="https://github.com/user-attachments/assets/0b557e95-9d51-4b98-91d2-d4c3d308a42c" controls playsinline>Your browser does not support the video tag.</video>
+
 ## Run locally
 
 Use Node 22 (see [.node-version](.node-version)), pnpm 10.32.1 and JDK 21 or newer. No cloud account or environment file is needed.
