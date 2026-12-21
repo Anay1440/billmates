@@ -222,7 +222,7 @@ export function ExpenseExtras({ model }: { model: AddExpenseSheetModel }) {
           multiple
           accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
           onChange={(e) => {
-            handleReceiptFilesPicked(e.target.files);
+            void handleReceiptFilesPicked(e.target.files);
             e.target.value = "";
           }}
           className="block w-full text-xs text-[var(--bm-text-muted)] file:mr-3 file:rounded-xl file:border file:border-[var(--bm-border)] file:bg-[var(--bm-surface-elevated)] file:px-3 file:py-1.5 file:text-xs file:font-semibold"

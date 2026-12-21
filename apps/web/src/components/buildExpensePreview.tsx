@@ -3,7 +3,6 @@ import {
   ALLOWED_ATTACHMENT_CONTENT_TYPES,
   BUILT_IN_CATEGORIES,
   MAX_ATTACHMENT_BYTES,
-  type AttachmentContentType,
   type ExpenseAttachmentRecord,
 } from "@billmates/schemas";
 import { createRetryKey } from "../common/retryKey";
@@ -11,6 +10,11 @@ import { formatFirebaseError } from "../context/AuthContext";
 import { validateExpenseSplit } from "../utils/expenseSplit";
 import { createPersonLabeler } from "../common/ledgerNames";
 import { SelectedReceiptFile } from "../common/AddExpenseSheetShared";
+import {
+  compressReceiptFile,
+  isCompressibleReceiptType,
+  MAX_RAW_RECEIPT_IMAGE_BYTES,
+} from "./receiptCompression";
 import type { useExpensePeople } from "./useExpensePeople";
 
 export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) {
@@ -234,7 +238,7 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     }
   }
 
-  function handleReceiptFilesPicked(fileList: FileList | null) {
+  async function handleReceiptFilesPicked(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
     const next: SelectedReceiptFile[] = [];
     for (const file of Array.from(fileList)) {
@@ -242,15 +246,26 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
         setError(`Unsupported file "${file.name}". Use JPEG, PNG, WebP, GIF or PDF.`);
         return;
       }
-      if (file.size > MAX_ATTACHMENT_BYTES) {
+      const compressible = isCompressibleReceiptType(file.type);
+      const preLimit = compressible ? MAX_RAW_RECEIPT_IMAGE_BYTES : MAX_ATTACHMENT_BYTES;
+      if (file.size > preLimit) {
+        setError(
+          compressible
+            ? `"${file.name}" exceeds the 25 MB image limit.`
+            : `"${file.name}" exceeds the 10 MB receipt limit.`,
+        );
+        return;
+      }
+      const processed = await compressReceiptFile(file);
+      if (processed.blob.size > MAX_ATTACHMENT_BYTES) {
         setError(`"${file.name}" exceeds the 10 MB receipt limit.`);
         return;
       }
       next.push({
         uploadId: createRetryKey(),
-        fileName: file.name,
-        contentType: file.type as AttachmentContentType,
-        blob: file,
+        fileName: processed.fileName,
+        contentType: processed.contentType,
+        blob: processed.blob,
       });
     }
     setError(null);

@@ -26,7 +26,9 @@ The [product decisions](product.md) require precomputed balances updated transac
 
 ## Pictures
 
-The web app center-crops JPEG, PNG or WebP files up to 10 MB. The authenticated `setPicture` Function validates and re-encodes 128 × 128 JPEG pixels. It writes a thumbnail data URL or null to the caller’s account and discoverable profile together, or to an active group after a membership check. Retry digests live under `users/{uid}/pictureOperations/{retryKey}` and are removed during account deletion. Original files are never uploaded.
+The web app center-crops supported image files up to 15 MB to 128 × 128 JPEG. The authenticated `setPicture` Function validates dimensions, strips EXIF/comments/trailing bytes losslessly, and uploads the thumbnail to Cloud Storage (`avatars/users/{uid}/...`, `avatars/personal/{uid}/...`, or `avatars/groups/{groupId}/...`) with an immutable cache header and download token URL. Firestore stores only the `avatarUrl` (and authoritative `avatarStoragePath` on `users`/`groups` for cleanup on replace, remove, or account deletion). Retry digests live under `users/{uid}/pictureOperations/{retryKey}` and are removed during account deletion. Original files are never uploaded.
+
+Receipt images (JPEG, PNG, WebP) picked in the web app are resized client-side to a max long edge of 1800 px and compressed to WebP quality 80 (JPEG fallback) when smaller than the original; PDFs and GIFs are uploaded as-is.
 
 Ledger history uses composite indexes ending in descending expenseDate or settlementDate, scoped by groupId or authorizedUids and groupId, scopeId or scopeType as applicable. Deploy the indexes before serving the new queries. The display window does not change membership or departure checks.
 

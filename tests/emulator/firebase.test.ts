@@ -464,18 +464,44 @@ describe("Phase 2 identity, onboarding, discovery and groups", () => {
       callFunction("setPicture", user.idToken, data);
     expect((await save(unverifiedUser, input)).ok).toBe(false);
     expect((await save(anay, { ...input, jpeg: "/9j/AAAA" })).ok).toBe(false);
+
+    // Upload a real 128x128 JPEG and verify it is stored in Cloud Storage, not inline in Firestore.
+    const { default: sharp } = await import("sharp");
+    const validJpegBase64 = (
+      await sharp({
+        create: { width: 128, height: 128, channels: 3, background: { r: 180, g: 180, b: 180 } },
+      })
+        .jpeg({ quality: 80 })
+        .toBuffer()
+    ).toString("base64");
+    const uploadKey = crypto.randomUUID();
+    const uploadRes = await save(priya, {
+      groupId: createdGroupId,
+      retryKey: uploadKey,
+      jpeg: validJpegBase64,
+    });
+    expect(uploadRes.ok).toBe(true);
+    const client = env
+      .authenticatedContext(priya.uid, { email_verified: true })
+      .firestore();
+    const groupAfterUpload = await getDoc(doc(client, "groups", createdGroupId));
+    const uploadedUrl = groupAfterUpload.get("avatarUrl") as string;
+    expect(typeof uploadedUrl).toBe("string");
+    expect(uploadedUrl.startsWith("data:")).toBe(false);
+    expect(uploadedUrl).toContain("/v0/b/");
+    expect(uploadedUrl).toContain("avatars%2Fgroups%2F");
+    expect(groupAfterUpload.get("avatarStoragePath")).toMatch(/^avatars\/groups\//);
+
+    // Removing the picture clears both URL and storage path.
     expect((await save(priya, input)).ok).toBe(true);
     expect((await save(priya, input)).ok).toBe(true);
     expect(
       (await save(priya, { retryKey: input.retryKey, jpeg: null })).ok,
     ).toBe(false);
     expect((await save(anay, { ...input, groupId: "missing" })).ok).toBe(false);
-    const client = env
-      .authenticatedContext(priya.uid, { email_verified: true })
-      .firestore();
-    expect(
-      (await getDoc(doc(client, "groups", createdGroupId))).get("avatarUrl"),
-    ).toBeNull();
+    const groupAfterRemove = await getDoc(doc(client, "groups", createdGroupId));
+    expect(groupAfterRemove.get("avatarUrl")).toBeNull();
+    expect(groupAfterRemove.get("avatarStoragePath")).toBeNull();
     await assertSucceeds(
       getDocs(
         query(

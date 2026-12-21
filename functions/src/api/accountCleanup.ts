@@ -11,6 +11,7 @@ import {
 } from "../common/accountDeletionHelpers";
 import { clearPrivateRecords } from "./clearPrivateRecords";
 import { cleanupAccountExpenses } from "./cleanupAccountExpenses";
+import { deleteAvatarObject } from "../common/avatarStorage";
 
 export async function cleanupDeletedAccount(
   uid: string,
@@ -272,6 +273,10 @@ export async function cleanupDeletedAccount(
     .catch(() => undefined);
 
   const userRef = db.collection("users").doc(uid);
+  const userAvatarPaths = await userRef.get().then((snap) => {
+    const data = snap.data();
+    return [data?.avatarStoragePath, data?.personalGroupAvatarStoragePath];
+  });
   await deleteSubcollectionDocs(userRef, "devices");
   await deleteSubcollectionDocs(userRef, "pictureOperations");
   await db.runTransaction(async (tx) => {
@@ -279,6 +284,9 @@ export async function cleanupDeletedAccount(
     if (usernameRef && (await tx.get(usernameRef)).get("uid") === uid) tx.delete(usernameRef);
     tx.delete(db.collection("profiles").doc(uid));
   });
+  for (const avatarPath of userAvatarPaths) {
+    await deleteAvatarObject(avatarPath);
+  }
 
   try {
     await adminAuth.deleteUser(uid);
