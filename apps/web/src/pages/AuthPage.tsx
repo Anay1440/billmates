@@ -103,7 +103,7 @@ export function AuthPage() {
           className="inline-flex items-center gap-2 text-sm font-medium text-[var(--bm-text-muted)] hover:text-[var(--bm-text)]"
         >
           <ArrowLeft size={16} />
-          Back to calculator
+          Back
         </Link>
 
         <div className="mt-4 rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-6 shadow-sm sm:p-8">

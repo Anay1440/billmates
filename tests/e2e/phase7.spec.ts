@@ -24,47 +24,6 @@ test("installation help and assistant setup work by keyboard without clipboard a
   ).toBeVisible();
 });
 
-test("every palette keeps keyboard focus visible and the split readable", async ({
-  page,
-}) => {
-  await page.goto("/");
-  for (const accent of ["Graphite", "Teal", "Indigo"]) {
-    for (const mode of ["light", "dark"]) {
-      await page.evaluate(
-        ([accent, mode]) => {
-          localStorage.setItem("billmates.themeAccent", accent!);
-          localStorage.setItem("billmates.appearanceMode", mode!);
-        },
-        [accent, mode],
-      );
-      await page.reload();
-      await expect(page.locator("html")).toHaveAttribute("data-accent", accent);
-      await expect(page.locator("html")).toHaveAttribute(
-        "data-dark",
-        String(mode === "dark"),
-      );
-      await expect(page.locator('meta[name="theme-color"]')).toHaveAttribute(
-        "content",
-        "transparent",
-      );
-      await page.getByLabel("Reset split").focus();
-      await page.keyboard.press("Tab");
-      const amount = page.getByLabel("Bill total");
-      await expect(amount).toBeFocused();
-      await expect(amount).toHaveCSS("outline-style", "solid");
-      await amount.fill("-1");
-      await expect(amount).toHaveAttribute("aria-invalid", "true");
-      await amount.fill("900");
-      await expect(page.locator("output")).toContainText("₹300.00");
-      expect(
-        await page.evaluate(
-          () => document.documentElement.scrollWidth <= innerWidth,
-        ),
-      ).toBe(true);
-    }
-  }
-});
-
 test("copies the public endpoint and handles the optional installation prompt", async ({
   page,
 }) => {
@@ -143,9 +102,8 @@ test("standalone launches bypass the landing page and allow returning to the cal
     page.getByRole("heading", { name: "Sign in to BillMates" }),
   ).toBeVisible();
 
-  await page.getByRole("link", { name: "Back to calculator" }).click();
+  await page.getByRole("link", { name: "Back" }).click();
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText("Quick split")).toBeVisible();
 });
 
 test("stale session hint redirects once and clears when unauthenticated", async ({
@@ -169,5 +127,4 @@ test("stale session hint redirects once and clears when unauthenticated", async 
 
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
-  await expect(page.getByText("Quick split")).toBeVisible();
 });

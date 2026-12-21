@@ -1,6 +1,6 @@
 # Install BillMates
 
-Open [BillMates](https://billmates.web.app) or the HTTPS address of your own host in a regular browser. These steps apply to the Phase 7 build. Check the [release record](release.md) for the version available on the public site. The quick split calculator works without an account and saves nothing. Choose **Get started free**, verify your email and finish your profile to save expenses. Returning users can choose **Sign in**.
+Open [BillMates](https://billmates.web.app) or the HTTPS address of your own host in a regular browser. These steps apply to the Phase 7 build. Check the [release record](release.md) for the version available on the public site. Choose **Get started**, verify your email and finish your profile to save expenses. Returning users can choose **Sign in**.
 
 - **Android** — In Chrome, select **Install BillMates** if offered. Otherwise open the browser menu, choose **Add to Home screen**, then **Install** and confirm.
 - **iPhone or iPad** — In Safari, open **Share**, choose **Add to Home Screen**, enable **Open as Web App** if offered and tap **Add**. If the action is hidden, check **Edit Actions** in the share sheet.
