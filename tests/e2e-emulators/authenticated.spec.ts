@@ -203,7 +203,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await expect(page).toHaveURL(/\/app\/groups\/[^/]+\/settings\/members$/);
   const memberRows = page.getByRole("listitem");
   await expect(
-    memberRows.filter({ hasText: username }).locator('img[src^="data:image/jpeg"]'),
+    memberRows.filter({ hasText: username }).locator('img[src*="/v0/b/"]'),
   ).toBeVisible();
   await expect(
     memberRows.filter({ hasText: "Priya" }).getByText("P", { exact: true }),
@@ -232,7 +232,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await expect(
     page
       .getByRole("region", { name: "Selected group details" })
-      .locator('img[src^="data:image/jpeg"]'),
+      .locator('img[src*="/v0/b/"]'),
   ).toBeVisible();
   // 5b. Record the €900 / ₹900 Lunch expense in Goa trip via the mobile/desktop sheet.
   await page
@@ -254,7 +254,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
     .getByRole("button", { name: "Exact", exact: true })
     .click();
   await expect(
-    expenseDialog.locator('img[src^="data:image/jpeg"]').first(),
+    expenseDialog.locator('img[src*="/v0/b/"]').first(),
   ).toBeVisible();
   const done = expenseDialog.getByRole("button", { name: "Done" });
   await expenseDialog.getByLabel("Exact share for You").fill("300");
@@ -353,7 +353,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   ).toBeVisible();
   const details = page.getByRole("dialog");
   await expect(details.locator("svg.lucide-utensils")).toBeVisible();
-  await expect(details.locator('li img[src^="data:image/jpeg"]')).toBeVisible();
+  await expect(details.locator('li img[src*="/v0/b/"]')).toBeVisible();
   await expect(details.locator("time")).toContainText("19:42");
   await expect(
     details.getByText("Paid ₹900", { exact: true }),
@@ -512,7 +512,7 @@ test("checks discovery, appearance, live friend pictures and friend removal", as
   await expect(
     page
       .getByRole("region", { name: "Profile discovery" })
-      .locator('img[src^="data:image/jpeg"]'),
+      .locator('img[src*="/v0/b/"]'),
   ).toBeVisible();
   // Test Settings -> Appearance independent theme & mode switching + reload persistence.
   if (isPhone) {
@@ -590,7 +590,7 @@ test("checks discovery, appearance, live friend pictures and friend removal", as
     await friend.bringToFront();
     await friend.getByRole("button", { name: /^Requests(?: \d+)?$/ }).click();
     await expect(friend.getByRole("button", { name: "Accept", exact: true })).toBeVisible({ timeout: 10000 });
-    const requestPhoto = friend.locator('nav[aria-label="Friend list"] img[src^="data:image/jpeg"]');
+    const requestPhoto = friend.locator('nav[aria-label="Friend list"] img[src*="/v0/b/"]');
     await expect(requestPhoto).toBeVisible({ timeout: 10000 });
     await friend.getByRole("button", { name: "Accept", exact: true }).click();
     await expect(friend.getByText("No pending friend requests.")).toBeVisible({ timeout: 10000 });
@@ -598,7 +598,7 @@ test("checks discovery, appearance, live friend pictures and friend removal", as
     await expect(
       friend.getByRole("navigation", { name: "Friend list" }).getByRole("link"),
     ).toHaveCount(1, { timeout: 10000 });
-    const friendPhoto = friend.locator('nav[aria-label="Friend list"] img[src^="data:image/jpeg"]');
+    const friendPhoto = friend.locator('nav[aria-label="Friend list"] img[src*="/v0/b/"]');
     await expect(friendPhoto).toBeVisible({ timeout: 10000 });
     await page.bringToFront();
     await page.goto("/app/settings?section=profile");
