@@ -1,3 +1,5 @@
+import { joinHistory, uncovered } from "../../apps/web/src/common/historyCoverage";
+import { olderWindow } from "../../apps/web/src/common/historySource";
 import { describe, expect, it } from "vitest";
 import {
   computeDateFilterPlan,
@@ -134,7 +136,7 @@ describe("two-week history windows", () => {
     ]);
   });
 
-  it("batches friend aliases on both sides for expenses and repayments", () => {
+  it("batches repayment aliases without reading pair expenses twice", () => {
     const sources = ledgerStreams({
       kind: "friend",
       mine: ["me", "previous"],
@@ -143,9 +145,33 @@ describe("two-week history windows", () => {
     expect(sources.every((s) => s.authorized)).toBe(true);
     expect(LEDGER_PAGE_SIZE).toBe(25);
     expect(sources.some((s) => s.scopeType === "standalone")).toBe(true);
-    for (const name of ["expenses", "settlements"]) {
-      const batches = sources.filter((s) => s.name === name && s.scopeIds);
-      expect(batches.map((s) => s.scopeIds?.length)).toEqual([30, 2]);
-    }
+    expect(sources.filter(s => s.name === "expenses")).toHaveLength(1);
+    const batches = sources.filter(s => s.name === "settlements");
+    expect(batches.map(s => s.scopeIds?.length)).toEqual([30, 2]);
   });
+});
+
+it("jumps empty fortnights without skipping the next record or boundary ties", () => {
+  const now = new Date(2026, 11, 21);
+  const start = ledgerWindow(now).since;
+  expect(olderWindow(start, ledgerWindow(now, 3).since)).toEqual({
+    since: ledgerWindow(now, 3).since, until: start,
+  });
+  expect(olderWindow(start, new Date(Date.parse(start) - 1).toISOString()).since)
+    .toEqual(ledgerWindow(now, 1).since);
+});
+
+it("keeps old saved windows across a long absence without fetching the intervening months", async () => {
+  const now = new Date(2026, 11, 21);
+  const current = ledgerWindow(now);
+  const saved = ledgerWindow(now, 12);
+  const next = { date: ledgerWindow(now, 2).since, key: "expenses/new" };
+  const split = await joinHistory(current, [saved], async () => next);
+  expect(split).toEqual({ range: current, previous: [saved], next });
+  const joined = await joinHistory(current, [saved], async until =>
+    until === current.since ? { key: "expenses/old", date: saved.since } : null);
+  expect(joined).toEqual({
+    range: { since: saved.since, until: current.until }, previous: [], next: null,
+  });
+  expect(uncovered(joined.range, [current, saved])).toEqual([{ since: saved.until, until: current.since }]);
 });

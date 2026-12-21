@@ -55,9 +55,13 @@ The Groups directory pins Personal, then splits the selected status tab into Uns
 
 ## Group and friend history
 
-On opening a ledger, load the complete previous two-week window (14 calendar days ending today in local time) for both expenses and repayments. Personal only needs expenses. Friend history batches up to 30 pair scopes including claimed aliases, with authorized standalone expenses for multi-person entries. Combine matching rows by ID.
+On a new device, open the latest 14 local calendar days for expenses and repayments. Personal ledgers only need expenses. Friend ledgers filter authorized standalone expenses by both participants, including aliases, and batch up to 30 pair scopes per repayment query. A single lookahead per stream finds the next candidate date. **Load older** skips empty fortnights and fetches the next window in pages of 25. It disappears when the streams are exhausted. A standalone expense involving a different friend can leave a candidate window empty after filtering.
 
-Each two-week window drains all matching pages of 25 records automatically so the user never sees a partial period or a "Load more in this period" prompt. Display the cumulative loaded date range (for example, `Loaded 8 Dec 2026 – 21 Dec 2026`). **Load older** advances all queries together by another 14 days anchored to the opening day using one-time server reads. When a date range filter covers dates outside the currently loaded history, automatically fetch the missing range from Firestore (reusing already-loaded data for overlapping portions). A `dateTo`-only filter starts with the two weeks ending on `dateTo` and continues loading earlier two-week windows on request.
+Reopen a ledger with its saved rows and dates immediately, including offline. Dexie stores confirmed rows separately from drafts, keyed by account, target, access mode, collection and row ID. It commits the covered dates, next date and sync cursor with the rows in one transaction. A revision check prevents a stale tab overwriting a newer cache. Sign-out clears both stores. A storage failure leaves the online view usable and shows a warning.
+
+Keep the recent window live. On open, reconnect or foreground, wait for the current draft replay attempt before checking the [change log](firestore.md#history-synchronization). Parked drafts do not block refresh. Reconcile backdated creates, date moves, edits, soft deletion, undo and changes in access. Date filters fetch uncovered intervals only and retain them separately, so clearing a filter restores the normal range. Display the cumulative range and identify offline gaps. After a long absence, display earlier saved entries alongside the recent period. Fetch intervening months only on request. Balances remain independent of cached history.
+
+Repayment edits and deletes require the version seen by the editor. A legacy repayment with no version starts at 1. Reject stale commands and undo of a subsequently edited repayment. Retry keys still return the original result.
 
 ## Activity history
 

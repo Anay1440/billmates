@@ -28,6 +28,7 @@ it("bounds both histories by two-week windows, drains ties cleanly, and preserve
     .authenticatedContext("other", { email_verified: true })
     .firestore();
   try {
+    await assertFails(getDocs(collection(viewer, "ledgerChanges")));
     const streams = ledgerStreams({ kind: "group", gid: uid, active: false });
     for (const stream of streams) {
       const field =

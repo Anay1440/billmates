@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import {
   claimInvitationInputSchema,
   claimInvitationResultSchema,
@@ -187,6 +188,7 @@ export async function executeClaimInvitation(args: {
 
     // Grant access in-place on existing ledger entries without copying or notifying.
     for (const expDoc of expensesSnap.docs) {
+      logLedgerChange(tx, { ...expDoc.data(), authorizedUids: [...expDoc.get("authorizedUids"), args.actorUid] });
       tx.update(expDoc.ref, {
         authorizedUids: FieldValue.arrayUnion(args.actorUid),
       });
@@ -221,6 +223,7 @@ export async function executeClaimInvitation(args: {
     for (const setDoc of [...settlementsFromSnap.docs, ...settlementsToSnap.docs]) {
       if (seenSettlementIds.has(setDoc.id)) continue;
       seenSettlementIds.add(setDoc.id);
+      logLedgerChange(tx, { ...setDoc.data(), authorizedUids: [...setDoc.get("authorizedUids"), args.actorUid] });
       tx.update(setDoc.ref, {
         authorizedUids: FieldValue.arrayUnion(args.actorUid),
       });

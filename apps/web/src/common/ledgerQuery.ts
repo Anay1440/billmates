@@ -45,7 +45,7 @@ export function ledgerStreams(target: LedgerTarget): LedgerStream[] {
   const ids = friendPairScopeIds(target.mine, target.theirs);
   for (let i = 0; i < ids.length; i += 30) {
     const scopeIds = ids.slice(i, i + 30);
-    streams.push({ name: "expenses", authorized: true, scopeIds });
+    // The standalone stream above already includes two-person expenses.
     streams.push({ name: "settlements", authorized: true, scopeIds });
   }
   return streams;
@@ -59,6 +59,7 @@ export function ledgerQuery(
   stream: LedgerStream,
   window: DateWindow,
   cursor?: QueryDocumentSnapshot | null,
+  pageSize = LEDGER_PAGE_SIZE,
 ) {
   const date = stream.name === "expenses" ? "expenseDate" : "settlementDate";
   return query(
@@ -73,6 +74,6 @@ export function ledgerQuery(
     where(date, ">=", window.since),
     where(date, "<", window.until),
     ...(cursor ? [startAfter(cursor)] : []),
-    limit(LEDGER_PAGE_SIZE),
+    limit(pageSize),
   );
 }

@@ -45,7 +45,27 @@ export interface PendingExpenseDraft {
   readonly createdAt: string;
 }
 
+export interface StoredHistory {
+  key: string;
+  uid: string;
+  revision: string;
+  range: import("../common/dateWindow").DateWindow;
+  previous: import("../common/dateWindow").DateWindow[];
+  extra: import("../common/dateWindow").DateWindow[];
+  cursor: import("@billmates/schemas").LedgerCursor;
+  next: { date: string; key: string } | null;
+}
+
+export interface StoredEntry {
+  key: string;
+  uid: string;
+  scope: string;
+  row: import("@billmates/schemas").ExpenseRecord | import("@billmates/schemas").SettlementRecord;
+}
+
 class BillMatesOfflineDb extends Dexie {
+  histories!: Table<StoredHistory, string>;
+  entries!: Table<StoredEntry, string>;
   snapshots!: Table<CachedSnapshotRecord, string>;
   pendingExpenses!: Table<PendingExpenseDraft, string>;
 
@@ -54,6 +74,11 @@ class BillMatesOfflineDb extends Dexie {
     this.version(1).stores({
       snapshots: "id, uid, key, updatedAt",
       pendingExpenses: "localId, uid, status, nextRetryAtMs, createdAt",
+    });
+    this.version(2).stores({
+      snapshots: "id, uid, key, updatedAt, [uid+updatedAt]",
+      histories: "key, uid",
+      entries: "key, uid, scope",
     });
   }
 }
@@ -89,14 +114,9 @@ export async function loadUserSnapshot<T>(
 }
 
 export async function getLatestSyncTimestamp(uid: string): Promise<string | null> {
-  const rows = await offlineDb.snapshots.where("uid").equals(uid).toArray();
-  let latest: string | null = null;
-  for (const row of rows) {
-    if (!latest || row.updatedAt > latest) {
-      latest = row.updatedAt;
-    }
-  }
-  return latest;
+  const latest = await offlineDb.snapshots.where("[uid+updatedAt]")
+    .between([uid, Dexie.minKey], [uid, Dexie.maxKey]).last();
+  return latest?.updatedAt ?? null;
 }
 
 export async function listPendingDraftsForUser(
@@ -114,7 +134,11 @@ export async function clearOfflineDataForUser(uid: string): Promise<void> {
     "rw",
     offlineDb.snapshots,
     offlineDb.pendingExpenses,
+    offlineDb.histories,
+    offlineDb.entries,
     async () => {
+      await offlineDb.histories.where("uid").equals(uid).delete();
+      await offlineDb.entries.where("uid").equals(uid).delete();
       await offlineDb.snapshots.where("uid").equals(uid).delete();
       await offlineDb.pendingExpenses.where("uid").equals(uid).delete();
     },

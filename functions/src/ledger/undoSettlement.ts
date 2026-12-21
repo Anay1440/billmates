@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { notifyRepaymentChange } from "../common/ledgerNotifications";
 import type { Notify } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
@@ -50,6 +51,10 @@ export async function undoSettlement({
   const settlement = settlementSchema.parse(settlementSnap.data());
   if (settlement.status !== "active") {
     throw new HttpsError("failed-precondition", "This repayment has already been undone.");
+  }
+
+  if ((settlement.version ?? 1) !== 1) {
+    throw new HttpsError("failed-precondition", "Cannot undo an edited repayment.");
   }
 
   let activeMemberUids: string[] = [args.actorUid];
@@ -134,7 +139,9 @@ export async function undoSettlement({
     markMcpApprovalConsumed(tx, approvalRefToConsume, nowIso);
   }
 
+  logLedgerChange(tx, settlement);
   tx.update(settlementRef, {
+    version: 2,
     status: "deleted",
     deletedAt: nowIso,
     deletedBy: args.actorUid,

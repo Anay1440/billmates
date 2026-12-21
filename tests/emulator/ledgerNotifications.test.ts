@@ -1,3 +1,4 @@
+import { readLedgerChanges } from "../../functions/src/api/ledgerSync";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { db } from "../../functions/src/admin";
@@ -80,6 +81,8 @@ function undo(operationId: string) {
 
 describe("ledger notifications", () => {
   it("notifies active members once for edits, deletion and undo, excluding the actor", async () => {
+    const scope = { kind: "group", active: true, groupId, cursor: null };
+    const { cursor } = await readLedgerChanges(observer, scope);
     const create = (retryKey: string) =>
       executeCreateExpense({
         actorUid,
@@ -111,6 +114,11 @@ describe("ledger notifications", () => {
       }),
     );
     await undo(deletion.operationId);
+    const feed = await readLedgerChanges(observer, { ...scope, cursor });
+    expect(feed.changes.map(c => c.id)).toEqual(Array(5).fill(expenseId));
+    expect((await readLedgerChanges(observer, { ...scope, cursor: feed.cursor })).changes).toEqual([]);
+    await expect(readLedgerChanges(former, { ...scope, cursor })).rejects.toMatchObject({ code: "permission-denied" });
+    expect((await readLedgerChanges(former, { ...scope, active: false, cursor })).changes).toEqual([]);
     const notifications = await events(expenseId);
     expect(notifications).toHaveLength(10);
     for (const uid of [friend, observer]) {
@@ -196,14 +204,18 @@ describe("ledger notifications", () => {
       executeEditSettlement({
         actorUid: friend,
         source: web,
-        rawInput: { settlementId, amountMinor: 1500, retryKey: "edit-repay" },
+        rawInput: { settlementId, expectedVersion: 1, amountMinor: 1500, retryKey: "edit-repay" },
       }),
     );
+    await expect(executeEditSettlement({
+      actorUid: friend, source: web,
+      rawInput: { settlementId, expectedVersion: 1, amountMinor: 900, retryKey: "stale-repay" },
+    })).rejects.toMatchObject({ code: "failed-precondition" });
     await retry(() =>
       executeDeleteSettlement({
         actorUid,
         source: web,
-        rawInput: { settlementId, retryKey: "delete-repay" },
+        rawInput: { settlementId, expectedVersion: 2, retryKey: "delete-repay" },
       }),
     );
     const notifications = await events(settlementId);

@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import type { ExpenseRecord } from "@billmates/schemas";
 import { expenseRevisionSchema, expenseSchema } from "@billmates/schemas";
 import { HttpsError } from "firebase-functions/v2/https";
@@ -87,6 +88,7 @@ export async function undoDeletedExpense({
       participants: restored.participants,
     },
   });
+  logLedgerChange(tx, restored);
   tx.set(expenseRef, restored);
   tx.set(expenseRef.collection("revisions").doc(revId), rev);
 }

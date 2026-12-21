@@ -615,6 +615,7 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       for (const command of ["editSettlement", "deleteSettlement"]) {
         expect(await callFunction(command, dev.idToken, {
           settlementId: priyaRepay.result.settlement.settlementId,
+          expectedVersion: 1,
           ...(command === "editSettlement" ? { amountMinor: 200 } : {}),
           retryKey: "third-party-" + command,
         })).toMatchObject({ ok: false, code: "PERMISSION_DENIED" });

@@ -64,7 +64,7 @@ export function MemberBalances({ model }: { model: GroupsPageModel }) {
           return (
             <>
               {`${fromLabel} ${fromIsMe ? "owe" : "owes"} ${toLabel} `}
-              <span className="font-semibold"><AmountText text={sum.text} owes={fromIsMe} /></span>
+              <span className="font-semibold"><AmountText text={sum.text} owes /></span>
             </>
           );
         };

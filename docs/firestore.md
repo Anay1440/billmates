@@ -16,6 +16,7 @@ The [product decisions](product.md) require precomputed balances updated transac
 | `settlements/{settlementId}` | Repayment between two people in one scope and currency, independent of expense status |
 | `balances/{balanceId}` | Signed net amount per scope, currency and person |
 | `pairBalances/{pairId}` | Signed bilateral amount per scope, currency and canonical pair for the unsimplified view |
+| `ledgerChanges/{id}` | Server-only events for incremental history refresh, one per changed row in the same transaction. |
 | `operations/{operationId}` | Actor, retry key, input digest, outcome and reversal reference |
 | `rateLimits/{bucketId}` | Server-only rolling timestamps per account and per MCP grant for interactive expense creation. Bound stored timestamps to the configured window limit |
 | `recurringExpenses/{id}`, `notifications/{id}` | Schedules and recipient-specific events |
@@ -32,6 +33,14 @@ Ledger history uses composite indexes ending in descending expenseDate or settle
 Friends queries pairBalances with authorizedUids containing the account UID and either personLow or personHigh matching the account or a claimed guest. Each side has its own composite index with authorizedUids. Batch 15 distinct identities per listener to stay within 30 disjunctions. Wait for all batches before showing totals and discard pairs between two identities of the same account. If an index is still building, use one authorized listener with local filtering until the next subscription. Group views retain access to the full group breakdown.
 
 Friend lists and expense views resolve current profile pictures in batches of up to 30 visible account IDs. New friendship records and expense revisions do not copy uploaded pictures.
+
+## History synchronization
+
+The web client calls `syncLedgerHistory` for the open ledger. The Function verifies the account and checks current group access. Active members can use the group feed. Former members use a feed scoped to their authorized rows. Personal and standalone feeds are separate per account. Removing a standalone participant emits an invalidation to their previous feed without the new date. The client reads current rows through existing Security Rules. Clients cannot read or write raw events.
+
+Each event contains the collection, row ID, ledger date, audience keys and a Firestore server timestamp. Deploy the composite index on `feeds` and `committed` and the logging writers before enabling the client cache. No historical backfill is required. An initial server read time establishes the checkpoint. Requests page in ascending commit order with the event ID breaking ties. A full page resumes after the last returned pair. A completed refresh advances to the server read time preceding the query. Repeated IDs collapse before fetching rows. Replayed commands emit no duplicate event.
+
+The hourly `pruneLedgerChanges` job deletes up to ten batches of 500 events older than 91 days. A cursor older than 90 days triggers a refresh of saved ranges. Monitor the cleanup backlog if traffic exceeds this rate. Each mutation adds an event write and eventual cleanup. An unchanged group check reads the account and group and queries the event index. The recent window still incurs live reads.
 
 ## Updating balances
 

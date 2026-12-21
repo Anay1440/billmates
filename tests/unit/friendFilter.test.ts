@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildFriendDirectorySections,
   expenseInvolvesPair,
+  FRIEND_FILTER_OPTIONS,
   friendPairScopeIds,
   getFriendEmptyMessage,
   isFriendUnsettled,
@@ -51,18 +53,45 @@ describe("friendFilter", () => {
     });
   });
 
+  describe("FRIEND_FILTER_OPTIONS", () => {
+    it("lists friends, guests, and requests in order", () => {
+      expect(FRIEND_FILTER_OPTIONS.map((opt) => opt.id)).toEqual([
+        "friends",
+        "guests",
+        "requests",
+      ]);
+    });
+  });
+
   describe("getFriendEmptyMessage", () => {
     it("returns a search message when a query is active", () => {
-      expect(getFriendEmptyMessage("friends", true)).toBe("No friends or guests match your search.");
-      expect(getFriendEmptyMessage("guests", true)).toBe("No friends or guests match your search.");
+      expect(getFriendEmptyMessage("friends", true)).toBe("No friends match your search.");
+      expect(getFriendEmptyMessage("guests", true)).toBe("No guests match your search.");
       expect(getFriendEmptyMessage("requests", true)).toBe("No requests match your search.");
     });
 
     it("returns filter-specific messages without a query", () => {
       expect(getFriendEmptyMessage("friends", false)).toContain("No friends yet.");
-      expect(getFriendEmptyMessage("unsettled", false)).toBe("You are settled up with everyone.");
       expect(getFriendEmptyMessage("guests", false)).toBe("No guests yet.");
       expect(getFriendEmptyMessage("requests", false)).toBe("No pending friend requests.");
+    });
+  });
+
+  describe("buildFriendDirectorySections", () => {
+    it("separates unsettled and settled items sorted alphabetically by label", () => {
+      const items = [
+        { name: "Zoe", unsettled: false },
+        { name: "Dev", unsettled: true },
+        { name: "Asha", unsettled: false },
+        { name: "Ben", unsettled: true },
+      ];
+      const sections = buildFriendDirectorySections(
+        items,
+        (item) => item.unsettled,
+        (item) => item.name,
+      );
+      expect(sections.unsettled.map((item) => item.name)).toEqual(["Ben", "Dev"]);
+      expect(sections.settled.map((item) => item.name)).toEqual(["Asha", "Zoe"]);
     });
   });
 

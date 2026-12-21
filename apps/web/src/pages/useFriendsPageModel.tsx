@@ -18,6 +18,7 @@ import { formatFirebaseError, useAuth } from "../context/AuthContext";
 import { getServices } from "../firebase";
 import { computeFriendBalances } from "../utils/friendBalances";
 import {
+  buildFriendDirectorySections,
   FRIEND_FILTER_OPTIONS,
   isFriendUnsettled,
   matchesFriendQuery,
@@ -251,27 +252,41 @@ export function useFriendsPageModel({
   }
 
   const filteredFriends =
-    friendFilter === "friends" || friendFilter === "unsettled"
+    friendFilter === "friends"
       ? acceptedFriends.filter((f) => {
           const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
-          if (!matchesFriendQuery(other, friendSearch)) return false;
-          if (friendFilter === "unsettled" && !isFriendUnsettled(getFriendBalances(other.uid))) {
-            return false;
-          }
-          return true;
+          return matchesFriendQuery(other, friendSearch);
         })
       : [];
 
   const filteredGuests =
-    friendFilter === "guests" || friendFilter === "unsettled"
-      ? unclaimedGuests.filter((g) => {
-          if (!matchesFriendQuery({ displayName: g.displayName }, friendSearch)) return false;
-          if (friendFilter === "unsettled" && !isFriendUnsettled(getFriendBalances(g.guestId))) {
-            return false;
-          }
-          return true;
-        })
+    friendFilter === "guests"
+      ? unclaimedGuests.filter((g) =>
+          matchesFriendQuery({ displayName: g.displayName }, friendSearch),
+        )
       : [];
+
+  const sectionsReady = !balancesLoading && !balancesError;
+  const friendSections =
+    friendFilter === "friends" && sectionsReady
+      ? buildFriendDirectorySections(
+          filteredFriends,
+          (f) => {
+            const other = f.senderUid === account.uid ? f.recipientProfile : f.senderProfile;
+            return isFriendUnsettled(getFriendBalances(other.uid));
+          },
+          (f) => (f.senderUid === account.uid ? f.recipientProfile : f.senderProfile).displayName,
+        )
+      : null;
+
+  const guestSections =
+    friendFilter === "guests" && sectionsReady
+      ? buildFriendDirectorySections(
+          filteredGuests,
+          (g) => isFriendUnsettled(getFriendBalances(g.guestId)),
+          (g) => g.displayName,
+        )
+      : null;
 
   const filteredIncomingRequests =
     friendFilter === "requests"
@@ -367,6 +382,8 @@ export function useFriendsPageModel({
     acceptedFriends,
     filteredFriends,
     filteredGuests,
+    friendSections,
+    guestSections,
     filteredIncomingRequests,
     filteredOutgoingRequests,
     selectedFriendship,

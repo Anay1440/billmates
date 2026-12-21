@@ -43,13 +43,16 @@ test("Home details link to my outstanding group balance", async ({ page }) => {
   }
 
   await addExpense("Dinner", "19", false);
-  await checkAmount(group.getByText(/Dev owes Priya/), "₹150", "positive");
+  await checkAmount(group.getByText(/Dev owes Priya/), "₹150", "negative");
+  await group.getByRole("button", { name: "Balances" }).click();
+  await checkAmount(group.getByText(/Is owed ₹150/), "₹150", "positive");
+  await checkAmount(group.getByText(/Owes ₹150/), "₹150", "negative");
   await page.getByRole("link", { name: "All groups" }).click();
   await expect(link).toContainText("Settled");
   await link.click();
   const breakfast = savedExpense(page);
   await addExpense("Breakfast", "08", true);
-  await seedOldHistory(await breakfast);
+  const previous = await seedOldHistory(await breakfast);
   await page.getByRole("link", { name: "All groups" }).click();
   await expect(link).toContainText("You owe ₹100");
   await expect(link).not.toContainText("members");
@@ -77,7 +80,7 @@ test("Home details link to my outstanding group balance", async ({ page }) => {
   await link.press("Enter");
   await expect(group).toBeVisible();
   await expect(group.getByText("Breakfast", { exact: true })).toBeVisible();
-  await checkOlderHistory(page);
+  await checkOlderHistory(page, previous);
 });
 
 test("Groups directory lists unsettled groups before settled ones and searches by name", async ({
@@ -109,10 +112,10 @@ test("Groups directory lists unsettled groups before settled ones and searches b
 
   const list = page.getByRole("navigation", { name: "Group list" });
   await expect(list.getByRole("link")).toHaveText([/Personal/, /Goa trip/, /Settled Stay/]);
-  await expect(page.getByRole("heading", { name: "Unsettled", level: 2, exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Settled", level: 2, exact: true })).toBeVisible();
-  const unsettled = page.getByRole("region", { name: "Unsettled", exact: true });
-  const settled = page.getByRole("region", { name: "Settled", exact: true });
+  await expect(page.getByRole("heading", { name: "Unsettled (1)", level: 2, exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Settled (1)", level: 2, exact: true })).toBeVisible();
+  const unsettled = page.getByRole("region", { name: "Unsettled (1)", exact: true });
+  const settled = page.getByRole("region", { name: "Settled (1)", exact: true });
   await expect(unsettled.getByRole("link", { name: /Goa trip/ })).toBeVisible();
   await expect(unsettled.getByRole("link", { name: /Settled Stay/ })).toHaveCount(0);
   await expect(settled.getByRole("link", { name: /Settled Stay/ })).toBeVisible();
@@ -121,7 +124,7 @@ test("Groups directory lists unsettled groups before settled ones and searches b
   const search = page.getByRole("searchbox", { name: "Search groups" });
   await search.fill("goa");
   await expect(list.getByRole("link")).toHaveText([/Goa trip/]);
-  await expect(page.getByRole("heading", { name: "Settled", level: 2, exact: true })).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: /^Settled/, level: 2 })).toHaveCount(0);
   await search.fill("zzz");
   await expect(page.getByText("No groups match your search.")).toBeVisible();
   await page.getByRole("button", { name: "Clear search" }).click();
@@ -145,7 +148,7 @@ test("Home opens the accepted friend's standalone ledger", async ({ page, browse
     await peer.close();
   }
   await page.goto("/app/friends");
-  await page.getByRole("button", { name: "Requests", exact: true }).click();
+  await page.getByRole("button", { name: /^Requests(?: \d+)?$/ }).click();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(page.getByText("No pending friend requests.")).toBeVisible();
   await page.getByRole("button", { name: "Friends", exact: true }).click();

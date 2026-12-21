@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { notifyRepaymentChange } from "../common/ledgerNotifications";
 import { runNotifyingTransaction } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
@@ -103,10 +104,14 @@ export async function executeEditSettlement(args: {
 
     const nextAmountMinor = input.amountMinor ?? settlement.amountMinor;
     const nextNote = input.note === undefined ? settlement.note : input.note || null;
+    if ((settlement.version ?? 1) !== input.expectedVersion) {
+      throw new HttpsError("failed-precondition", "This repayment changed. Reopen it to review the latest amount.");
+    }
     const nowIso = new Date().toISOString();
 
     const updatedSettlement = settlementSchema.parse({
       ...settlement,
+      version: input.expectedVersion + 1,
       amountMinor: nextAmountMinor,
       note: nextNote,
       updatedAt: nowIso,
@@ -143,7 +148,9 @@ export async function executeEditSettlement(args: {
       });
     }
 
+    logLedgerChange(tx, updatedSettlement);
     tx.update(settlementRef, {
+      version: input.expectedVersion + 1,
       amountMinor: nextAmountMinor,
       note: nextNote,
       updatedAt: nowIso,

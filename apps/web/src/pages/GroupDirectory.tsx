@@ -67,7 +67,7 @@ export function GroupDirectory({
           id={headingId}
           className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--bm-text-muted)]"
         >
-          {title}
+          {title} ({rows.length})
         </h2>
         <div className="bm-directory">{rows.map(renderRow)}</div>
       </section>

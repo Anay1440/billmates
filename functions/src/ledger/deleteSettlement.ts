@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { notifyRepaymentChange } from "../common/ledgerNotifications";
 import { runNotifyingTransaction } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
@@ -98,6 +99,9 @@ export async function executeDeleteSettlement(args: {
       ]);
     }
 
+    if ((settlement.version ?? 1) !== input.expectedVersion) {
+      throw new HttpsError("failed-precondition", "This repayment changed. Reopen it to review the latest amount.");
+    }
     const nowIso = new Date().toISOString();
     await notifyRepaymentChange({
       notify, action: "delete", settlement, peopleByPersonId, actorUid: args.actorUid, nowIso,
@@ -126,13 +130,16 @@ export async function executeDeleteSettlement(args: {
 
     const deletedSettlement = settlementSchema.parse({
       ...settlement,
+      version: input.expectedVersion + 1,
       status: "deleted",
       deletedAt: nowIso,
       deletedBy: args.actorUid,
       updatedAt: nowIso,
     });
 
+    logLedgerChange(tx, deletedSettlement);
     tx.update(settlementRef, {
+      version: input.expectedVersion + 1,
       status: "deleted",
       deletedAt: nowIso,
       deletedBy: args.actorUid,

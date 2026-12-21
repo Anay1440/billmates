@@ -2,7 +2,6 @@ import { formatMinorUnits } from "@billmates/core";
 import { FileSpreadsheet } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { balanceColor } from "../common/BalanceText";
-import { useAppShell } from "./AppShell";
 import { Spinner } from "../common/ActionButton";
 import { FORMAT_LABELS } from "./GroupMigrationModalShared";
 import { ImportSetup } from "./ImportSetup";
@@ -10,8 +9,6 @@ import type { GroupMigrationModalModel } from "./useGroupMigrationModalModel";
 
 export function ImportPreview({ model }: { model: GroupMigrationModalModel }) {
   const { group, isActiveMember, preview, busy, reviewing, editSetup, fileName, handleCommitImport } = model;
-  const { account } = useAppShell();
-  const viewerIds = new Set([account.uid, ...account.claimedGuestIds]);
   const [visible, setVisible] = useState({
     held: true,
     invalid: true,
@@ -69,7 +66,7 @@ export function ImportPreview({ model }: { model: GroupMigrationModalModel }) {
                       className="rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1 text-xs"
                     >
                       {b.displayName}:{" "}
-                      <strong className={balanceColor(b.netMinor < 0 && viewerIds.has(b.personId))}>
+                      <strong className={balanceColor(b.netMinor < 0)}>
                         {b.netMinor > 0 ? "+" : "-"}
                         {formatMinorUnits(Math.abs(b.netMinor), b.currency)}
                       </strong>

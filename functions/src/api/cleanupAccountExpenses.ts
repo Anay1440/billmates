@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { db, getReceiptBucket } from "../admin";
 import {
   DELETED_DISPLAY_NAME,
@@ -70,7 +71,9 @@ export async function cleanupAccountExpenses({
         })
       : [];
 
-    await expDoc.ref.update({
+    const batch = db.batch();
+    logLedgerChange(batch, expDoc.data());
+    batch.update(expDoc.ref, {
       participants: remapParticipants(exp.participants, uid, anonId),
       participantIds: remapIdList(exp.participantIds, uid, anonId),
       ...(exp.scopeType === "standalone"
@@ -86,6 +89,7 @@ export async function cleanupAccountExpenses({
       authorizedUids: filterAuthorizedWithoutUid(exp.authorizedUids, anonId, uid),
       updatedAt: nowIso,
     });
+    await batch.commit();
     anonymizedSharedRecords += 1;
 
     const [revsSnap, commentsSnap, attachmentsSnap] = await Promise.all([

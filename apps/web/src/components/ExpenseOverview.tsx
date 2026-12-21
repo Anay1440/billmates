@@ -8,8 +8,6 @@ import { UserAvatar } from "../common/UserAvatar";
 export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
   const {
     expense,
-    accountUid,
-    claimedGuestIds,
     onClose,
     onEdit,
     profileId,
@@ -65,7 +63,6 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
                 const display =
                   expense.participants.find((p) => p.personId === alloc.personId)?.displayName ??
                   alloc.personId;
-                const isSelf = alloc.personId === accountUid || claimedGuestIds.includes(alloc.personId);
                 return (
                   <li key={alloc.personId} className="flex items-center justify-between py-2">
                     <span className="font-medium">{personLabelCapital(alloc.personId, display)}</span>
@@ -73,7 +70,7 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
                       className={`text-xs font-semibold ${
                         alloc.netMinor === 0
                           ? "text-[var(--bm-text-muted)]"
-                          : balanceColor(isSelf && alloc.netMinor < 0)
+                          : balanceColor(alloc.netMinor < 0)
                       }`}
                     >
                       {alloc.netMinor > 0

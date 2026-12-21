@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { activeImportSources } from "./activeImportSources";
 import { buildImportRecord } from "./importRowRecords";
 import {
@@ -117,6 +118,7 @@ export async function applyImportBatch(
         : after,
     });
     writes.push(() => {
+      logLedgerChange(tx, after);
       tx.set(ref, after);
       tx.set(ref.collection("revisions").doc(revision.revisionId), revision);
     });
@@ -143,14 +145,15 @@ export async function applyImportBatch(
       if (row.kind === "repayment") {
         const s = settlementSchema.parse(data);
         add(s.currency, computeSettlementDeltas(s));
-        writes.push(() =>
+        writes.push(() => {
+          logLedgerChange(tx, s);
           tx.update(ref, {
             status: "deleted",
             deletedAt: nowIso,
             deletedBy: actorUid,
             updatedAt: nowIso,
-          }),
-        );
+          });
+        });
       } else {
         const e = expenseSchema.parse(data);
         add(e.currency, deltasFromExpenseRecord(e));
@@ -190,7 +193,10 @@ export async function applyImportBatch(
       });
       if (record.kind === "repayment") {
         add(record.settlement.currency, record.deltas);
-        writes.push(() => tx.set(ref, record.settlement));
+        writes.push(() => {
+          logLedgerChange(tx, record.settlement);
+          tx.set(ref, record.settlement);
+        });
       } else {
         saveExpense(ref, record.expense);
         add(record.expense.currency, record.deltas);

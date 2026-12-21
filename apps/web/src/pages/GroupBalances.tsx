@@ -84,7 +84,7 @@ export function GroupBalances({ model }: { model: GroupsPageModel }) {
                         {isSelf ? "You" : shortName(person.displayName)}
                       </span>
                       <span className="text-right text-xs font-semibold">
-                        <BalanceText balance={formatted} isSelf={isSelf} />
+                        <BalanceText balance={formatted} />
                       </span>
                     </li>
                   );

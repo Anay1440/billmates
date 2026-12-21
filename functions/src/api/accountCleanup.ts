@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { canonicalPairKey, normalizeUsername } from "@billmates/core";
 import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, db } from "../admin";
@@ -48,7 +49,9 @@ export async function cleanupDeletedAccount(
     if (seenSettlements.has(sDoc.id)) continue;
     seenSettlements.add(sDoc.id);
     const s = sDoc.data() as Record<string, unknown>;
-    await sDoc.ref.update({
+    const batch = db.batch();
+    logLedgerChange(batch, sDoc.data());
+    batch.update(sDoc.ref, {
       ...(s.scopeType === "standalone"
         ? {
             scopeId:
@@ -69,6 +72,7 @@ export async function cleanupDeletedAccount(
       authorizedUids: filterAuthorizedWithoutUid(s.authorizedUids, anonId, uid),
       updatedAt: nowIso,
     });
+    await batch.commit();
     anonymizedSharedRecords += 1;
   }
 

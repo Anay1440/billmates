@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import type { CreateExpenseInput } from "@billmates/schemas";
 import {
   BUILT_IN_CATEGORIES,
@@ -241,6 +242,7 @@ export async function createExpenseInTx(options: CreateExpenseTxOptions): Promis
     });
   }
 
+  logLedgerChange(tx, expense);
   tx.set(expenseRef, expense);
   tx.set(expenseRef.collection("revisions").doc("rev_1"), revision);
   if (groupRef) {

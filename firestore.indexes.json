@@ -1,6 +1,14 @@
 {
   "indexes": [
     {
+      "collectionGroup": "ledgerChanges",
+      "queryScope": "COLLECTION",
+      "fields": [
+        { "fieldPath": "feeds", "arrayConfig": "CONTAINS" },
+        { "fieldPath": "committed", "order": "ASCENDING" }
+      ]
+    },
+    {
       "collectionGroup": "expenses",
       "queryScope": "COLLECTION",
       "fields": [

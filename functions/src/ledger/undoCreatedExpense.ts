@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { computeLedgerTransitionDeltas } from "@billmates/core";
 import type { ExpenseRecord } from "@billmates/schemas";
 import { expenseRevisionSchema, expenseSchema } from "@billmates/schemas";
@@ -127,6 +128,7 @@ export async function undoCreatedExpense({
       })),
     },
   });
+  logLedgerChange(tx, deletedExpense);
   tx.set(expenseRef, deletedExpense);
   tx.set(expenseRef.collection("revisions").doc(revId), rev);
 }

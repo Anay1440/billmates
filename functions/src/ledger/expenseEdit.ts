@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { notifyExpenseChange } from "../common/ledgerNotifications";
 import { runNotifyingTransaction } from "../common/notify";
 import { standaloneAccess } from "../common/standalonePeople";
@@ -223,6 +224,7 @@ export async function executeEditExpense(args: {
       notify, action: "edit", expense: updatedExpense, activeMemberUids, actorUid: args.actorUid, actorName, nowIso,
     });
     for (const write of deferredWrites) write();
+    logLedgerChange(tx, updatedExpense, existing.authorizedUids);
     tx.set(expenseRef, updatedExpense);
     tx.set(expenseRef.collection("revisions").doc(revisionId), revision);
     if (existing.groupId) {

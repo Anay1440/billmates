@@ -1,48 +1,15 @@
-import {
-  expenseSchema,
-  settlementSchema,
-  type ExpenseRecord,
-  type SettlementRecord,
-} from "@billmates/schemas";
-import {
-  collection,
-  onSnapshot,
-  type QueryDocumentSnapshot,
-} from "firebase/firestore";
+import type { ExpenseRecord, LedgerCursor, SettlementRecord } from "@billmates/schemas";
 import { useEffect, useRef, useState } from "react";
-import { getServices } from "../firebase";
 import { useOffline } from "../offline/OfflineContext";
 import { loadUserSnapshot } from "../offline/db";
-import { expenseInvolvesPair } from "../utils/friendFilter";
-import { loadedDateRange, twoWeekWindow, type DateWindow } from "./dateWindow";
-import { drainQueryPages } from "./drainQueryPages";
-import {
-  getCachedHistory,
-  setCachedHistory,
-} from "./ledgerHistoryCache";
-import {
-  createFilterFetchState,
-  loadMoreDateFilterPeriod,
-  runDateFilterFetch,
-} from "./ledgerFilterFetch";
-import {
-  LEDGER_PAGE_SIZE,
-  ledgerQuery,
-  ledgerStreams,
-  type LedgerTarget,
-} from "./ledgerQuery";
-import {
-  applyLiveWindowSnapshot,
-  createLiveWindowState,
-  dedupeRecords,
-  replaceInWindowState,
-} from "./liveWindowSync";
-
-type Entry = ExpenseRecord | SettlementRecord;
-const idOf = (row: Entry) =>
-  "expenseId" in row ? row.expenseId : row.settlementId;
-const dateOf = (row: Entry) =>
-  "expenseDate" in row ? row.expenseDate : row.settlementDate;
+import { subtractWindow, twoWeekWindow, type DateWindow } from "./dateWindow";
+import { createFilterFetchState, loadMoreDateFilterPeriod, runDateFilterFetch } from "./ledgerFilterFetch";
+import type { LedgerTarget } from "./ledgerQuery";
+import { dedupeRecords } from "./liveWindowSync";
+import { onLedgerCreate } from "./localLedgerWrites";
+import { joinHistory, uncovered, type NextEntry } from "./historyCoverage";
+import { historyStore, rowDate, rowKey, type Row } from "./historyStore";
+import { historySource, inRange, olderWindow } from "./historySource";
 
 export interface LedgerDateFilter {
   dateFrom: string;
@@ -50,341 +17,269 @@ export interface LedgerDateFilter {
 }
 
 const empty = {
-  expenses: [] as ExpenseRecord[],
-  settlements: [] as SettlementRecord[],
-  loading: true,
-  loadingMore: false,
-  loadError: false,
-  period: null as DateWindow | null,
-  canLoadMore: true,
-  truncated: false,
-  offlineFilterGap: false,
-  isDateFiltered: false,
+  expenses: [] as ExpenseRecord[], settlements: [] as SettlementRecord[],
+  loading: true, loadingMore: false, loadError: false,
+  period: null as DateWindow | null, canLoadMore: true,
+  truncated: false, offlineFilterGap: false, isDateFiltered: false,
+  cacheError: false, refreshingHistory: false, hasEarlierRanges: false,
 };
 
-export function useLedgerHistory(
-  uid: string,
-  target: LedgerTarget | null,
-  dateFilter?: LedgerDateFilter,
-) {
-  const { isOnline, recordSnapshot } = useOffline();
+export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateFilter?: LedgerDateFilter) {
+  const { isOnline, syncNow } = useOffline();
   const targetKey = JSON.stringify(target);
   const dateFrom = dateFilter?.dateFrom ?? "";
   const dateTo = dateFilter?.dateTo ?? "";
-  const filterKey = JSON.stringify([dateFrom, dateTo]);
-  const [view, setView] = useState(empty);
-  const [attempt, setAttempt] = useState(0);
-  const filterRef = useRef({ dateFrom, dateTo, isOnline });
-  filterRef.current = { dateFrom, dateTo, isOnline };
+  const key = JSON.stringify([uid, targetKey]);
+  const [snapshot, setView] = useState({ ...empty, key });
+  const view = key === snapshot.key ? snapshot : empty;
+  const [attempt, retry] = useState(0);
+  const filterRef = useRef({ dateFrom, dateTo });
+  filterRef.current = { dateFrom, dateTo };
   const actions = useRef<{
     load: () => Promise<void>;
-    replace: (row: Entry) => void;
-    applyFilter: (nextFrom: string, nextTo: string, online: boolean) => void;
+    replace: (row: Row) => void;
+    apply: () => void;
   } | null>(null);
 
   useEffect(() => {
     const ledger: LedgerTarget | null = JSON.parse(targetKey);
     if (!ledger) {
-      setView(empty);
+      setView({ ...empty, key });
       return;
     }
-    const cached = getCachedHistory<Entry>(uid, targetKey);
-    const opened = cached ? cached.anchor : new Date();
-    const initialWindow = twoWeekWindow(opened, 0);
-    const filter = createFilterFetchState<Entry>();
-    let periods = cached ? cached.periods : 0;
-    let hasSessionCache = Boolean(cached);
     let closed = false;
-    let busy = false;
     let failed = false;
-    let truncated = cached ? cached.truncated : false;
-
-    const { db } = getServices();
-    const mine = new Set(ledger.kind === "friend" ? ledger.mine : []);
-    const theirs = new Set(ledger.kind === "friend" ? ledger.theirs : []);
-    const streams = ledgerStreams(ledger).map((stream, index) => {
-      const streamKey = String(index);
-      const saved = cached?.streams[streamKey];
-      const base = createLiveWindowState<Entry>();
-      if (saved) {
-        base.live = [...saved.live];
-        base.overflow = [...saved.overflow];
-        base.older = [...saved.older];
-      }
-      return {
-        stream,
-        streamKey,
-        source: collection(db, stream.name),
-        cacheKey:
-          ledger.kind === "friend"
-            ? null
-            : "group_" + stream.name + "_" + ledger.gid,
-        ...base,
-      };
-    });
-
-    function saveSessionCache() {
-      const streamMap: Record<string, { live: Entry[]; overflow: Entry[]; older: Entry[] }> = {};
-      for (const s of streams) {
-        streamMap[s.streamKey] = {
-          live: [...s.live],
-          overflow: [...s.overflow],
-          older: [...s.older],
-        };
-      }
-      setCachedHistory(uid, targetKey, {
-        anchor: opened,
-        periods,
-        streams: streamMap,
-        truncated,
-      });
-    }
-
-    function parseDocs(
-      docs: QueryDocumentSnapshot[],
-      state: (typeof streams)[number],
-    ) {
-      const rows: Entry[] = [];
-      for (const doc of docs) {
-        if (state.stream.name === "expenses") {
-          const row = expenseSchema.safeParse(doc.data()).data;
-          if (
-            row &&
-            (ledger?.kind !== "friend" ||
-              expenseInvolvesPair(row, mine, theirs))
-          )
-            rows.push(row);
-        } else {
-          const row = settlementSchema.safeParse(doc.data()).data;
-          if (row) rows.push(row);
-        }
-      }
-      return rows;
-    }
-
-    const normalRange = () => loadedDateRange(opened, periods);
+    const isClosed = () => closed || failed;
+    const store = historyStore(uid, targetKey);
+    const source = historySource(uid, ledger, isClosed);
+    const live = twoWeekWindow(new Date());
+    const filter = createFilterFetchState<Row>();
+    let range = live;
+    let extra: DateWindow[] = [];
+    let rows: Row[] = [];
+    let cursor: LedgerCursor | null = null;
+    let next: NextEntry | null | undefined;
+    let previous: DateWindow[] = [];
+    let current: Row[] | undefined;
+    let stop: (() => void) | undefined;
+    let hydrated = false;
+    let ready = false;
+    let refreshing = isOnline;
+    let cacheError = false;
+    let busy = false;
+    let truncated = false;
 
     function publish() {
       if (closed) return;
-      const isDateFiltered = Boolean(
-        filterRef.current.dateFrom || filterRef.current.dateTo,
-      );
-      const expenses = new Map<string, ExpenseRecord>();
-      const settlements = new Map<string, SettlementRecord>();
-      for (const row of filter.rows) {
-        if ("expenseId" in row) expenses.set(row.expenseId, row);
-        else settlements.set(row.settlementId, row);
-      }
-      for (const bucket of ["older", "overflow", "live"] as const) {
-        for (const state of streams) {
-          for (const row of state[bucket]) {
-            if ("expenseId" in row) expenses.set(row.expenseId, row);
-            else settlements.set(row.settlementId, row);
-          }
-        }
-      }
-      const baseLoading = !failed && !hasSessionCache && streams.some((s) => !s.ready);
+      const filtered = !!(filterRef.current.dateFrom || filterRef.current.dateTo);
+      const period = filtered && filter.displayRange ? filter.displayRange : range;
+      const visible = rows.filter(row => inRange(rowDate(row), period) ||
+        (!filtered && previous.some(r => inRange(rowDate(row), r))));
+      const entries = filtered ? dedupeRecords([...filter.rows, ...visible], rowKey) : visible;
       setView({
-        expenses: [...expenses.values()],
-        settlements: [...settlements.values()],
-        loading: isDateFiltered
-          ? filter.busy || (baseLoading && !filter.loaded)
-          : baseLoading,
+        key, hasEarlierRanges: !filtered && !!previous.length, expenses: entries.filter(row => "expenseId" in row),
+        settlements: entries.filter(row => "settlementId" in row),
+        loading: !failed && ((!hydrated && !ready && isOnline) || (filter.busy && !filter.loaded)),
         loadingMore: busy || filter.busy,
         loadError: failed || filter.failed,
-        period:
-          isDateFiltered && filter.displayRange
-            ? filter.displayRange
-            : normalRange(),
-        canLoadMore: isDateFiltered ? filter.canLoadMore : true,
-        truncated: truncated || filter.truncated,
-        offlineFilterGap: isDateFiltered && filter.offlineGap,
-        isDateFiltered,
+        period, canLoadMore: filtered ? filter.canLoadMore : next !== null && (next !== undefined || !isOnline),
+        truncated: truncated || filter.truncated, offlineFilterGap: filter.offlineGap,
+        isDateFiltered: filtered, cacheError, refreshingHistory: isOnline && !failed && (refreshing || !ready) && hydrated,
       });
     }
 
-    async function fetchWindow(window: DateWindow, isCancelled: () => boolean) {
-      return Promise.all(
-        streams.map(async (state) => {
-          const drained = await drainQueryPages(
-            (cursor) =>
-              ledgerQuery(state.source, uid, state.stream, window, cursor),
-            LEDGER_PAGE_SIZE,
-            null,
-            isCancelled,
-          );
-          return {
-            state,
-            rows: parseDocs(drained.docs, state),
-            truncated: drained.truncated,
-          };
-        }),
-      );
-    }
-
-    async function fetchCombined(range: DateWindow, isCancelled: () => boolean) {
-      const pages = await fetchWindow(range, isCancelled);
-      return {
-        rows: pages.flatMap((page) => page.rows),
-        truncated: pages.some((page) => page.truncated),
-      };
-    }
-
-    const applyFilter = (nextFrom: string, nextTo: string, online: boolean) =>
-      runDateFilterFetch({
-        state: filter,
-        dateFrom: nextFrom,
-        dateTo: nextTo,
-        online,
-        normalRange: normalRange(),
-        idOf,
-        isClosed: () => closed,
-        fetchRange: fetchCombined,
-        onPublish: publish,
+    function save() {
+      if (closed || refreshing || !ready || !cursor || next === undefined || truncated || failed) return;
+      return store.save({ range, previous, extra, cursor, next }, rows).catch(() => {
+        cacheError = true;
+        publish();
       });
+    }
 
-    const subscriptions = streams.map((state) => {
-      const { source, stream, cacheKey } = state;
-      if (cacheKey && !hasSessionCache) {
-        void loadUserSnapshot<Entry[]>(uid, cacheKey)
-          .then((saved) => {
-            if (!saved || closed || state.ready) return;
-            state.live = saved.data.filter(
-              (row) =>
-                dateOf(row) >= initialWindow.since &&
-                dateOf(row) < initialWindow.until,
-            );
-            publish();
-          })
-          .catch(() => undefined);
+    function fail(error?: unknown) {
+      if (closed) return;
+      failed = true;
+      refreshing = false;
+      if (String((error as { code?: string })?.code).endsWith("permission-denied")) {
+        stop?.();
+        current = undefined;
+        rows = [];
+        filter.rows = [];
+        void store.clear().catch(() => undefined);
       }
-      return onSnapshot(
-        ledgerQuery(source, uid, stream, initialWindow),
-        { includeMetadataChanges: true },
-        (snapshot) => {
-          if (closed) return;
-          if (snapshot.metadata.fromCache) {
-            if (!state.ready && !cacheKey && !snapshot.empty) {
-              state.live = parseDocs(snapshot.docs, state);
-              publish();
-            }
-            return;
-          }
-          applyLiveWindowSnapshot({
-            snapshot,
-            state,
-            pageSize: LEDGER_PAGE_SIZE,
-            idOf,
-            parseDocs: (docs) => parseDocs(docs, state),
-            buildDrainQuery: (cursor) =>
-              ledgerQuery(source, uid, stream, initialWindow, cursor),
-            isClosed: () => closed,
-            onTruncated: () => {
-              truncated = true;
-            },
-            onUpdate: () => {
-              hasSessionCache = true;
-              saveSessionCache();
-              publish();
-              if (cacheKey) {
-                void recordSnapshot(
-                  cacheKey,
-                  dedupeRecords([...state.live, ...state.overflow], idOf),
-                );
-              }
-            },
-            onError: () => {
-              failed = true;
-              publish();
-            },
-          });
-        },
-        () => {
-          state.ready = false;
-          failed = true;
-          publish();
-        },
-      );
+      publish();
+    }
+
+    async function fetchRange(window: DateWindow, cancelled: () => boolean, complete = false) {
+      const missing = uncovered(window, [...previous, ...extra]);
+      const result = rows.filter(row => inRange(rowDate(row), window));
+      for (const part of missing) {
+        const page = await source.fetchRange(part, cancelled, complete);
+        if (cancelled()) break;
+        result.push(...page.rows);
+        if (page.truncated) return { rows: result, truncated: true };
+        rows = dedupeRecords([...rows, ...page.rows], rowKey);
+        extra = [...extra, part];
+        if (!busy) save();
+      }
+      return { rows: result, truncated: false };
+    }
+    const options = () => ({
+      state: filter, ...filterRef.current, online: isOnline && !refreshing,
+      normalRange: range, idOf: rowKey, isClosed, fetchRange, onPublish: publish,
     });
+    const apply = () => {
+      runDateFilterFetch(options());
+      if (filter.displayRange && filter.offlineGap) {
+        const missing = uncovered(filter.displayRange, [range, ...previous, ...extra]);
+        filter.offlineGap = missing.length > 0 && !refreshing;
+        publish();
+      }
+    };
+
+    async function start(target: LedgerTarget) {
+      const saved = await store.read().catch(() => store.read()).catch(() => {
+        cacheError = true;
+        return undefined;
+      });
+      if (closed) return;
+      if (saved) {
+        ({ range, previous, extra, cursor, next } = saved.meta);
+        rows = saved.rows;
+        hydrated = true;
+      } else if (target.kind !== "friend") {
+        const snapshots = await Promise.all(["expenses", "settlements"].map(name =>
+          loadUserSnapshot<Row[]>(uid, "group_" + name + "_" + target.gid).catch(() => null)));
+        if (closed) return;
+        rows = snapshots.flatMap(s => s?.data ?? []).filter(row =>
+          source.matches(row) && inRange(rowDate(row), live) &&
+          (target.kind !== "group" || target.active || row.authorizedUids.includes(uid)));
+        hydrated = rows.length > 0;
+      }
+      apply();
+      if (!isOnline) return;
+
+      // Start recent reads independently so a slow catch-up never blocks quick entry.
+      stop = source.listen(live, (latest, partial) => {
+        current = latest;
+        ready = true;
+        truncated = partial;
+        mergeLive();
+        save();
+        publish();
+      }, fail);
+      await refresh();
+    }
+
+    function mergeLive() {
+      if (!current) return;
+      rows = dedupeRecords([...rows.filter(row => !inRange(rowDate(row), live)), ...current], rowKey);
+    }
+
+    async function refresh(foreground = false) {
+      refreshing = true;
+      await syncNow().catch(() => undefined);
+      if (closed) return;
+      const feed = await source.changes(cursor);
+      if (isClosed()) return;
+      const boundary = range.until < live.since ? range.until : live.since;
+      const old = { since: range.since, until: boundary };
+      const covered = [old, ...previous, ...extra].filter(r => r.since < r.until);
+      if (feed.reset) {
+        const restored = rows.filter(row => inRange(rowDate(row), live));
+        for (const part of covered) {
+          restored.push(...(await source.fetchRange(part, isClosed, true)).rows);
+          if (closed) return;
+        }
+        rows = restored;
+      } else {
+        rows = await source.reconcile(rows, covered, feed.latest);
+        if (foreground && ready && feed.latest.size) current = await source.refreshOverflow(live, feed.latest);
+      }
+      if (isClosed()) return;
+      const gap = range.until < live.since;
+      if (gap) previous = [range, ...previous];
+      range = gap ? live : { since: range.since < live.since ? range.since : live.since, until: live.until };
+      if (gap || feed.reset || next === undefined || (next && feed.latest.has(next.key)) ||
+          [...feed.latest.values()].some(c => !c.date || c.date < range.since)) {
+        ({ range, previous, next } = await joinHistory(range, previous, source.lookAhead));
+      }
+      extra = extra.flatMap(r => subtractWindow(r, range));
+      if (isClosed()) return;
+      cursor = feed.cursor;
+      refreshing = false;
+      mergeLive();
+      save();
+      filter.rows = [];
+      apply();
+    }
 
     actions.current = {
+      apply,
       async load() {
-        if (busy || filter.busy) return;
-        const { dateFrom: df, dateTo: dt, isOnline: online } = filterRef.current;
-        if (failed && streams.some((s) => !s.ready)) {
-          setAttempt((n) => n + 1);
-          return;
+        if (failed) return retry(n => n + 1);
+        if (busy || filter.busy || !isOnline || refreshing || !ready) return;
+        if (filter.displayRange) {
+          if (filter.failed) return apply();
+          return loadMoreDateFilterPeriod(options());
         }
-        if (df || dt) {
-          if (filter.failed) {
-            applyFilter(df, dt, online);
-            return;
-          }
-          await loadMoreDateFilterPeriod({
-            state: filter,
-            dateFrom: df,
-            dateTo: dt,
-            online,
-            normalRange: normalRange(),
-            idOf,
-            isClosed: () => closed,
-            fetchRange: fetchCombined,
-            onPublish: publish,
-          });
-          return;
-        }
-        if (!hasSessionCache && streams.some((s) => !s.ready)) return;
+        if (!next) return;
         busy = true;
-        failed = false;
         publish();
-        const next = periods + 1;
         try {
-          const pages = await fetchWindow(twoWeekWindow(opened, next), () => closed);
-          if (closed) return;
-          for (const page of pages) {
-            page.state.older = dedupeRecords([...page.state.older, ...page.rows], idOf);
-            if (page.truncated) truncated = true;
-          }
-          periods = next;
-          saveSessionCache();
-        } catch {
-          failed = true;
+          const window = olderWindow(range.since, next.date);
+          await fetchRange(window, isClosed, true);
+          if (isClosed()) return;
+          ({ range, previous, next } = await joinHistory(
+            { ...range, since: window.since }, previous, source.lookAhead,
+          ));
+          extra = extra.flatMap(r => subtractWindow(r, range));
+          await save();
+        } catch (error) {
+          fail(error);
         } finally {
           busy = false;
           publish();
         }
       },
       replace(row) {
-        const id = idOf(row);
-        filter.rows = filter.rows.map((prev) => (idOf(prev) === id ? row : prev));
-        for (const state of streams) replaceInWindowState(state, row, idOf);
-        saveSessionCache();
+        const keep = (item: Row) => rowKey(item) !== rowKey(row);
+        rows = rows.filter(keep);
+        filter.rows = filter.rows.filter(keep);
+        if (source.matches(row)) {
+          if ([range, ...previous, ...extra].some(r => inRange(rowDate(row), r))) rows.push(row);
+          if (rowDate(row) < range.since && (!next || rowDate(row) > next.date))
+            next = { date: rowDate(row), key: rowKey(row) };
+        }
+        save();
         publish();
       },
-      applyFilter,
     };
-
-    if (hasSessionCache) publish();
-    else setView(empty);
-
-    if (filterRef.current.dateFrom || filterRef.current.dateTo) {
-      applyFilter(filterRef.current.dateFrom, filterRef.current.dateTo, filterRef.current.isOnline);
-    }
+    const unsubscribe = onLedgerCreate(uid, row => {
+      if (!isClosed() && source.matches(row) && rowDate(row) < live.since)
+        actions.current?.replace(row);
+    });
+    void start(ledger).catch(fail);
+    const resume = () => {
+      if (document.visibilityState !== "visible" || !isOnline || busy || refreshing || filter.busy) return;
+      if (failed || twoWeekWindow(new Date()).since !== live.since) retry(n => n + 1);
+      else void refresh(true).catch(fail);
+    };
+    document.addEventListener("visibilitychange", resume);
     return () => {
       closed = true;
+      unsubscribe();
+      stop?.();
       actions.current = null;
-      subscriptions.forEach((stop) => stop());
+      document.removeEventListener("visibilitychange", resume);
     };
-  }, [uid, targetKey, recordSnapshot, attempt]);
+  }, [uid, targetKey, key, isOnline, syncNow, attempt]);
 
-  useEffect(() => {
-    actions.current?.applyFilter(dateFrom, dateTo, isOnline);
-  }, [filterKey, isOnline, targetKey, attempt]);
+  useEffect(() => { actions.current?.apply(); }, [dateFrom, dateTo]);
 
   return {
     ...view,
-    loading: view.loading && isOnline,
     loadMore: () => actions.current?.load(),
-    replaceEntry: (row: Entry) => actions.current?.replace(row),
+    replaceEntry: (row: Row) => actions.current?.replace(row),
   };
 }

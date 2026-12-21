@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { notifyExpenseChange } from "../common/ledgerNotifications";
 import type { Notify } from "../common/notify";
 import { loadStandalonePeople, standaloneAccess } from "../common/standalonePeople";
@@ -192,6 +193,7 @@ export async function undoExpenseEdit({
     notify, action: "undoEdit", expense: restored, activeMemberUids, actorUid: args.actorUid, actorName, nowIso,
   });
   for (const write of deferredWrites) write();
+  logLedgerChange(tx, restored, expense.authorizedUids);
   tx.set(expenseRef, restored);
   tx.set(expenseRef.collection("revisions").doc(revId), rev);
 }

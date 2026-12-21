@@ -1,6 +1,6 @@
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { expect, type Page, type Response } from "@playwright/test";
-import { doc, writeBatch } from "firebase/firestore";
+import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import type { ExpenseRecord } from "../../../packages/schemas/src";
 import { formatLoadedRange, loadedDateRange, twoWeekWindow } from "../../../apps/web/src/common/dateWindow";
 
@@ -91,6 +91,35 @@ export async function seedOldHistory(response: Response) {
         description: "Distant trip",
         expenseDate: new Date(distant.getTime() + 12 * 3600_000).toISOString(),
       });
+      // Emulate the transactional invalidation for the backdated fixture.
+      batch.set(doc(collection(db, "ledgerChanges")), {
+        feeds: [JSON.stringify([expense.groupId, expense.groupId ? null : expense.createdBy, false])],
+        removed: [], committed: serverTimestamp(), collection: "expenses", id: expenseId,
+        date: prevMid,
+      });
+      await batch.commit();
+    });
+    return expense;
+  } finally {
+    await env.cleanup();
+  }
+}
+
+async function correctPastDinner(expense: ExpenseRecord) {
+  const env = await initializeTestEnvironment({
+    projectId: "demo-billmates", firestore: { host: "127.0.0.1", port: 8080 },
+  });
+  try {
+    await env.withSecurityRulesDisabled(async ctx => {
+      const db = ctx.firestore();
+      const batch = writeBatch(db);
+      const id = expense.expenseId + "_past";
+      batch.update(doc(db, "expenses", id), { description: "Corrected dinner", version: 2 });
+      batch.set(doc(collection(db, "ledgerChanges")), {
+        feeds: [JSON.stringify([expense.groupId, null, false])],
+        removed: [], committed: serverTimestamp(), collection: "expenses", id,
+        date: twoWeekWindow(new Date(), 1).since,
+      });
       await batch.commit();
     });
   } finally {
@@ -98,7 +127,7 @@ export async function seedOldHistory(response: Response) {
   }
 }
 
-export async function checkOlderHistory(page: Page) {
+export async function checkOlderHistory(page: Page, expense?: ExpenseRecord) {
   const now = new Date();
   const older = page.getByRole("button", {
     name: "Load older",
@@ -124,13 +153,7 @@ export async function checkOlderHistory(page: Page) {
     page.getByText("Loaded " + formatLoadedRange(loadedDateRange(now, 1))),
   ).toBeVisible();
 
-  // Period 2 is empty; cumulative loaded range advances cleanly by 2 weeks.
-  await older.click();
-  await expect(
-    page.getByText("Loaded " + formatLoadedRange(loadedDateRange(now, 2))),
-  ).toBeVisible();
-  await expect(page.getByText("Further back")).toHaveCount(0);
-
+  // Skip the empty period without another click.
   // Period 3 reveals the older entry.
   await older.click();
   await expect(
@@ -145,6 +168,10 @@ export async function checkOlderHistory(page: Page) {
   await expect(
     page.getByText("Loaded " + formatLoadedRange(loadedDateRange(now, 3))),
   ).toBeVisible();
+  await expect(page.getByText("Further back")).toBeVisible();
+  await expect(busy).toHaveCount(26);
+
+  await page.reload();
   await expect(page.getByText("Further back")).toBeVisible();
   await expect(busy).toHaveCount(26);
 
@@ -184,4 +211,23 @@ export async function checkOlderHistory(page: Page) {
   await expect(page.getByText(/^No entries for /)).toHaveCount(0);
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(page.getByText("Further back")).toBeVisible();
+
+  await older.click();
+  await expect(page.getByText("Distant trip", { exact: true })).toBeVisible();
+  await expect(older).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText("Distant trip", { exact: true })).toBeVisible();
+  await expect(older).toHaveCount(0);
+  if (expense) {
+    await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+    await page.context().setOffline(true);
+    await page.reload();
+    await expect(page.getByText("Past dinner", { exact: true })).toBeVisible();
+    await expect(page.getByText("Distant trip", { exact: true })).toBeVisible();
+    await correctPastDinner(expense);
+    await page.context().setOffline(false);
+    await expect(page.getByText("Corrected dinner", { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Past dinner", { exact: true })).toHaveCount(0);
+    await expect(busy).toHaveCount(26);
+  }
 }

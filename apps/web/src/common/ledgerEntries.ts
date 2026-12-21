@@ -186,10 +186,20 @@ export function buildLedgerGroups(
     }
   }
 
+  // Parse each timestamp at most once even when many entries share a date.
+  const times = new Map<string, number>();
+  function time(value: string) {
+    let result = times.get(value);
+    if (result === undefined) {
+      result = parseTimestamp(value);
+      times.set(value, result);
+    }
+    return result;
+  }
   entries.sort((a, b) => {
-    const diff = parseTimestamp(b.date) - parseTimestamp(a.date);
+    const diff = time(b.date) - time(a.date);
     if (diff !== 0) return diff;
-    return parseTimestamp(b.createdAt) - parseTimestamp(a.createdAt);
+    return time(b.createdAt) - time(a.createdAt);
   });
 
   const groups: LedgerMonthGroup[] = [];

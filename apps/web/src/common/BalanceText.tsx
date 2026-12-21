@@ -4,10 +4,8 @@ import type { formatSignedMultiCurrency } from "./multiCurrency";
 
 export function BalanceText({
   balance,
-  isSelf = true,
 }: {
   balance: ReturnType<typeof formatSignedMultiCurrency>;
-  isSelf?: boolean;
 }) {
   if (!balance) return <>Settled</>;
   return (
@@ -15,15 +13,15 @@ export function BalanceText({
       {balance.parts.map(({ label, amount, tone }, index) => (
         <Fragment key={index}>
           {label}
-          <AmountText text={amount} owes={tone === "neutral" ? null : tone === "negative" && isSelf} />
+          <AmountText text={amount} owes={tone === "neutral" ? null : tone === "negative"} />
         </Fragment>
       ))}
     </>
   );
 }
 
-export function balanceColor(viewerOwes: boolean) {
-  return viewerOwes ? "text-[var(--bm-negative)]" : "text-[var(--bm-positive)]";
+export function balanceColor(owes: boolean) {
+  return owes ? "text-[var(--bm-negative)]" : "text-[var(--bm-positive)]";
 }
 
 /** Keep the operators between formatted currency amounts in the label color. */

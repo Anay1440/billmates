@@ -2,31 +2,55 @@ import { canonicalPairKey } from "@billmates/core";
 import type { ExpenseRecord } from "@billmates/schemas";
 import type { FriendCurrencyBalance } from "./friendBalances";
 
-export type FriendFilter = "friends" | "unsettled" | "guests" | "requests";
+export type FriendFilter = "friends" | "guests" | "requests";
 
 export const FRIEND_FILTER_OPTIONS: readonly { id: FriendFilter; label: string }[] = [
   { id: "friends", label: "Friends" },
-  { id: "unsettled", label: "Unsettled" },
   { id: "guests", label: "Guests" },
   { id: "requests", label: "Requests" },
 ];
 
 export function getFriendEmptyMessage(filter: FriendFilter, hasSearch: boolean): string {
   if (hasSearch) {
-    return filter === "requests"
-      ? "No requests match your search."
-      : "No friends or guests match your search.";
+    switch (filter) {
+      case "friends":
+        return "No friends match your search.";
+      case "guests":
+        return "No guests match your search.";
+      case "requests":
+        return "No requests match your search.";
+    }
   }
   switch (filter) {
     case "friends":
       return "No friends yet. Choose Add friend to send a request or share an invite.";
-    case "unsettled":
-      return "You are settled up with everyone.";
     case "guests":
       return "No guests yet.";
     case "requests":
       return "No pending friend requests.";
   }
+}
+
+export interface FriendDirectorySections<T> {
+  readonly unsettled: T[];
+  readonly settled: T[];
+}
+
+export function buildFriendDirectorySections<T>(
+  items: readonly T[],
+  isUnsettled: (item: T) => boolean,
+  getLabel: (item: T) => string,
+): FriendDirectorySections<T> {
+  const unsettled: T[] = [];
+  const settled: T[] = [];
+  for (const item of items) {
+    (isUnsettled(item) ? unsettled : settled).push(item);
+  }
+  const byLabel = (a: T, b: T) =>
+    getLabel(a).localeCompare(getLabel(b), undefined, { sensitivity: "base" });
+  unsettled.sort(byLabel);
+  settled.sort(byLabel);
+  return { unsettled, settled };
 }
 
 export function isFriendUnsettled(

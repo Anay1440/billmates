@@ -84,6 +84,7 @@ export function SettlementDetailModal({
     try {
       const result = await editSettlement({
         settlementId: settlement.settlementId,
+        expectedVersion: settlement.version ?? 1,
         amountMinor,
         note: nextNote,
         retryKey: editRetryKey,
@@ -104,6 +105,7 @@ export function SettlementDetailModal({
     try {
       const result = await deleteSettlement({
         settlementId: settlement.settlementId,
+        expectedVersion: settlement.version ?? 1,
         retryKey: deleteRetryKey,
       });
       onUpdated(result.receiptText, result.settlement);

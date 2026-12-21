@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { canonicalPairKey, computeSettlementDeltas, formatMinorUnits } from "@billmates/core";
 import {
   recordSettlementInputSchema,
@@ -173,6 +174,7 @@ export async function executeRecordSettlement(args: {
       updatedAt: nowIso,
     });
 
+    logLedgerChange(tx, settlement);
     tx.set(settlementRef, settlement);
     if (groupRef) {
       tx.update(groupRef, { updatedAt: nowIso });

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { useLedgerHistory } from "../common/useLedgerHistory";
 import { buildLedgerGroups, hasActiveLedgerFilters } from "../common/ledgerEntries";
 import { compactNames } from "../common/ledgerNames";
@@ -41,13 +42,13 @@ export function useGroupsPageModel(props: Parameters<typeof useGroupState>[0]) {
     onOpenExpense: setInspectedExpense,
     onOpenSettlement: setInspectedSettlement,
   });
-  const shortName = compactNames([
+  const shortName = useMemo(() => compactNames([
     ...members.map((m) => m.displayName),
     ...groupBalances.map((b) => b.displayName),
     ...pairBalances.flatMap((b) => [b.personLowName, b.personHighName]),
     ...expenses.flatMap((e) => [e.createdByName, ...e.participants.map((p) => p.displayName)]),
     ...groupSettlements.flatMap((s) => [s.fromName, s.toName]),
-  ]);
+  ]), [members, groupBalances, pairBalances, expenses, groupSettlements]);
   function closeSearch() {
     setSearch("");
     setSearchOpen(false);
@@ -60,8 +61,9 @@ export function useGroupsPageModel(props: Parameters<typeof useGroupState>[0]) {
     expenses.filter((e) => e.status === "deleted").length +
     groupSettlements.filter((s) => s.status === "deleted").length;
   const activeFilters = hasActiveLedgerFilters(ledgerFilters);
-  const ledger = buildLedgerGroups(expenses, groupSettlements, search, ledgerFilters, (id) =>
-    isMePerson(id, null),
+  const ledger = useMemo(
+    () => buildLedgerGroups(expenses, groupSettlements, search, ledgerFilters, id => isMePerson(id, null)),
+    [expenses, groupSettlements, search, ledgerFilters, account.uid, account.claimedGuestIds],
   );
   return {
     ...state,

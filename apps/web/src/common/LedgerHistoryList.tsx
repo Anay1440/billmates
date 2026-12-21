@@ -22,7 +22,7 @@ export function LedgerHistoryList({
   return (
     <div className="mt-2">
       {groups.map((monthGroup) => (
-        <div key={monthGroup.monthKey}>
+        <div key={monthGroup.monthKey} style={{ contentVisibility: "auto", containIntrinsicSize: "auto " + (40 + monthGroup.entries.length * 66) + "px" }}>
           <div className="mt-5 mb-1 flex items-center gap-2.5">
             <span aria-hidden="true" className="h-px w-3 shrink-0 bg-[var(--bm-border)]" />
             <h3 className="shrink-0 text-xs font-semibold uppercase tracking-wide text-[var(--bm-text-muted)]">

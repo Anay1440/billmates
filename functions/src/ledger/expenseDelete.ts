@@ -1,3 +1,4 @@
+import { logLedgerChange } from "../common/ledgerChanges";
 import { notifyExpenseChange } from "../common/ledgerNotifications";
 import { runNotifyingTransaction } from "../common/notify";
 import { loadStandalonePeople } from "../common/standalonePeople";
@@ -239,6 +240,7 @@ export async function executeDeleteExpense(args: {
       },
     });
 
+    logLedgerChange(tx, deletedExpense);
     tx.set(expenseRef, deletedExpense);
     tx.set(expenseRef.collection("revisions").doc(revisionId), revision);
     if (existing.groupId) {

@@ -10,6 +10,9 @@ export interface LedgerPagingProps {
   empty?: boolean;
   canLoadMore?: boolean;
   truncated?: boolean;
+  cacheError?: boolean;
+  hasEarlierRanges?: boolean;
+  refreshingHistory?: boolean;
   offlineFilterGap?: boolean;
   loadMore: () => void | Promise<void> | undefined;
 }
@@ -24,6 +27,9 @@ export function LedgerPaging({ history }: { history: LedgerPagingProps }) {
     empty = false,
     canLoadMore = true,
     truncated = false,
+    refreshingHistory = false,
+    cacheError = false,
+    hasEarlierRanges = false,
     offlineFilterGap = false,
     loadMore,
   } = history;
@@ -33,7 +39,7 @@ export function LedgerPaging({ history }: { history: LedgerPagingProps }) {
   const showOfflineGap = !showError && offlineFilterGap && !empty;
   const showLoaded = !showError && !offlineFilterGap && !empty;
   const showOfflineHint = !isOnline && !offlineFilterGap && canLoadMore;
-  const hasMessage = showError || showOfflineGap || showLoaded || truncated || showOfflineHint;
+  const hasMessage = cacheError || refreshingHistory || showError || showOfflineGap || showLoaded || truncated || showOfflineHint;
 
   return (
     <div
@@ -53,9 +59,15 @@ export function LedgerPaging({ history }: { history: LedgerPagingProps }) {
             </p>
           ) : showLoaded ? (
             <p role="status" className="text-xs text-[var(--bm-text-muted)]">
-              Loaded {rangeLabel}
+              Loaded {rangeLabel}{hasEarlierRanges && " and earlier saved entries"}
             </p>
           ) : null}
+          {refreshingHistory && !showError && (
+            <p role="status" className="text-xs text-[var(--bm-text-muted)]">Checking for changes…</p>
+          )}
+          {cacheError && (
+            <p role="status" className="text-xs text-[var(--bm-negative)]">Couldn’t save history on this device. Check available storage.</p>
+          )}
           {truncated ? (
             <p className="text-xs text-[var(--bm-text-muted)]">
               Showing the newest records in this date range.
@@ -72,7 +84,7 @@ export function LedgerPaging({ history }: { history: LedgerPagingProps }) {
         <button
           type="button"
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-1.5 text-xs font-medium text-[var(--bm-text)] transition hover:bg-[var(--bm-surface-alt)] cursor-pointer disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={loadingMore || !isOnline}
+          disabled={loadingMore || refreshingHistory || !isOnline}
           aria-busy={loadingMore || undefined}
           onClick={() => void loadMore()}
         >

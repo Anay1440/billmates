@@ -52,7 +52,7 @@ export function SettleSuggestions({
               </span>
               <span className="flex shrink-0 items-center gap-2">
                 <span className="text-sm font-semibold">
-                  <AmountText text={formattedAmount} owes={fromIsMe} />
+                  <AmountText text={formattedAmount} owes />
                 </span>
                 <ChevronRight
                   size={16}

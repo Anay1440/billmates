@@ -28,6 +28,7 @@ export const recordSettlementInputSchema = z.object({
 export type RecordSettlementInput = z.infer<typeof recordSettlementInputSchema>;
 
 export const settlementSchema = z.object({
+  version: z.number().int().positive().optional(),
   settlementId: z.string().min(1),
   scopeId: z.string().min(1),
   scopeType: z.enum(["group", "standalone"]),
@@ -68,6 +69,7 @@ export type RecordSettlementResult = z.infer<
 
 export const editSettlementInputSchema = z
   .object({
+    expectedVersion: z.number().int().positive(),
     settlementId: z.string().trim().min(1),
     amountMinor: z
       .number()
@@ -84,6 +86,7 @@ export const editSettlementInputSchema = z
 export type EditSettlementInput = z.infer<typeof editSettlementInputSchema>;
 
 export const deleteSettlementInputSchema = z.object({
+  expectedVersion: z.number().int().positive(),
   settlementId: z.string().trim().min(1),
   retryKey: z.string().trim().min(1, "Retry key is required").max(128),
 });

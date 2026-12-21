@@ -1,3 +1,4 @@
+import { notifyLedgerCreate } from "../common/localLedgerWrites";
 import {
   deleteSettlementResultSchema,
   expenseCommandResultSchema,
@@ -88,7 +89,9 @@ export const unarchiveGroup = async (input: GroupActionInput) => {
 };
 export const createExpense = async (input: CreateExpenseInput) => {
   const data = await callBackend<CreateExpenseInput, ExpenseCommandResult>("createExpense", input);
-  return expenseCommandResultSchema.parse(data);
+  const result = expenseCommandResultSchema.parse(data);
+  if (!result.replayed) notifyLedgerCreate(result.expense);
+  return result;
 };
 export const editExpense = async (input: EditExpenseInput) => {
   const data = await callBackend<EditExpenseInput, ExpenseCommandResult>("editExpense", input);
@@ -100,7 +103,9 @@ export const deleteExpense = async (input: DeleteExpenseInput) => {
 };
 export const recordSettlement = async (input: RecordSettlementInput) => {
   const data = await callBackend<RecordSettlementInput, RecordSettlementResult>("recordSettlement", input);
-  return recordSettlementResultSchema.parse(data);
+  const result = recordSettlementResultSchema.parse(data);
+  if (!result.replayed) notifyLedgerCreate(result.settlement);
+  return result;
 };
 export const editSettlement = async (input: EditSettlementInput) => {
   const data = await callBackend<EditSettlementInput, RecordSettlementResult>("editSettlement", input);

@@ -75,7 +75,7 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const [pendingDrafts, setPendingDrafts] = useState<PendingExpenseDraft[]>([]);
   const [syncing, setSyncing] = useState(false);
   const [storageWarning, setStorageWarning] = useState<string | null>(null);
-  const syncInFlightRef = useRef(false);
+  const syncInFlightRef = useRef<Promise<void> | null>(null);
 
   const confirmedUid = account && firebaseUser?.uid === account.uid ? account.uid : null;
   const currentUid = confirmedUid ?? startup?.account.uid ?? null;
@@ -105,12 +105,10 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
     async (force = false) => {
       if (!accountSynced || !currentUid || firebaseUser?.uid !== currentUid) return;
       if (typeof navigator !== "undefined" && navigator.onLine === false) return;
-      if (syncInFlightRef.current) return;
-
-      syncInFlightRef.current = true;
+      if (syncInFlightRef.current) return syncInFlightRef.current;
       setSyncing(true);
       try {
-        await syncPendingDraftsForUser(
+        syncInFlightRef.current = syncPendingDraftsForUser(
           {
             uid: currentUid,
             isCurrentUser: () => getServices().auth.currentUser?.uid === currentUid,
@@ -119,9 +117,10 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
             createAttachmentUpload,
           },
           force,
-        );
+        ).then(() => undefined);
+        await syncInFlightRef.current;
       } finally {
-        syncInFlightRef.current = false;
+        syncInFlightRef.current = null;
         setSyncing(false);
         await refreshDrafts();
       }

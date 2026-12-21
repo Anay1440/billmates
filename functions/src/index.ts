@@ -71,3 +71,4 @@ export {
 export { processRecurringExpenses } from "./scheduled/recurring";
 export { mcp } from "./mcp/server";
 export { oauth } from "./mcp/oauth";
+export { syncLedgerHistory, pruneLedgerChanges } from "./api/ledgerSync";

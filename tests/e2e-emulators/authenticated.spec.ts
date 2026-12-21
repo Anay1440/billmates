@@ -1,3 +1,4 @@
+import { checkAmount } from "./common/checkAmount";
 import { connectAssistant } from "./common/mcp";
 import { test, expect, type Page } from "@playwright/test";
 
@@ -366,10 +367,10 @@ test("completes verification, uncertain-locale onboarding, group creation and as
     page.getByRole("button", { name: "Obligations" }),
   ).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText("Is owed ₹600")).toHaveCount(0);
-  await expect(page.getByText(/^Priya owes you ₹300/)).toBeVisible();
-  await expect(page.getByText(/^Dev owes you ₹300/)).toBeVisible();
+  await checkAmount(page.getByText(/^Priya owes you ₹300/), "₹300", "negative");
+  await checkAmount(page.getByText(/^Dev owes you ₹300/), "₹300", "negative");
   await page.getByRole("button", { name: "Balances" }).click();
-  await expect(page.getByText("Is owed ₹600")).toBeVisible();
+  await checkAmount(page.getByText("Is owed ₹600"), "₹600", "positive");
   await expect(page.getByText("You", { exact: true })).toBeVisible();
   await expect(expenses.getByRole("searchbox")).toHaveCount(0);
   await expenses.getByRole("button", { name: "Search ledger" }).click();
@@ -587,7 +588,7 @@ test("checks discovery, appearance, live friend pictures and friend removal", as
     await page.getByRole("option", { name: /Priya E2E/ }).click();
     await expect(page).toHaveURL(/\/app\/friends\?tab=requests$/);
     await friend.bringToFront();
-    await friend.getByRole("button", { name: "Requests", exact: true }).click();
+    await friend.getByRole("button", { name: /^Requests(?: \d+)?$/ }).click();
     await expect(friend.getByRole("button", { name: "Accept", exact: true })).toBeVisible({ timeout: 10000 });
     const requestPhoto = friend.locator('nav[aria-label="Friend list"] img[src^="data:image/jpeg"]');
     await expect(requestPhoto).toBeVisible({ timeout: 10000 });
