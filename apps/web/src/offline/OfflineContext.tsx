@@ -89,11 +89,16 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
       setLastSyncAt(null);
       return;
     }
-    const [drafts, latestSync, warn] = await Promise.all([
+    const snapshot = await Promise.all([
       listPendingDraftsForUser(currentUid),
       getLatestSyncTimestamp(currentUid),
       estimateStorageWarning(),
-    ]);
+    ]).catch(() => null);
+    if (!snapshot) {
+      setStorageWarning("Can’t access offline storage. Check your browser settings before working offline.");
+      return;
+    }
+    const [drafts, latestSync, warn] = snapshot;
     const active = getServices().auth.currentUser;
     if (active && active.uid !== currentUid) return;
     setPendingDrafts(drafts);
@@ -119,6 +124,8 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
           force,
         ).then(() => undefined);
         await syncInFlightRef.current;
+      } catch {
+        setStorageWarning("Couldn’t check pending expenses. Reopen BillMates to try again.");
       } finally {
         syncInFlightRef.current = null;
         setSyncing(false);
@@ -255,8 +262,9 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   const clearCurrentUserOfflineData = useCallback(async () => {
     if (!currentUid) return;
     await clearOfflineDataForUser(currentUid);
-    await refreshDrafts();
-  }, [currentUid, refreshDrafts]);
+    setPendingDrafts([]);
+    setLastSyncAt(null);
+  }, [currentUid]);
 
   const value = useMemo<OfflineContextValue>(
     () => ({

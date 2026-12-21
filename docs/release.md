@@ -29,3 +29,5 @@ For an independent trial, record a start and end time, baseline usage, then repe
 2. For a frontend regression roll back **site billmates** in Firebase Hosting to the known good version. Check a fresh browser and an existing installed app after an online reload. Preserve unsynced drafts.
 3. For backend failures restore compatible rules and Functions from the reviewed revision. Retain required indexes and wait for them to be ready. A Hosting rollback leaves data and backend code unchanged. Reconcile failed operations using existing retry keys and revisions. Never replay a whole import with fresh identifiers.
 4. Run `pnpm release:smoke` from the configured release shell. Verify sign-in, a synthetic expense and retry, denied outsider access, MCP consent and revocation, then resume paused jobs. Record the recovery SHA, time and results before restoring deployment.
+
+See the [ledger runbook](ledger-operations.md) for audit commands, data recovery and release gates, and the [ledger cost model](ledger-costs.md) for current query limits.

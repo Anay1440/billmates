@@ -23,26 +23,13 @@ import { registerCollaborationTools } from "./tools/collaboration";
 import { registerReceiptUploadTool } from "./tools/receipts";
 import { registerRecurringTools } from "./tools/recurring";
 
-function instrumentMcpServerTools(
-  server: McpServer,
-  grant: VerifiedMcpGrant,
-): void {
+function instrumentMcpServerTools(server: McpServer): void {
   const originalRegisterTool = server.registerTool.bind(server);
   server.registerTool = ((name: string, config: unknown, cb: unknown) => {
     const handler = cb as (...args: unknown[]) => Promise<unknown>;
     const wrapped = async (...args: unknown[]) => {
       const startMs = Date.now();
-      const firstArg =
-        typeof args[0] === "object" && args[0] !== null
-          ? (args[0] as Record<string, unknown>)
-          : undefined;
-      logger.info("mcp.tool.start", {
-        tool: name,
-        uid: grant.uid,
-        grantId: grant.grantId,
-        clientName: grant.clientName,
-        argKeys: firstArg ? Object.keys(firstArg) : [],
-      });
+      logger.info("mcp.tool.start", { tool: name });
       try {
         const result = await handler(...args);
         const durationMs = Date.now() - startMs;
@@ -53,16 +40,11 @@ function instrumentMcpServerTools(
         if (resultObj?.isError) {
           logger.warn("mcp.tool.error_result", {
             tool: name,
-            uid: grant.uid,
-            grantId: grant.grantId,
             durationMs,
-            errorText: resultObj.content?.[0]?.text?.slice(0, 240) ?? null,
           });
         } else {
           logger.info("mcp.tool.done", {
             tool: name,
-            uid: grant.uid,
-            grantId: grant.grantId,
             durationMs,
           });
         }
@@ -70,8 +52,6 @@ function instrumentMcpServerTools(
       } catch (err) {
         logger.error("mcp.tool.exception", {
           tool: name,
-          uid: grant.uid,
-          grantId: grant.grantId,
           durationMs: Date.now() - startMs,
           error: errorInfo(err),
         });
@@ -95,7 +75,7 @@ function createBillMatesMcpServer(
     name: "billmates",
     version: "0.5.0",
   });
-  instrumentMcpServerTools(server, grant);
+  instrumentMcpServerTools(server);
 
   const mcpSource: ExpenseSource = {
     channel: "mcp",

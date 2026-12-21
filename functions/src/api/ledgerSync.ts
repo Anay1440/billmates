@@ -4,6 +4,8 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { db } from "../admin";
 import { assertAccountNotClosing, parseInput, requireVerifiedUser } from "../common/auth";
+import { logger } from "firebase-functions";
+import { verifyLedgers } from "../scheduled/verifyLedgers";
 import { feedKey } from "../common/ledgerChanges";
 
 const DAY = 86400;
@@ -51,9 +53,18 @@ export async function readLedgerChanges(uid: string, raw: unknown): Promise<Ledg
   };
 }
 
-export const syncLedgerHistory = onCall({ invoker: "public" }, request =>
-  readLedgerChanges(requireVerifiedUser(request).uid, request.data),
-);
+export const syncLedgerHistory = onCall({ invoker: "public" }, async request => {
+  const start = Date.now();
+  try {
+    const page = await readLedgerChanges(requireVerifiedUser(request).uid, request.data);
+    logger.info("ledger_sync", { changes: page.changes.length, more: page.more, reset: page.reset,
+      durationMs: Date.now() - start });
+    return page;
+  } catch (error) {
+    logger.warn("ledger_sync_failed", { code: error instanceof HttpsError ? error.code : "internal" });
+    throw error;
+  }
+});
 
 // One day of slack keeps in-flight readers ahead of cleanup.
 export async function pruneChanges(now = Timestamp.now()) {
@@ -68,4 +79,5 @@ export async function pruneChanges(now = Timestamp.now()) {
 }
 export const pruneLedgerChanges = onSchedule("every 60 minutes", async () => {
   for (let i = 0; i < 10; i++) if (await pruneChanges() < 500) break;
+  await verifyLedgers();
 });

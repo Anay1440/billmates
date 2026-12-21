@@ -1,6 +1,7 @@
 import { notifyLedgerCreate, onLedgerCreate } from "../../apps/web/src/common/localLedgerWrites";
 import { expect, it, vi } from "vitest";
-import { historySource } from "../../apps/web/src/common/historySource";
+import { refreshHistory } from "../../apps/web/src/common/refreshHistory";
+import { historySource, mergeRecent } from "../../apps/web/src/common/historySource";
 import { settlementSchema } from "../../packages/schemas/src";
 
 const { read, page } = vi.hoisted(() => ({ read: vi.fn(), page: vi.fn() }));
@@ -72,4 +73,21 @@ it("sends confirmed creates only to the creator’s open ledger", () => {
   stopOther();
   expect(mine).toHaveBeenCalledTimes(1);
   expect(other).not.toHaveBeenCalled();
+});
+
+it("keeps a newer historical move through a delayed live removal", () => {
+  const moved = { ...row("moved"), settlementDate: "2025-01-01", version: 2 };
+  const first = mergeRecent([moved], [{ ...row("moved"), version: 1 }], range);
+  expect(mergeRecent(first, [], range)).toEqual([moved]);
+});
+
+it("expires years of saved coverage without downloading it in the background", async () => {
+  const fetchRange = vi.fn();
+  const next = { date: "2020-01-01", key: "settlements/old" };
+  const result = await refreshHistory({ source: { ...source(), fetchRange, lookAhead: async () => next },
+    rows: [row("old")], range: { ...range, since: "2019-01-01" }, live: range,
+    previous: [], extra: [], restore: null, isClosed: () => false, next: null,
+    feed: { reset: true, latest: new Map() } });
+  expect(result).toMatchObject({ limited: true, range, next, rows: [] });
+  expect(fetchRange).not.toHaveBeenCalled();
 });

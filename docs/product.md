@@ -204,3 +204,11 @@ Follow the [installation guide](install.md) on Android, iOS and desktop. Launch 
 - Drop the response after saving an expense. Reload with an interrupted sync older than two minutes and reconnect. Confirm one saved expense, no duplicate and no replay under another account. A failed recurring schedule must never turn into an ordinary expense.
 - Start a receipt upload, then archive the group before finalization. Verify the attachment stays unavailable. Delete an account with outstanding OAuth codes, sessions and cached operation results. Confirm those credentials and retries can no longer return private data.
 - Open Connected apps after OAuth approval. Distinguish a loading or failed read from a confirmed empty list. Revoke access and check denial on the next assistant call.
+
+## Production hardening acceptance
+
+- Keep an old group expense visible in two tabs. From another device edit it, delete it and restore it to a different downloaded date. Both tabs must show one current row without navigation. Repeat with a new expense displacing the last live row.
+- Load different intervals in two tabs and interrupt one during a refresh. Reopen offline and verify saved coverage. A subsequent refresh must recover missed changes. Repeat with a failed metadata write, malformed cache and expired cursor. Preserve drafts and never present incomplete results as verified.
+- Change membership while history is open. Deny a former member the group activity signal, retain authorized history, and test a later repayment. Sign out, switch accounts and check that no prior balances, history or drafts appear.
+- Race a financial edit against a read-only audit. Expect a coherent before or after result. Inject a one-unit error in an emulator balance and verify a mismatch without any repair. Check currency changes, imported nets, reversal and standalone multi-person splits.
+- Follow the [recovery rehearsal](ledger-operations.md) in an isolated installation. Record elapsed recovery time, access tests and verified data loss before public launch.

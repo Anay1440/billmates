@@ -22,7 +22,7 @@ import { clearCachedHistory } from "../common/ledgerHistoryCache";
 import { isStandaloneDisplayMode, setSessionHint } from "../common/sessionHint";
 import { clearPictureCache, seedPictureCache } from "../common/usePictures";
 import { getServices } from "../firebase";
-import { loadUserSnapshot, saveUserSnapshot } from "../offline/db";
+import { clearOfflineDataForUser, loadUserSnapshot, saveUserSnapshot } from "../offline/db";
 import { useTheme } from "./ThemeContext";
 import { accountSyncState, resolveAccountSnapshot } from "./accountSnapshot";
 import { callBackend, formatFirebaseError } from "../common/authHelpers";
@@ -223,8 +223,11 @@ export function useAccountSession() {
     setSessionHint(false);
     setRedirectHomeOnSignOut(true);
     clearCachedHistory();
+    const uid = auth.currentUser?.uid;
     try {
       await signOut(auth);
+      // A draft queued by a different tab has not been approved for deletion.
+      if (uid) await clearOfflineDataForUser(uid, false).catch(() => undefined);
     } finally {
       setAccount(null);
     }

@@ -49,6 +49,8 @@ export interface StoredHistory {
   key: string;
   uid: string;
   revision: string;
+  token?: string;
+  rowCount?: number;
   range: import("../common/dateWindow").DateWindow;
   previous: import("../common/dateWindow").DateWindow[];
   extra: import("../common/dateWindow").DateWindow[];
@@ -64,6 +66,7 @@ export interface StoredEntry {
 }
 
 class BillMatesOfflineDb extends Dexie {
+  historyEpochs!: Table<{ uid: string; epoch: string }, string>;
   histories!: Table<StoredHistory, string>;
   entries!: Table<StoredEntry, string>;
   snapshots!: Table<CachedSnapshotRecord, string>;
@@ -80,6 +83,7 @@ class BillMatesOfflineDb extends Dexie {
       histories: "key, uid",
       entries: "key, uid, scope",
     });
+    this.version(3).stores({ historyEpochs: "uid" });
   }
 }
 
@@ -129,18 +133,20 @@ export async function listPendingDraftsForUser(
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
-export async function clearOfflineDataForUser(uid: string): Promise<void> {
+export async function clearOfflineDataForUser(uid: string, discardDrafts = true): Promise<void> {
   await offlineDb.transaction(
     "rw",
     offlineDb.snapshots,
     offlineDb.pendingExpenses,
     offlineDb.histories,
     offlineDb.entries,
+    offlineDb.historyEpochs,
     async () => {
+      await offlineDb.historyEpochs.put({ uid, epoch: crypto.randomUUID() });
       await offlineDb.histories.where("uid").equals(uid).delete();
       await offlineDb.entries.where("uid").equals(uid).delete();
       await offlineDb.snapshots.where("uid").equals(uid).delete();
-      await offlineDb.pendingExpenses.where("uid").equals(uid).delete();
+      if (discardDrafts) await offlineDb.pendingExpenses.where("uid").equals(uid).delete();
     },
   );
 }

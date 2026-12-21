@@ -37,3 +37,35 @@ it("pages a single commit without gaps, isolates users and resets expired cursor
   expect((await stale.get()).exists).toBe(false);
   expect((await readLedgerChanges(uid, { ...scope, cursor })).changes).toHaveLength(100);
 });
+
+it("drains a thousand tied events with a concurrent commit and skips unrelated heads", async () => {
+  const uid = randomUUID();
+  const groupId = randomUUID();
+  await db.doc("users/" + uid).set({ accountStatus: "active" });
+  await db.doc("groups/" + groupId).set({ memberUids: [uid], activeMemberUids: [uid] });
+  const scope = { kind: "group", groupId, active: true };
+  let { cursor } = await readLedgerChanges(uid, { ...scope, cursor: null });
+  const write = async (offset: number, count: number) => {
+    const batch = db.batch();
+    const touched = new Set<string>();
+    for (let j = 0; j < count; j++) {
+      logLedgerChange(batch, { groupId, expenseId: String(offset + j), authorizedUids: [uid],
+        expenseDate: "2020-04-09T00:00:00.000Z" }, [], touched);
+    }
+    await batch.commit();
+    expect(touched.size).toBe(1);
+  };
+  for (let i = 0; i < 1000; i += 250) await write(i, 250);
+  const ids: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const page = await readLedgerChanges(uid, { ...scope, cursor });
+    expect(page.changes.length).toBeLessThanOrEqual(100);
+    ids.push(...page.changes.map(change => change.id));
+    cursor = page.cursor;
+    if (!i) await write(1000, 1);
+    if (!page.more) break;
+  }
+  expect(ids).toHaveLength(1001);
+  expect(new Set(ids).size).toBe(1001);
+  expect((await readLedgerChanges(uid, { ...scope, cursor })).changes).toEqual([]);
+}, 30000);

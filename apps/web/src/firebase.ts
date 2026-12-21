@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { initializeApp } from "firebase/app";
 import { getAuth, connectAuthEmulator } from "firebase/auth";
-import { getFirestore, connectFirestoreEmulator } from "firebase/firestore";
+import { getFirestore, connectFirestoreEmulator, initializeFirestore } from "firebase/firestore";
 import { getFunctions, connectFunctionsEmulator } from "firebase/functions";
 import { getStorage, connectStorageEmulator } from "firebase/storage";
 import { emulatorHost, isLocalBuild } from "./common/emulatorHost";
@@ -22,7 +22,12 @@ function initializeServices() {
       : JSON.parse(import.meta.env.VITE_FIREBASE_CONFIG),
   );
   const auth = getAuth(app);
-  const db = getFirestore(app);
+  // The local HTTP/1 emulator can exhaust WebKit's connection pool on
+  // rapid reloads. Bound hanging requests without changing cloud transport.
+  const db = local ? initializeFirestore(app, {
+    experimentalForceLongPolling: true,
+    experimentalLongPollingOptions: { timeoutSeconds: 5 },
+  }) : getFirestore(app);
   const storage = getStorage(app);
   const functions = getFunctions(app, "asia-south1");
   if (local) {

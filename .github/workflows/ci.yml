@@ -8,12 +8,25 @@ permissions:
 
 jobs:
   checks:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        suite: [core, integration, '1/4', '2/4', '3/4', '4/4']
+        include:
+          - suite: core
+            name: Core checks (lint, types, unit, build, public E2E)
+          - suite: integration
+            name: Emulator integration tests
+          - suite: '1/4'
+            name: Authenticated E2E (shard 1 of 4)
+          - suite: '2/4'
+            name: Authenticated E2E (shard 2 of 4)
+          - suite: '3/4'
+            name: Authenticated E2E (shard 3 of 4)
+          - suite: '4/4'
+            name: Authenticated E2E (shard 4 of 4)
     steps:
       - uses: actions/checkout@v4
         with:

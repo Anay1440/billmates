@@ -5,6 +5,19 @@ const cursor = z.object({
   nanos: z.number().int().min(0).max(999999999),
   id: z.string().regex(/^[a-zA-Z0-9]{20}$/).optional(),
 });
+const windowSchema = z.object({ since: z.iso.datetime(), until: z.iso.datetime() })
+  .refine(w => w.since < w.until);
+export const cachedHistorySchema = z.object({
+  revision: z.string().min(1),
+  rowCount: z.number().int().nonnegative().optional(),
+  token: z.string().optional(),
+  range: windowSchema,
+  previous: z.array(windowSchema),
+  extra: z.array(windowSchema),
+  cursor,
+  next: z.object({ date: z.string(), key: z.string() }).nullable(),
+});
+
 export const ledgerSyncInput = z.object({
   groupId: z.string().min(1).max(1500).regex(/^[^/]+$/).optional(),
   kind: z.enum(["group", "personal", "friend"]),

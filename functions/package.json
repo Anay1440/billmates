@@ -6,7 +6,8 @@
     "node": "22"
   },
   "scripts": {
-    "build": "node build.mjs"
+    "build": "node build.mjs",
+    "audit": "esbuild src/auditCli.ts --bundle --platform=node --external:firebase-admin/* --outfile=node_modules/.cache/audit.cjs && node node_modules/.cache/audit.cjs"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.3",

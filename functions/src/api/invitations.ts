@@ -186,9 +186,10 @@ export async function executeClaimInvitation(args: {
       }
     }
 
+    const touched = new Set<string>();
     // Grant access in-place on existing ledger entries without copying or notifying.
     for (const expDoc of expensesSnap.docs) {
-      logLedgerChange(tx, { ...expDoc.data(), authorizedUids: [...expDoc.get("authorizedUids"), args.actorUid] });
+      logLedgerChange(tx, { ...expDoc.data(), authorizedUids: [...expDoc.get("authorizedUids"), args.actorUid] }, [], touched);
       tx.update(expDoc.ref, {
         authorizedUids: FieldValue.arrayUnion(args.actorUid),
       });
@@ -223,7 +224,7 @@ export async function executeClaimInvitation(args: {
     for (const setDoc of [...settlementsFromSnap.docs, ...settlementsToSnap.docs]) {
       if (seenSettlementIds.has(setDoc.id)) continue;
       seenSettlementIds.add(setDoc.id);
-      logLedgerChange(tx, { ...setDoc.data(), authorizedUids: [...setDoc.get("authorizedUids"), args.actorUid] });
+      logLedgerChange(tx, { ...setDoc.data(), authorizedUids: [...setDoc.get("authorizedUids"), args.actorUid] }, [], touched);
       tx.update(setDoc.ref, {
         authorizedUids: FieldValue.arrayUnion(args.actorUid),
       });

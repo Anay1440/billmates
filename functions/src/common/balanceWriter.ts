@@ -1,3 +1,4 @@
+import { assertBalancedDeltas } from "@billmates/core";
 import type { Transaction } from "firebase-admin/firestore";
 import type { ComputedLedgerDeltas, CurrencyCode } from "@billmates/core";
 import {
@@ -8,6 +9,15 @@ import {
 } from "@billmates/schemas";
 import { db } from "../admin";
 import type { LedgerPerson } from "./expenseMath";
+
+// Only a missing document means zero. An invalid stored amount must never
+// silently turn into a new starting balance.
+function storedAmount(data: FirebaseFirestore.DocumentData | undefined, field: "netMinor" | "amountMinor") {
+  if (!data) return 0;
+  const amount: unknown = data[field];
+  if (typeof amount !== "number" || !Number.isSafeInteger(amount)) throw new RangeError("Invalid stored balance");
+  return amount;
+}
 
 export interface BalanceScopeTarget {
   readonly scopeType: "group" | "standalone" | "personal";
@@ -29,6 +39,7 @@ export async function applyBalanceDeltasInTx(args: {
   deferredWrites?: Array<() => void>;
 }): Promise<BalanceRecord[]> {
   const { tx, target, currency, deltas, nowIso } = args;
+  assertBalancedDeltas(deltas);
   const write = (fn: () => void) => (args.deferredWrites ? args.deferredWrites.push(fn) : fn());
   if (target.scopeType === "personal") {
     return [];
@@ -60,7 +71,7 @@ export async function applyBalanceDeltasInTx(args: {
       const displayName =
         person?.displayName ??
         (typeof existing?.displayName === "string" ? existing.displayName : delta.personId);
-      const previousNet = typeof existing?.netMinor === "number" ? existing.netMinor : 0;
+      const previousNet = storedAmount(existing, "netMinor");
 
       const authorizedUids = Array.from(
         new Set([...target.activeMemberUids, ...(personUid ? [personUid] : [])]),
@@ -89,7 +100,7 @@ export async function applyBalanceDeltasInTx(args: {
       const existing = snap.exists ? (snap.data() as Record<string, unknown>) : undefined;
       const lowPerson = target.peopleByPersonId.get(pair.personLow);
       const highPerson = target.peopleByPersonId.get(pair.personHigh);
-      const previousAmount = typeof existing?.amountMinor === "number" ? existing.amountMinor : 0;
+      const previousAmount = storedAmount(existing, "amountMinor");
 
       const authorizedUids = Array.from(
         new Set([
@@ -163,7 +174,11 @@ export async function applyBalanceDeltasInTx(args: {
     const authorizedUids =
       pairAuthorized.length > 0 ? pairAuthorized : Array.from(new Set(target.activeMemberUids));
 
-    const prevPairAmt = typeof existingPair?.amountMinor === "number" ? existingPair.amountMinor : 0;
+    const prevPairAmt = storedAmount(existingPair, "amountMinor");
+    const prevLowNet = storedAmount(lowExisting, "netMinor");
+    const prevHighNet = storedAmount(highExisting, "netMinor");
+    if (prevLowNet !== prevPairAmt || prevHighNet !== -prevPairAmt)
+      throw new RangeError("Standalone balances disagree");
     const nextPair = pairBalanceRecordSchema.parse({
       pairId: item.pairRef.id,
       scopeId: item.pairScopeId,
@@ -186,7 +201,6 @@ export async function applyBalanceDeltasInTx(args: {
     });
     write(() => tx.set(item.pairRef, nextPair));
 
-    const prevLowNet = typeof lowExisting?.netMinor === "number" ? lowExisting.netMinor : 0;
     const nextLow = balanceRecordSchema.parse({
       balanceId: item.lowBalanceRef.id,
       scopeId: item.pairScopeId,
@@ -205,7 +219,6 @@ export async function applyBalanceDeltasInTx(args: {
     write(() => tx.set(item.lowBalanceRef, nextLow));
     updatedBalances.push(nextLow);
 
-    const prevHighNet = typeof highExisting?.netMinor === "number" ? highExisting.netMinor : 0;
     const nextHigh = balanceRecordSchema.parse({
       balanceId: item.highBalanceRef.id,
       scopeId: item.pairScopeId,

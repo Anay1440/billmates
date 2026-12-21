@@ -8,8 +8,10 @@ import type { LedgerTarget } from "./ledgerQuery";
 import { dedupeRecords } from "./liveWindowSync";
 import { onLedgerCreate } from "./localLedgerWrites";
 import { joinHistory, uncovered, type NextEntry } from "./historyCoverage";
-import { historyStore, rowDate, rowKey, type Row } from "./historyStore";
-import { historySource, inRange, olderWindow } from "./historySource";
+import { canReuseCursor, refreshHistory, type Recovery } from "./refreshHistory";
+import { coalesce, retryHistory, watchHistory } from "./historySignal";
+import { HistoryConflict, recoverCoverage, historyStore, rowDate, rowKey, type Row } from "./historyStore";
+import { historySource, inRange, mergeRecent, olderWindow } from "./historySource";
 
 export interface LedgerDateFilter {
   dateFrom: string;
@@ -21,7 +23,7 @@ const empty = {
   loading: true, loadingMore: false, loadError: false,
   period: null as DateWindow | null, canLoadMore: true,
   truncated: false, offlineFilterGap: false, isDateFiltered: false,
-  cacheError: false, refreshingHistory: false, hasEarlierRanges: false,
+  historyReset: false, cacheError: false, refreshingHistory: false, hasEarlierRanges: false,
 };
 
 export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateFilter?: LedgerDateFilter) {
@@ -33,6 +35,7 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
   const [snapshot, setView] = useState({ ...empty, key });
   const view = key === snapshot.key ? snapshot : empty;
   const [attempt, retry] = useState(0);
+  const recovery = useRef<Recovery | null>(null);
   const filterRef = useRef({ dateFrom, dateTo });
   filterRef.current = { dateFrom, dateTo };
   const actions = useRef<{
@@ -65,6 +68,13 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
     let hydrated = false;
     let ready = false;
     let refreshing = isOnline;
+    let token: string | undefined;
+    let observed: string | undefined;
+    let watching = false;
+    let replay = true;
+    let unwatch: (() => void) | undefined;
+    let conflicted = false;
+    let historyReset = false;
     let cacheError = false;
     let busy = false;
     let truncated = false;
@@ -84,13 +94,23 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
         loadError: failed || filter.failed,
         period, canLoadMore: filtered ? filter.canLoadMore : next !== null && (next !== undefined || !isOnline),
         truncated: truncated || filter.truncated, offlineFilterGap: filter.offlineGap,
-        isDateFiltered: filtered, cacheError, refreshingHistory: isOnline && !failed && (refreshing || !ready) && hydrated,
+        isDateFiltered: filtered, historyReset, cacheError, refreshingHistory: isOnline && !failed && (refreshing || !ready) && hydrated,
       });
     }
 
     function save() {
-      if (closed || refreshing || !ready || !cursor || next === undefined || truncated || failed) return;
-      return store.save({ range, previous, extra, cursor, next }, rows).catch(() => {
+      if (closed || conflicted || refreshing || !ready || !cursor || next === undefined || truncated || failed) return;
+      const meta = { range, previous, extra, cursor, next, token };
+      return store.save(meta, rows).catch(error => {
+        if (isClosed() || conflicted) return;
+        if (error instanceof HistoryConflict) {
+          const plan = recoverCoverage(meta, error.winner);
+          if (!plan) return;
+          conflicted = true;
+          recovery.current = { key, ...plan };
+          retry(n => n + 1);
+          return;
+        }
         cacheError = true;
         publish();
       });
@@ -98,6 +118,7 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
 
     function fail(error?: unknown) {
       if (closed) return;
+      unwatch?.();
       failed = true;
       refreshing = false;
       if (String((error as { code?: string })?.code).endsWith("permission-denied")) {
@@ -138,13 +159,13 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
     };
 
     async function start(target: LedgerTarget) {
-      const saved = await store.read().catch(() => store.read()).catch(() => {
+      const saved = await store.read(source.matches).catch(() => store.read(source.matches)).catch(() => {
         cacheError = true;
         return undefined;
       });
       if (closed) return;
       if (saved) {
-        ({ range, previous, extra, cursor, next } = saved.meta);
+        ({ range, previous, extra, cursor, next, token } = saved.meta);
         rows = saved.rows;
         hydrated = true;
       } else if (target.kind !== "friend") {
@@ -159,8 +180,32 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
       apply();
       if (!isOnline) return;
 
-      // Start recent reads independently so a slow catch-up never blocks quick entry.
-      stop = source.listen(live, (latest, partial) => {
+      unwatch = watchHistory(uid, target, value => {
+        observed = value;
+        wake.schedule(watching ? 250 : 0);
+        watching = true;
+      }, fail);
+    }
+
+    function mergeLive() {
+      if (!current) return;
+      rows = mergeRecent(rows, current, live);
+    }
+
+    async function refresh(signal?: string) {
+      refreshing = true;
+      if (replay) {
+        replay = false;
+        await syncNow().catch(() => undefined);
+      }
+      if (isClosed()) return;
+      const restore = recovery.current?.key === key ? recovery.current : null;
+      const unchanged = !restore && canReuseCursor(cursor, token, signal);
+      const feed = unchanged && cursor ? { reset: false, latest: new Map(), cursor } : await source.changes(cursor);
+      if (isClosed()) return;
+      // Establish the first fence before draining recent overflow. A change
+      // during that drain queues another wakeup behind the initial refresh.
+      stop ??= source.listen(live, (latest, partial) => {
         current = latest;
         ready = true;
         truncated = partial;
@@ -168,44 +213,16 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
         save();
         publish();
       }, fail);
-      await refresh();
-    }
-
-    function mergeLive() {
-      if (!current) return;
-      rows = dedupeRecords([...rows.filter(row => !inRange(rowDate(row), live)), ...current], rowKey);
-    }
-
-    async function refresh(foreground = false) {
-      refreshing = true;
-      await syncNow().catch(() => undefined);
-      if (closed) return;
-      const feed = await source.changes(cursor);
+      const result = await refreshHistory({
+        range, live, previous, extra, next, rows, source, feed, restore, isClosed,
+      });
+      if (!result || isClosed()) return;
+      if (ready && feed.latest.size) current = await source.refreshOverflow(live, feed.latest);
       if (isClosed()) return;
-      const boundary = range.until < live.since ? range.until : live.since;
-      const old = { since: range.since, until: boundary };
-      const covered = [old, ...previous, ...extra].filter(r => r.since < r.until);
-      if (feed.reset) {
-        const restored = rows.filter(row => inRange(rowDate(row), live));
-        for (const part of covered) {
-          restored.push(...(await source.fetchRange(part, isClosed, true)).rows);
-          if (closed) return;
-        }
-        rows = restored;
-      } else {
-        rows = await source.reconcile(rows, covered, feed.latest);
-        if (foreground && ready && feed.latest.size) current = await source.refreshOverflow(live, feed.latest);
-      }
-      if (isClosed()) return;
-      const gap = range.until < live.since;
-      if (gap) previous = [range, ...previous];
-      range = gap ? live : { since: range.since < live.since ? range.since : live.since, until: live.until };
-      if (gap || feed.reset || next === undefined || (next && feed.latest.has(next.key)) ||
-          [...feed.latest.values()].some(c => !c.date || c.date < range.since)) {
-        ({ range, previous, next } = await joinHistory(range, previous, source.lookAhead));
-      }
-      extra = extra.flatMap(r => subtractWindow(r, range));
-      if (isClosed()) return;
+      ({ range, previous, extra, next, rows } = result);
+      historyReset ||= result.limited;
+      recovery.current = null;
+      token = signal;
       cursor = feed.cursor;
       refreshing = false;
       mergeLive();
@@ -213,6 +230,15 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
       filter.rows = [];
       apply();
     }
+
+    let initial = true;
+    const wake = coalesce(() => {
+      if (isClosed()) return true;
+      if (!initial && (busy || refreshing || filter.busy || !ready)) return false;
+      initial = false;
+      void retryHistory(() => refresh(observed), isClosed).catch(fail);
+      return true;
+    });
 
     actions.current = {
       apply,
@@ -224,6 +250,7 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
           return loadMoreDateFilterPeriod(options());
         }
         if (!next) return;
+        historyReset = false;
         busy = true;
         publish();
         try {
@@ -261,13 +288,15 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
     });
     void start(ledger).catch(fail);
     const resume = () => {
-      if (document.visibilityState !== "visible" || !isOnline || busy || refreshing || filter.busy) return;
+      if (document.visibilityState !== "visible" || !isOnline) return;
       if (failed || twoWeekWindow(new Date()).since !== live.since) retry(n => n + 1);
-      else void refresh(true).catch(fail);
+      else if (watching) { replay = true; wake.schedule(); }
     };
     document.addEventListener("visibilitychange", resume);
     return () => {
       closed = true;
+      wake.stop();
+      unwatch?.();
       unsubscribe();
       stop?.();
       actions.current = null;

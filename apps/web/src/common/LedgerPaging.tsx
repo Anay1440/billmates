@@ -10,6 +10,7 @@ export interface LedgerPagingProps {
   empty?: boolean;
   canLoadMore?: boolean;
   truncated?: boolean;
+  historyReset?: boolean;
   cacheError?: boolean;
   hasEarlierRanges?: boolean;
   refreshingHistory?: boolean;
@@ -28,6 +29,7 @@ export function LedgerPaging({ history }: { history: LedgerPagingProps }) {
     canLoadMore = true,
     truncated = false,
     refreshingHistory = false,
+    historyReset = false,
     cacheError = false,
     hasEarlierRanges = false,
     offlineFilterGap = false,
@@ -39,7 +41,7 @@ export function LedgerPaging({ history }: { history: LedgerPagingProps }) {
   const showOfflineGap = !showError && offlineFilterGap && !empty;
   const showLoaded = !showError && !offlineFilterGap && !empty;
   const showOfflineHint = !isOnline && !offlineFilterGap && canLoadMore;
-  const hasMessage = cacheError || refreshingHistory || showError || showOfflineGap || showLoaded || truncated || showOfflineHint;
+  const hasMessage = historyReset || cacheError || refreshingHistory || showError || showOfflineGap || showLoaded || truncated || showOfflineHint;
 
   return (
     <div
@@ -64,6 +66,11 @@ export function LedgerPaging({ history }: { history: LedgerPagingProps }) {
           ) : null}
           {refreshingHistory && !showError && (
             <p role="status" className="text-xs text-[var(--bm-text-muted)]">Checking for changes…</p>
+          )}
+          {historyReset && canLoadMore && (
+            <p role="status" className="text-xs text-[var(--bm-text-muted)]">
+              Saved history expired. Load older entries again when you need them.
+            </p>
           )}
           {cacheError && (
             <p role="status" className="text-xs text-[var(--bm-negative)]">Couldn’t save history on this device. Check available storage.</p>

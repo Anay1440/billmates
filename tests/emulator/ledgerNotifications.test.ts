@@ -1,3 +1,4 @@
+import { auditGroup, auditStandalone } from "../../functions/src/common/auditGroup";
 import { readLedgerChanges } from "../../functions/src/api/ledgerSync";
 import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
@@ -98,13 +99,17 @@ describe("ledger notifications", () => {
     const {
       expense: { expenseId },
     } = await create("lunch");
-    const edit = await retry(() =>
+    const firstRevision = await db.doc("expenses/" + expenseId + "/revisions/rev_1").get();
+    expect(firstRevision.get("after.pairAllocations")).toHaveLength(1);
+    expect(firstRevision.get("after.expenseDate")).toBeTruthy();
+    const [beforeOrAfter, edit] = await Promise.all([auditGroup(groupId), retry(() =>
       executeEditExpense({
         actorUid,
         source: mcp,
         rawInput: { expenseId, expectedVersion: 1, amountMinor: 6000, retryKey: "edit-lunch" },
       }),
-    );
+    )]);
+    expect(beforeOrAfter.status).toBe("ok");
     await undo(edit.operationId);
     const deletion = await retry(() =>
       executeDeleteExpense({
@@ -114,6 +119,18 @@ describe("ledger notifications", () => {
       }),
     );
     await undo(deletion.operationId);
+    const head = await db.doc("ledgerHeads/" + groupId).get();
+    expect(head.get("token")).toHaveLength(20);
+    expect(await auditGroup(groupId)).toMatchObject({ status: "ok" });
+    const ref = db.doc(["balances/" + groupId, "INR", actorUid].join("_"));
+    const original = await ref.get();
+    await ref.update({ netMinor: original.get("netMinor") + 1 });
+    try {
+      expect(await auditGroup(groupId, false)).toMatchObject({ status: "mismatch", projection: 1 });
+      expect(await auditGroup(groupId)).toMatchObject({ status: "mismatch", nets: 1 });
+    } finally {
+      await ref.set(original.data()!);
+    }
     const feed = await readLedgerChanges(observer, { ...scope, cursor });
     expect(feed.changes.map(c => c.id)).toEqual(Array(5).fill(expenseId));
     expect((await readLedgerChanges(observer, { ...scope, cursor: feed.cursor })).changes).toEqual([]);
@@ -165,6 +182,8 @@ describe("ledger notifications", () => {
       },
     });
     await undo(edit.operationId);
+    expect(await auditStandalone(actorUid, friend)).toMatchObject({ status: "ok" });
+    expect(await auditStandalone(actorUid, observer)).toMatchObject({ status: "ok" });
     const notifications = await events(expense.expenseId);
     expect(notifications).toHaveLength(3);
     expect(notifications).toContainEqual(

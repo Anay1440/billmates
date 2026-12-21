@@ -159,5 +159,6 @@ export function isPersonalGroupId(groupId: string | null | undefined): boolean {
 
 export * from "./common/objects";
 export * from "./ledger";
+export * from "./ledger/integrity";
 export * from "./recurrence";
 export * from "./migration";

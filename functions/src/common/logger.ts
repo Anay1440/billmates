@@ -1,6 +1,25 @@
-import * as logger from "firebase-functions/logger";
+import * as cloud from "firebase-functions/logger";
 
-export { logger };
+// All application log messages are static event names. Never spread arbitrary
+// payloads, identifiers, URLs or exception text into Cloud Logging.
+const counters = new Set(["count", "requested", "sentCount", "durationMs", "status", "retryAfterSeconds",
+  "scannedSchedules", "postedOccurrences", "pausedSchedules", "attempts", "replayed", "changes",
+  "more", "reset", "hasFile", "hasDataBase64", "fallbackToPendingLink"]);
+const reasons = new Set(["token_not_found", "token_expired", "grant_not_found", "grant_revoked", "account_inactive"]);
+
+export function safeFields(fields: object = {}) {
+  return Object.fromEntries(Object.entries(fields).filter(([key, value]) => {
+    if (counters.has(key)) return typeof value === "number" || typeof value === "boolean";
+    if (key === "reason") return reasons.has(value);
+    return key === "tool" && typeof value === "string" && /^[a-z_]{1,64}$/.test(value);
+  }));
+}
+
+export const logger = {
+  info: (event: string, fields?: object) => cloud.info(event, safeFields(fields)),
+  warn: (event: string, fields?: object) => cloud.warn(event, safeFields(fields)),
+  error: (event: string, fields?: object) => cloud.error(event, safeFields(fields)),
+};
 
 export interface UrlLogInfo {
   readonly valid: boolean;

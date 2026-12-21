@@ -1,3 +1,4 @@
+import { verifyHistoryRecovery } from "./historyRecovery";
 import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
 import { expect, type Page, type Response } from "@playwright/test";
 import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
@@ -92,7 +93,10 @@ export async function seedOldHistory(response: Response) {
         expenseDate: new Date(distant.getTime() + 12 * 3600_000).toISOString(),
       });
       // Emulate the transactional invalidation for the backdated fixture.
-      batch.set(doc(collection(db, "ledgerChanges")), {
+      const change = doc(collection(db, "ledgerChanges"));
+      batch.set(expense.groupId ? doc(db, "ledgerHeads", expense.groupId)
+        : doc(db, "users", expense.createdBy, "ledgerHeads", "friend"), { token: change.id, committed: serverTimestamp() });
+      batch.set(change, {
         feeds: [JSON.stringify([expense.groupId, expense.groupId ? null : expense.createdBy, false])],
         removed: [], committed: serverTimestamp(), collection: "expenses", id: expenseId,
         date: prevMid,
@@ -105,7 +109,7 @@ export async function seedOldHistory(response: Response) {
   }
 }
 
-async function correctPastDinner(expense: ExpenseRecord) {
+async function correctPastDinner(expense: ExpenseRecord, version = 2) {
   const env = await initializeTestEnvironment({
     projectId: "demo-billmates", firestore: { host: "127.0.0.1", port: 8080 },
   });
@@ -114,11 +118,17 @@ async function correctPastDinner(expense: ExpenseRecord) {
       const db = ctx.firestore();
       const batch = writeBatch(db);
       const id = expense.expenseId + "_past";
-      batch.update(doc(db, "expenses", id), { description: "Corrected dinner", version: 2 });
-      batch.set(doc(collection(db, "ledgerChanges")), {
+      const date = twoWeekWindow(new Date(), version === 5 ? 3 : 1).since;
+      batch.update(doc(db, "expenses", id), {
+        description: version === 2 ? "Corrected dinner" : "Live correction",
+        version, status: version === 4 ? "deleted" : "active", expenseDate: date,
+      });
+      const change = doc(collection(db, "ledgerChanges"));
+      batch.set(doc(db, "ledgerHeads", expense.groupId!), { token: change.id, committed: serverTimestamp() });
+      batch.set(change, {
         feeds: [JSON.stringify([expense.groupId, null, false])],
         removed: [], committed: serverTimestamp(), collection: "expenses", id,
-        date: twoWeekWindow(new Date(), 1).since,
+        date,
       });
       await batch.commit();
     });
@@ -228,6 +238,28 @@ export async function checkOlderHistory(page: Page, expense?: ExpenseRecord) {
     await page.context().setOffline(false);
     await expect(page.getByText("Corrected dinner", { exact: true })).toBeVisible({ timeout: 15000 });
     await expect(page.getByText("Past dinner", { exact: true })).toHaveCount(0);
+    await correctPastDinner(expense, 3);
+    await expect(page.getByText("Live correction", { exact: true })).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText("Corrected dinner", { exact: true })).toHaveCount(0);
+    const tab = await page.context().newPage();
+    try {
+      await tab.goto(page.url());
+      await expect(tab.getByText("Live correction", { exact: true })).toBeVisible();
+      await correctPastDinner(expense, 4);
+      for (const open of [page, tab]) await expect(open.getByText(/Live correction/)).toHaveCount(0);
+      await tab.getByRole("button", { name: "Filter ledger" }).click();
+      await tab.getByText("Show deleted & undone records").click();
+      await tab.getByRole("button", { name: "Apply filters" }).click();
+      await expect(tab.getByText("Live correction [Deleted]")).toBeVisible();
+      await correctPastDinner(expense, 5);
+      for (const open of [page, tab]) {
+        await expect(open.getByText("Live correction", { exact: true })).toBeVisible();
+        await expect(open.getByText(/Live correction/)).toHaveCount(1);
+      }
+    } finally {
+      await tab.close();
+    }
+    await verifyHistoryRecovery(page, expense.groupId!);
     await expect(busy).toHaveCount(26);
   }
 }

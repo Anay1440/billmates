@@ -40,6 +40,7 @@ export async function applyImportBatch(
   nowIso: string,
   undo: boolean,
 ) {
+  const touched = new Set<string>();
   const { groupId, ownerUid: actorUid, importId } = job;
   const groupRef = db.collection("groups").doc(groupId);
   const [userSnap, groupSnap, membersSnap] = await Promise.all([
@@ -118,7 +119,7 @@ export async function applyImportBatch(
         : after,
     });
     writes.push(() => {
-      logLedgerChange(tx, after);
+      logLedgerChange(tx, after, [], touched);
       tx.set(ref, after);
       tx.set(ref.collection("revisions").doc(revision.revisionId), revision);
     });
@@ -146,7 +147,7 @@ export async function applyImportBatch(
         const s = settlementSchema.parse(data);
         add(s.currency, computeSettlementDeltas(s));
         writes.push(() => {
-          logLedgerChange(tx, s);
+          logLedgerChange(tx, s, [], touched);
           tx.update(ref, {
             status: "deleted",
             deletedAt: nowIso,
@@ -194,7 +195,7 @@ export async function applyImportBatch(
       if (record.kind === "repayment") {
         add(record.settlement.currency, record.deltas);
         writes.push(() => {
-          logLedgerChange(tx, record.settlement);
+          logLedgerChange(tx, record.settlement, [], touched);
           tx.set(ref, record.settlement);
         });
       } else {

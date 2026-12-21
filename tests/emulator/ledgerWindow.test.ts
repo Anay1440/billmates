@@ -2,7 +2,7 @@ import {
   assertFails,
   initializeTestEnvironment,
 } from "@firebase/rules-unit-testing";
-import { collection, doc, getDocs, writeBatch } from "firebase/firestore";
+import { collection, doc, getDoc, setDoc, getDocs, writeBatch } from "firebase/firestore";
 import { expect, it } from "vitest";
 import { twoWeekWindow } from "../../apps/web/src/common/dateWindow";
 import { drainQueryPages } from "../../apps/web/src/common/drainQueryPages";
@@ -29,6 +29,15 @@ it("bounds both histories by two-week windows, drains ties cleanly, and preserve
     .firestore();
   try {
     await assertFails(getDocs(collection(viewer, "ledgerChanges")));
+    await env.withSecurityRulesDisabled(async ctx => {
+      await setDoc(doc(ctx.firestore(), "groups", uid), { activeMemberUids: [uid], memberUids: [uid, "other"] });
+    });
+    await getDoc(doc(viewer, "ledgerHeads", uid));
+    await getDoc(doc(viewer, "users", uid, "ledgerHeads", "friend"));
+    await assertFails(getDoc(doc(outsider, "ledgerHeads", uid)));
+    await assertFails(getDoc(doc(outsider, "users", uid, "ledgerHeads", "friend")));
+    await assertFails(getDocs(collection(viewer, "ledgerHeads")));
+    await assertFails(setDoc(doc(viewer, "ledgerHeads", uid), { token: "forged" }));
     const streams = ledgerStreams({ kind: "group", gid: uid, active: false });
     for (const stream of streams) {
       const field =

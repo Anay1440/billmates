@@ -207,6 +207,9 @@ export async function createExpenseInTx(options: CreateExpenseTxOptions): Promis
     createdAt: nowIso,
     summary: `Added by ${actorName} via ${sourceLabel}`,
     after: {
+      expenseDate: expense.expenseDate,
+      pairAllocations: expense.pairAllocations,
+      splitDetails: expense.splitDetails,
       description: expense.description,
       currency: expense.currency,
       totalMinor: expense.totalMinor,

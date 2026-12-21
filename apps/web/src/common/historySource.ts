@@ -20,14 +20,28 @@ export function inRange(date: string, range: DateWindow) {
   return date >= range.since && date < range.until;
 }
 
+// A lagging recent snapshot must not overwrite a newer move to an older
+// date. Otherwise its eventual removal would also erase the historical copy.
+export function mergeRecent(rows: Row[], current: Row[], live: DateWindow) {
+  const map = new Map(rows.filter(row => !inRange(rowDate(row), live)).map(row => [rowKey(row), row]));
+  for (const row of current) {
+    const key = rowKey(row);
+    if ((map.get(key)?.version ?? 0) <= (row.version ?? 0)) map.set(key, row);
+  }
+  return [...map.values()];
+}
+
 export function historySource(uid: string, target: LedgerTarget, closed: () => boolean) {
   const { db } = getServices();
   const mine = new Set(target.kind === "friend" ? target.mine : []);
   const theirs = new Set(target.kind === "friend" ? target.theirs : []);
   const pairs = new Set(friendPairScopeIds([...mine], [...theirs]));
   function matches(row: Row) {
-    if (target.kind === "group") return row.groupId === target.gid;
+    if (target.kind === "group") return row.groupId === target.gid &&
+      (target.active || row.authorizedUids.includes(uid));
+    if (!row.authorizedUids.includes(uid)) return false;
     if (target.kind === "personal") return row.scopeType === "personal";
+    if (row.scopeType !== "standalone") return false;
     return "expenseId" in row ? expenseInvolvesPair(row, mine, theirs) : pairs.has(row.scopeId);
   }
   const streams = ledgerStreams(target).map(stream => {
@@ -49,7 +63,7 @@ export function historySource(uid: string, target: LedgerTarget, closed: () => b
       onSnapshot(build(range), { includeMetadataChanges: true }, snapshot => {
         if (closed() || snapshot.metadata.fromCache) return;
         applyLiveWindowSnapshot({
-          snapshot, state, pageSize: LEDGER_PAGE_SIZE, idOf: rowKey, parseDocs,
+          snapshot, state, pageSize: LEDGER_PAGE_SIZE, idOf: row => "expenseId" in row ? row.expenseId : row.settlementId, parseDocs,
           buildDrainQuery: cursor => build(range, cursor),
           isClosed: closed, onTruncated: () => { truncated = true; },
           onError: error,
@@ -99,6 +113,7 @@ export function historySource(uid: string, target: LedgerTarget, closed: () => b
         ...(target.kind === "group" ? { groupId: target.gid, active: target.active } : {}),
       });
       for (const change of page.changes) latest.set(change.collection + "/" + change.id, change);
+      if (page.reset) latest.clear();
       if (!page.more) return { ...page, latest };
       cursor = page.cursor;
     }

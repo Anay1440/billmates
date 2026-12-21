@@ -25,6 +25,14 @@ service cloud.firestore {
       );
     }
 
+    match /ledgerHeads/{gid} {
+      allow get: if isAccountActive() && isActiveGroupMember(gid);
+    }
+
+    match /users/{uid}/ledgerHeads/{kind} {
+      allow get: if isAccountActive() && request.auth.uid == uid;
+    }
+
     match /users/{uid} {
       allow read: if isVerified() && request.auth.uid == uid;
       allow write: if false;
