@@ -7,6 +7,13 @@ export function accountSyncState(syncedUid: string | null | undefined, accountUi
   };
 }
 
+export function shouldIgnoreMissingAccount(
+  pendingOnboardedUid: string | null,
+  uid: string,
+) {
+  return pendingOnboardedUid === uid;
+}
+
 // Undefined means still loading. Only a server response can confirm a missing profile.
 export function resolveAccountSnapshot(
   server: UserAccount | null | undefined,

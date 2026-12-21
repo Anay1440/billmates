@@ -17,14 +17,14 @@ import {
   type User,
 } from "firebase/auth";
 import { doc, onSnapshot } from "firebase/firestore";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { clearCachedHistory } from "../common/ledgerHistoryCache";
 import { isStandaloneDisplayMode, setSessionHint } from "../common/sessionHint";
 import { clearPictureCache, seedPictureCache } from "../common/usePictures";
 import { getServices } from "../firebase";
 import { clearOfflineDataForUser, loadUserSnapshot, saveUserSnapshot } from "../offline/db";
 import { useTheme } from "./ThemeContext";
-import { accountSyncState, resolveAccountSnapshot } from "./accountSnapshot";
+import { accountSyncState, resolveAccountSnapshot, shouldIgnoreMissingAccount } from "./accountSnapshot";
 import { callBackend, formatFirebaseError } from "../common/authHelpers";
 import { registerWithEmail, resendVerification, signInWithEmail } from "./emailAuth";
 import { readRedirectPending, setRedirectPending } from "./redirectPending";
@@ -40,6 +40,8 @@ export function useAccountSession() {
   const [emailVerified, setEmailVerified] = useState(false);
   const [account, setAccount] = useState<UserAccount | null>(null);
   const [redirectHomeOnSignOut, setRedirectHomeOnSignOut] = useState(false);
+  // Holds a freshly onboarded uid until Firestore confirms the new document.
+  const onboardedUidRef = useRef<string | null>(null);
 
   useEffect(() => {
     const { auth } = getServices();
@@ -71,7 +73,10 @@ export function useAccountSession() {
 
     const unsubscribe = onIdTokenChanged(auth, (user) => {
       const sameSession = latestUser === user && tokenSeen;
-      if (latestUser?.uid !== user?.uid) clearPictureCache();
+      if (latestUser?.uid !== user?.uid) {
+        onboardedUidRef.current = null;
+        clearPictureCache();
+      }
       latestUser = user;
       tokenSeen = true;
       setSessionHint(Boolean(user));
@@ -158,12 +163,14 @@ export function useAccountSession() {
         if (snap.exists()) {
           const parsed = userAccountSchema.safeParse(snap.data());
           if (parsed.success) {
+            onboardedUidRef.current = null;
             serverAccount = parsed.data;
             void saveUserSnapshot(uid, "account", parsed.data).catch(() => undefined);
           } else {
             serverAccount = null;
           }
         } else {
+          if (shouldIgnoreMissingAccount(onboardedUidRef.current, uid)) return;
           serverAccount = null;
         }
         if (!snap.metadata.fromCache) setSyncedUid(serverAccount?.uid ?? null);
@@ -222,6 +229,7 @@ export function useAccountSession() {
     const { auth } = getServices();
     setSessionHint(false);
     setRedirectHomeOnSignOut(true);
+    onboardedUidRef.current = null;
     clearCachedHistory();
     const uid = auth.currentUser?.uid;
     try {
@@ -237,10 +245,11 @@ export function useAccountSession() {
     async (input: CompleteOnboardingInput) => {
       const data = await callBackend<CompleteOnboardingInput, UserAccount>("completeOnboarding", input);
       const saved = userAccountSchema.parse(data);
-      await saveUserSnapshot(saved.uid, "account", saved).catch(() => undefined);
+      onboardedUidRef.current = saved.uid;
       setAccount(saved);
       setSyncedUid(saved.uid);
       syncPreferences(saved.themeAccent, saved.appearanceMode);
+      await saveUserSnapshot(saved.uid, "account", saved).catch(() => undefined);
       return saved;
     },
     [syncPreferences],
@@ -263,6 +272,7 @@ export function useAccountSession() {
     const { auth } = getServices();
     setSessionHint(false);
     setRedirectHomeOnSignOut(true);
+    onboardedUidRef.current = null;
     clearCachedHistory();
     await signOut(auth).catch(() => undefined);
     setAccount(null);
