@@ -1,11 +1,11 @@
-<div style="display: flex; align-items: center; gap: 8px;">
-  <img src="apps/web/public/icon.svg" alt="BillMates logo" width="32"> 
-  <h1><a href="https://billmates.web.app">BillMates</a></h1>
-</div>
+<h1>
+  <img src="apps/web/public/icon.svg" alt="BillMates logo" width="32">
+  <a href="https://billmates.web.app">BillMates</a>
+</h1>
 
 BillMates is an open-source expense ledger for friends and groups. Record who paid, decide how to split the cost, see who owes whom, and record repayments. Users should be able to do this on their phone or through a connected AI assistant.
 
-<video src="https://github.com/user-attachments/assets/0b557e95-9d51-4b98-91d2-d4c3d308a42c" controls playsinline>Your browser does not support the video tag.</video>
+https://github.com/user-attachments/assets/96f4fa70-7d28-4c41-8824-6c83a9b03578
 
 See the [installation guide](docs/install.md) for device setup and [deployment](docs/deployment.md) for self-hosting. [MIT license](LICENSE).
 
