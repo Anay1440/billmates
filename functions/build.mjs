@@ -1,11 +1,18 @@
 import { build } from "esbuild";
+import { runtimeEntry } from "./runtimeEntry.mjs";
+import { execFileSync } from "node:child_process";
 import process from "node:process";
 import { createRequire } from "node:module";
 import { readFileSync, writeFileSync } from "node:fs";
 
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
+// Bundle the protocol SDK and its matching Zod version to avoid loading hundreds of files.
+const external = ["firebase-admin", "firebase-functions", "jpeg-js"];
 await build({
-  entryPoints: ["src/index.ts"],
+  stdin: {
+    contents: runtimeEntry(readFileSync("src/index.ts", "utf8")),
+    resolveDir: process.cwd() + "/src",
+  },
   bundle: true,
   platform: "node",
   target: "node22",
@@ -13,7 +20,7 @@ await build({
     "process.env.BILLMATES_RUNTIME_ACCOUNT":
       JSON.stringify(process.env.BILLMATES_RUNTIME_ACCOUNT) ?? "undefined",
   },
-  external: Object.keys(manifest.dependencies),
+  external,
   outfile: "lib/index.cjs",
 });
 // Check what the Firebase CLI will discover, including module evaluation order.
@@ -35,9 +42,25 @@ if (
     "Check every function region, Hosting rewrite and runtime identity",
   );
 }
-// Only upload bundled workspace code and the two runtime SDKs.
+// Compare representative HTTP, callable and scheduled targets with discovery.
+const checkTarget = `
+  const assert = require("node:assert/strict");
+  const handlers = require("./lib/index.cjs");
+  const target = process.env.FUNCTION_TARGET;
+  assert.deepEqual(Object.keys(handlers), [target]);
+  const actual = JSON.stringify(handlers[target].__endpoint);
+  assert.deepEqual(JSON.parse(actual), JSON.parse(require("node:fs").readFileSync(0, "utf8")));
+`;
+for (const target of ["mcp", "oauth", "createExpense", "processRecurringExpenses"]) {
+  execFileSync(process.execPath, ["-e", checkTarget], {
+    env: { ...process.env, FUNCTION_TARGET: target },
+    input: JSON.stringify(endpoints[target].__endpoint),
+  });
+}
+
+// Only upload bundled workspace code and external dependencies.
 const dependencies = Object.fromEntries(
-  Object.keys(manifest.dependencies).map((name) => [
+  external.map((name) => [
     name,
     JSON.parse(readFileSync("node_modules/" + name + "/package.json", "utf8"))
       .version,

@@ -2,6 +2,12 @@
 
 See [confirmed assistant behavior](product.md#assistant-experience). The implementation details and tool names below are implemented through Phase 5 and verified against local Firebase Emulators; live external ChatGPT/Gemini client compatibility remains to be recorded after production deployment.
 
+## First request after idle
+
+The MCP function can scale to zero. With `FUNCTION_TARGET=mcp`, the bundle registers only the MCP handler. Preflight and missing-token requests skip database initialization. A valid token supplies the user and grant IDs for one combined Firestore read. The grant must still belong to that user and both must be active. Only authenticated POST requests load the bundled MCP transport and tools.
+
+For release verification, connect Gemini with a synthetic account after the service has scaled to zero. Check that the first request succeeds without a retry, list tools and call a read-only tool. Record the first and warm response times separately. Verify that revocation still blocks the next request. Local emulator timings exclude hosted instance provisioning and network latency.
+
 ## Connecting an assistant
 
 1. In Settings → Connected apps → Add another connected app, select an assistant tab (Gemini, ChatGPT, Claude, Muse or WhatsApp) to review its instructions, what is supported and what is not supported. Click **Set up <assistant>** to open the setup pop-up with the server URL and redirect to the app or web setup page accordingly. Sign in to BillMates with a verified account.
@@ -52,7 +58,7 @@ There is **no daily expense quota**. Proposed initial configuration interprets �
 
 ## Candidate MCP tools
 
-These names adapt the Settl reference supplied during discovery. All tools below except the optional `get_spending_summary` and `log` wrapper are implemented in [server.ts](../functions/src/mcp/server.ts).
+These names adapt the Settl reference supplied during discovery. All tools below except the optional `get_spending_summary` and `log` wrapper are registered in [transport.ts](../functions/src/mcp/transport.ts).
 
 | User intent | Proposed tools | Behavior |
 | --- | --- | --- |

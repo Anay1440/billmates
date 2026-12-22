@@ -1,5 +1,5 @@
 import { FieldPath } from "firebase-admin/firestore";
-import { logger } from "firebase-functions";
+import * as logger from "firebase-functions/logger";
 import { db } from "../admin";
 import { auditGroup } from "../common/auditGroup";
 

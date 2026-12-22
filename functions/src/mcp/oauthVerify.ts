@@ -1,5 +1,4 @@
-import { mcpScopeSchema, type McpScope } from "@billmates/schemas";
-import { db } from "../admin";
+import type { McpScope } from "@billmates/schemas";
 import { logger } from "../common/logger";
 import {
   AUTH_CODE_TTL_MS,
@@ -19,6 +18,7 @@ export async function verifyMcpAccessTokenValue(
     return { ok: false, message: "Missing bearer token." };
   }
 
+  const { db } = await import("../admin");
   const tokenSnap = await db
     .collection("oauthAccessTokens")
     .doc(sha256Hex(token))
@@ -42,9 +42,16 @@ export async function verifyMcpAccessTokenValue(
   }
 
   const grantId = String(tokenData.grantId ?? "");
+  const uid = tokenData.uid;
+  if (typeof uid !== "string" || !uid || !grantId) {
+    return { ok: false, message: "Invalid access token." };
+  }
   const grantRef = db.collection("mcpConnections").doc(grantId);
-  const grantSnap = await grantRef.get();
-  if (!grantSnap.exists) {
+  const [grantSnap, userSnap] = await db.getAll(
+    grantRef,
+    db.collection("users").doc(uid),
+  );
+  if (!grantSnap?.exists) {
     logger.warn("oauth.verify_failed", { reason: "grant_not_found", grantId });
     return { ok: false, message: "Connection grant not found." };
   }
@@ -55,9 +62,10 @@ export async function verifyMcpAccessTokenValue(
     return { ok: false, message: "Connection has been revoked." };
   }
 
-  const uid = String(grantData.uid);
-  const userSnap = await db.collection("users").doc(uid).get();
-  if (!userSnap.exists || userSnap.data()?.accountStatus === "closing") {
+  if (grantData.uid !== uid) {
+    return { ok: false, message: "Invalid access token." };
+  }
+  if (!userSnap?.exists || userSnap.data()?.accountStatus === "closing") {
     logger.warn("oauth.verify_failed", { reason: "account_inactive", grantId, uid });
     return { ok: false, message: "Account is no longer active." };
   }
@@ -71,6 +79,7 @@ export async function verifyMcpAccessTokenValue(
     await grantRef.update({ lastUsedAt: new Date(nowMs).toISOString() });
   }
 
+  const { mcpScopeSchema } = await import("@billmates/schemas");
   const scopes = Array.isArray(grantData.scopes)
     ? grantData.scopes.map((s) => mcpScopeSchema.parse(s))
     : (["mcp:read"] as McpScope[]);

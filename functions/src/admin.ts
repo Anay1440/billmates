@@ -9,7 +9,6 @@ const app = getApps().length > 0 ? getApp() : initializeApp();
 export const db = getFirestore(app);
 export const adminAuth = getAuth(app);
 export const adminMessaging = getMessaging(app);
-export const adminStorage = getStorage(app);
 
 export function getReceiptBucket() {
   let configuredBucket: string | undefined;
@@ -27,5 +26,5 @@ export function getReceiptBucket() {
     process.env.GCLOUD_PROJECT ||
     process.env.GOOGLE_CLOUD_PROJECT ||
     "demo-billmates";
-  return adminStorage.bucket(configuredBucket || `${projectId}.appspot.com`);
+  return getStorage(app).bucket(configuredBucket || `${projectId}.appspot.com`);
 }

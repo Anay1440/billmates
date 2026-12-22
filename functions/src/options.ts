@@ -1,4 +1,4 @@
-import { setGlobalOptions } from "firebase-functions/v2";
+import { setGlobalOptions } from "firebase-functions/v2/options";
 
 // Evaluate before importing handlers, which capture options at registration.
 setGlobalOptions({

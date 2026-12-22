@@ -4,7 +4,7 @@ import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { onSchedule } from "firebase-functions/v2/scheduler";
 import { db } from "../admin";
 import { assertAccountNotClosing, parseInput, requireVerifiedUser } from "../common/auth";
-import { logger } from "firebase-functions";
+import * as logger from "firebase-functions/logger";
 import { verifyLedgers } from "../scheduled/verifyLedgers";
 import { feedKey } from "../common/ledgerChanges";
 

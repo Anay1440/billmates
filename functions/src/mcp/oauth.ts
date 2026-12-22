@@ -1,9 +1,6 @@
 import { onRequest } from "firebase-functions/v2/https";
 import { randomBytes } from "node:crypto";
-import { db } from "../admin";
 import { logger } from "../common/logger";
-import { exchangeOAuthToken } from "./exchangeOAuthToken";
-import { deleteMcpGrantAndTokens } from "./deleteMcpGrant";
 import {
   isAllowedRedirectUri,
   oauthError,
@@ -63,6 +60,8 @@ export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
     });
     return;
   }
+
+  const { db } = await import("../admin");
 
   // 3. Dynamic Client Registration (RFC 7591)
   if (req.method === "POST" && path === "/oauth/register") {
@@ -173,6 +172,7 @@ export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
 
   // 5. Token Endpoint (authorization_code + refresh_token)
   if (req.method === "POST" && path === "/oauth/token") {
+    const { exchangeOAuthToken } = await import("./exchangeOAuthToken");
     return await exchangeOAuthToken({ res, req });
   }
 
@@ -192,6 +192,7 @@ export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
         (accessSnap.data()?.grantId as string | undefined) ??
         (refreshSnap.data()?.grantId as string | undefined);
       if (grantId) {
+        const { deleteMcpGrantAndTokens } = await import("./deleteMcpGrant");
         await deleteMcpGrantAndTokens(grantId);
         logger.info("oauth.token_revoked", { grantId });
       }

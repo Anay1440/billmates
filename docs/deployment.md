@@ -34,6 +34,12 @@ Plain HTTP on a LAN IP cannot register a service worker or install the PWA; use 
 
 Firestore permits scoped reads. Authoritative writes and receipt access go through Functions. Keep Firebase Functions runtime dependencies in functions/package.json and workspace libraries in devDependencies. The build bundles shared TypeScript into functions/lib and emits a standalone manifest with exact runtime SDK versions. The root SDK dependencies allow Firebase CLI binary discovery under pnpm. Never edit generated files.
 
+### Function startup
+
+Add functions as named re-exports in [the Functions entry point](../functions/src/index.ts). The build derives a lookup table from these exports. Firebase discovery sees every endpoint. At runtime a known `FUNCTION_TARGET` loads only its handler module and dependencies, including any handlers defined in that same module. Global options load first. Leave `FUNCTION_TARGET` unset during build and discovery.
+
+The build checks that representative HTTP, callable and scheduled handlers have the same configuration in both modes. For a cold-start check, time a first request after scale-to-zero and repeat it on the warm instance. Check OAuth discovery, a ledger sync and an expense with a stable retry key. Verify that a receipt upload still works when Storage initializes on first use.
+
 ## Independent installation
 
 Use a clean checkout and a new Firebase project owned by the operator. Keep the checked-in default of `demo-billmates`. Leave automatic deployment off. Run the local installation commands above and `pnpm check` **before** setting cloud variables. Use synthetic accounts and data throughout acceptance.

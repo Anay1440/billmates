@@ -192,6 +192,7 @@ Follow the [installation guide](install.md) on Android, iOS and desktop. Launch 
 
 ### Review regression scenarios
 
+- After MCP scales to zero, ask Gemini to list groups on a connected synthetic account. Verify it responds on the first attempt without reporting BillMates offline. Follow the [cold-start checks](mcp.md#first-request-after-idle).
 - Edit a single-payer expense through MCP from an equal split to itemized, then change the items again without supplying a total. Verify the original payer covers each new itemized total and the shares sum to that total.
 
 - Immediately open Friends after finishing setup, then reload. A cache miss must wait for Firestore before routing to onboarding. With a cached profile, an offline reload should still open the ledger.
