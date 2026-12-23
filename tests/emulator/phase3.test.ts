@@ -215,7 +215,9 @@ async function issueMcpTokens(args: {
   const tokenData = (await tokenRes.json()) as {
     access_token: string;
     refresh_token: string;
+    expires_in: number;
   };
+  expect(tokenData.expires_in).toBe(21_600);
   return {
     clientId: regData.client_id,
     accessToken: tokenData.access_token,
@@ -737,7 +739,18 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
     const refreshed = (await refreshRes.json()) as {
       access_token: string;
       refresh_token: string;
+      expires_in: number;
     };
+    expect(refreshed.expires_in).toBe(21_600);
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      for (const token of [rwTokens.accessToken, refreshed.access_token]) {
+        const hash = createHash("sha256").update(token).digest("hex");
+        const stored = await getDoc(doc(db, "oauthAccessTokens", hash));
+        expect(stored.get("expiresAtMs") - Date.parse(stored.get("createdAt")))
+          .toBe(21_600_000);
+      }
+    });
 
     // Find grantId in mcpConnections and revoke it.
     const connsSnap = await assertSucceeds(

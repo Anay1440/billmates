@@ -5,7 +5,7 @@ import type { McpScope } from "@billmates/schemas";
 export type ExpressRequest = Request;
 export type ExpressResponse = Parameters<Parameters<typeof onRequest>[0]>[1];
 
-export const ACCESS_TOKEN_TTL_MS = 15 * 60 * 1000;
+export const ACCESS_TOKEN_TTL_MS = 6 * 60 * 60 * 1000;
 export const AUTH_CODE_TTL_MS = 5 * 60 * 1000;
 export const LAST_USED_UPDATE_INTERVAL_MS = 5 * 60 * 1000;
 

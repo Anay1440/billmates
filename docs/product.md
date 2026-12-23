@@ -63,7 +63,7 @@
 | --- | --- |
 | Coverage | Expose nearly all web app workflows through MCP, including group management, recurring expenses, comments and attachments. |
 | Access | Default to read/write with explicit consent. Offer read-only access and optional restrictions to selected groups. |
-| Connection lifetime | MCP uses OAuth only at launch. Connections remain authorized until revoked, without an inactivity cutoff. No personal API tokens. |
+| Connection lifetime | MCP uses OAuth only at launch. Initial and refreshed access tokens last six hours. Connections remain authorized until revoked, without an inactivity cutoff. Revocation blocks the next request even before token expiry. No personal API tokens. |
 | Confirmation | Require explicit confirmation for destructive MCP actions, including deleting expenses, removing members and archiving groups. |
 | Web-only controls | Keep account deletion, credentials, MCP authorization management and security settings in the web app. |
 | Activity | Attribute changes to both the user and originating app, for example “Added by Anay via ChatGPT”. |
