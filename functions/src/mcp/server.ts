@@ -29,8 +29,16 @@ export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
     path: req.originalUrl || req.url || "/mcp",
     rpcMethod,
   });
+  const isDiscovery =
+    req.method === "POST" &&
+    (rpcMethod === "initialize" ||
+      rpcMethod === "notifications/initialized" ||
+      rpcMethod === "tools/list");
+  // Load discovery definitions concurrently with bearer-token verification.
+  const discoveryPromise = isDiscovery ? import("./discovery") : null;
+
   const authStart = performance.now();
-  const authResult = await verifyMcpBearerToken(req, origin);
+  const authResult = await verifyMcpBearerToken(req, origin, timing.auth);
   timing.authMs = Math.round(performance.now() - authStart);
   if (!authResult.ok) {
     logger.warn("mcp.auth_failed", {
@@ -68,9 +76,8 @@ export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
   }
 
   const loadStart = performance.now();
-  if (rpcMethod === "initialize" || rpcMethod === "notifications/initialized" ||
-      rpcMethod === "tools/list") {
-    const { serveDiscovery } = await import("./discovery");
+  if (discoveryPromise) {
+    const { serveDiscovery } = await discoveryPromise;
     timing.loadMs = Math.round(performance.now() - loadStart);
     if (serveDiscovery(req, res)) {
       timing.prebuilt = true;

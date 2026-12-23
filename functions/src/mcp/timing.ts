@@ -1,6 +1,15 @@
 import { logger } from "../common/logger";
 import type { ExpressRequest, ExpressResponse } from "../common/oauthHelpers";
 
+export interface AuthTiming {
+  credentialsMs?: number;
+  tokenReadMs?: number;
+  grantUserReadMs?: number;
+  lastUsedWriteMs?: number;
+  scopeValidationMs?: number;
+  restAuth?: boolean;
+}
+
 let firstRequest = true;
 
 function operation(req: ExpressRequest) {
@@ -34,6 +43,7 @@ export function timeRequest(req: ExpressRequest, res: ExpressResponse) {
     firstRequest,
     processAgeMs: Math.round(process.uptime() * 1000),
     authMs: 0,
+    auth: {} as AuthTiming,
     loadMs: 0,
     prebuilt: false,
   };
@@ -43,6 +53,7 @@ export function timeRequest(req: ExpressRequest, res: ExpressResponse) {
     res.off("close", record);
     logger.info(event, {
       ...metrics,
+      ...metrics.auth,
       status: res.statusCode,
       aborted: !res.writableFinished,
       durationMs: Math.round(performance.now() - start),

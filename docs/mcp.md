@@ -12,6 +12,19 @@ The [Functions build](../functions/buildDiscovery.mjs) requests initialization a
 
 ### Diagnosing a connector failure
 
+MCP bearer authentication uses Node.js `fetch()` against the Firestore REST API with cached Google Cloud credentials from the Cloud Run metadata server (or `Authorization: Bearer owner` against the local emulator), avoiding `firebase-admin` and Firestore SDK initialization during authentication. Google Cloud credentials, the `@billmates/schemas` scope validator, and the prebuilt discovery module load concurrently wherever dependencies allow. OAuth token exchange, attachment endpoints and ledger operations retain the default Admin SDK client. Every bearer request still checks token expiry, grant ownership, revocation and account status.
+
+Use the following fields on the same timing event to break down `authMs`. An absent stage did not complete. A value of zero can mean a completed operation took less than half a millisecond.
+
+| Field | Measurement |
+| --- | --- |
+| `restAuth` | Indicates direct Firestore REST API authentication |
+| `credentialsMs` | Resolve project ID and Google Cloud metadata server token (cached when warm) |
+| `tokenReadMs` | Look up the hashed access token via REST `GET` |
+| `grantUserReadMs` | Read the grant and account together via REST `:batchGet` |
+| `lastUsedWriteMs` | Update last activity via REST `PATCH` when due, at most once per five-minute interval in sequential use |
+| `scopeValidationMs` | Validate scopes with `@billmates/schemas` (import started concurrently with credential setup) |
+
 Filter Cloud Logging for `resource.labels.service_name="mcp" AND jsonPayload.message:"mcp.timing."`. Look for `token` when a refresh is required, then `initialize`, `initialized`, `list` and `call`. A client can reuse a catalog or skip steps. A successful list with no subsequent call means no tool invocation reached the service in that sequence. It does not establish why the client stopped.
 
 Each event includes HTTP status, handler duration (`durationMs`), elapsed time checking the bearer token (`authMs`), discovery or transport import time (`loadMs`), and whether discovery used the prebuilt result (`prebuilt`). Zero can indicate a skipped step or a sub-millisecond measurement. `aborted` indicates a close before the response finished. `firstRequest` marks the first invocation in that process, and `processAgeMs` measures process uptime at entry. Compare these with Cloud Run startup and request logs for delays before the handler. An HTTP success alone cannot confirm the client consumed the response.

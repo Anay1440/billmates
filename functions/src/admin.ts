@@ -1,10 +1,8 @@
-import { getApp, getApps, initializeApp } from "firebase-admin/app";
+import { app } from "./common/adminApp";
 import { getAuth } from "firebase-admin/auth";
 import { getFirestore } from "firebase-admin/firestore";
 import { getMessaging } from "firebase-admin/messaging";
 import { getStorage } from "firebase-admin/storage";
-
-const app = getApps().length > 0 ? getApp() : initializeApp();
 
 export const db = getFirestore(app);
 export const adminAuth = getAuth(app);

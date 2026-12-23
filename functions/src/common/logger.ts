@@ -2,7 +2,9 @@ import * as cloud from "firebase-functions/logger";
 
 // All application log messages are static event names. Never spread arbitrary
 // payloads, identifiers, URLs or exception text into Cloud Logging.
-const counters = new Set(["firstRequest", "processAgeMs", "authMs", "loadMs", "prebuilt", "aborted",
+const counters = new Set([
+  "credentialsMs", "tokenReadMs", "grantUserReadMs", "lastUsedWriteMs", "scopeValidationMs", "restAuth",
+  "firstRequest", "processAgeMs", "authMs", "loadMs", "prebuilt", "aborted",
   "count", "requested", "sentCount", "durationMs", "status", "retryAfterSeconds",
   "scannedSchedules", "postedOccurrences", "pausedSchedules", "attempts", "replayed", "changes",
   "more", "reset", "hasFile", "hasDataBase64", "fallbackToPendingLink"]);

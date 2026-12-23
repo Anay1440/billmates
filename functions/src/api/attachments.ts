@@ -8,7 +8,7 @@ import {
 import { adminAuth, db, getReceiptBucket } from "../admin";
 import { errorInfo, logger } from "../common/logger";
 import { isGroupAllowed } from "../common/mcpHelpers";
-import { verifyMcpAccessTokenValue } from "../mcp/oauthVerify";
+import { verifyMcpAccessTokenWithFirestore } from "../mcp/oauthVerify";
 import type { VerifiedMcpGrant } from "../common/oauthHelpers";
 import { requireVerifiedUser } from "../common/auth";
 import {
@@ -164,7 +164,7 @@ export const attachments = onRequest(
       let mcpGrant: VerifiedMcpGrant | null = null;
 
       if (bearer.startsWith("bm_at_")) {
-        const verified = await verifyMcpAccessTokenValue(bearer);
+        const verified = await verifyMcpAccessTokenWithFirestore(bearer, db);
         if (!verified.ok || !verified.grant.scopes.includes("mcp:read")) {
           res.status(401).json({ error: "Invalid or unauthorized MCP token." });
           return;

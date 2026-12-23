@@ -66,17 +66,19 @@ it("records only one timing per response and never uses untrusted event names", 
       const res = Object.assign(new EventEmitter(), { statusCode: 200, writableFinished: success });
       const timing = timeRequest(req as ExpressRequest, res as unknown as ExpressResponse);
       timing.prebuilt = success;
+      if (success) timing.auth.tokenReadMs = 17;
       if (success) res.emit("finish");
       res.emit("close");
     }
     expect(log).toHaveBeenCalledTimes(2);
     expect(log).toHaveBeenCalledWith("mcp.timing.list", expect.objectContaining({
-      firstRequest: true, aborted: false, prebuilt: true, durationMs: expect.any(Number),
+      firstRequest: true, aborted: false, prebuilt: true, tokenReadMs: 17, durationMs: expect.any(Number),
     }));
     expect(log).toHaveBeenCalledWith("mcp.timing.other", expect.objectContaining({
       firstRequest: false, aborted: true,
     }));
     expect(JSON.stringify(log.mock.calls)).not.toContain("secret");
+    expect(log.mock.calls[1]?.[1]).not.toHaveProperty("tokenReadMs");
   } finally {
     log.mockRestore();
   }

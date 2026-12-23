@@ -31,7 +31,16 @@ it("checks grant ownership and current account status on every MCP request", asy
   });
   const list = { jsonrpc: "2.0", method: "tools/list", id: "catalog" };
   try {
-    expect(await verifyMcpAccessTokenValue(token)).toMatchObject({ ok: true });
+    const first = {};
+    expect(await verifyMcpAccessTokenValue(token, first)).toMatchObject({ ok: true });
+    expect(first).toMatchObject({
+      restAuth: true, credentialsMs: expect.any(Number),
+      tokenReadMs: expect.any(Number), grantUserReadMs: expect.any(Number),
+      lastUsedWriteMs: expect.any(Number), scopeValidationMs: expect.any(Number),
+    });
+    const repeat = {};
+    expect(await verifyMcpAccessTokenValue(token, repeat)).toMatchObject({ ok: true });
+    expect(repeat).not.toHaveProperty("lastUsedWriteMs");
     const discovery = await post(list);
     expect(discovery.status).toBe(200);
     // A batch goes through the full SDK, even with a single message.
