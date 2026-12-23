@@ -8,18 +8,11 @@ import {
   resolvePublicOrigin,
   setCorsHeaders,
   sha256Hex,
+  type ExpressRequest,
+  type ExpressResponse,
 } from "../common/oauthHelpers";
-export {
-  AUTH_CODE_TTL_MS,
-  isAllowedRedirectUri,
-  resolvePublicOrigin,
-  sha256Base64Url,
-  sha256Hex,
-  type VerifiedMcpGrant,
-} from "../common/oauthHelpers";
-export { verifyMcpAccessTokenValue, verifyMcpBearerToken } from "./oauthVerify";
 
-export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
+export async function handleOAuth(req: ExpressRequest, res: ExpressResponse) {
   setCorsHeaders(res);
   if (req.method === "OPTIONS") {
     res.status(204).end();
@@ -202,4 +195,7 @@ export const oauth = onRequest({ invoker: "public" }, async (req, res) => {
   }
 
   res.status(404).json({ error: "not_found" });
-});
+}
+
+// Keep the previous function URL working during rollout and Hosting rollbacks.
+export const oauth = onRequest({ invoker: "public" }, handleOAuth);

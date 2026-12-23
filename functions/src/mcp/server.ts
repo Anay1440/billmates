@@ -1,17 +1,16 @@
 import { onRequest } from "firebase-functions/v2/https";
-import { resolvePublicOrigin } from "../common/oauthHelpers";
+import { resolvePublicOrigin, setCorsHeaders } from "../common/oauthHelpers";
 import { logger } from "../common/logger";
 import { verifyMcpBearerToken } from "./oauthVerify";
 
 export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
-  res.set("Access-Control-Allow-Origin", "*");
-  res.set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS");
-  res.set(
-    "Access-Control-Allow-Headers",
-    "Authorization, Content-Type, Accept, Mcp-Session-Id, MCP-Protocol-Version",
-  );
-  res.set("Access-Control-Expose-Headers", "WWW-Authenticate, Retry-After");
+  // Hosting sends token exchange and the following MCP request to one service.
+  if (req.path.startsWith("/oauth/") || req.path.startsWith("/.well-known/")) {
+    const { handleOAuth } = await import("./oauth");
+    return handleOAuth(req, res);
+  }
 
+  setCorsHeaders(res);
   if (req.method === "OPTIONS") {
     res.status(204).end();
     return;

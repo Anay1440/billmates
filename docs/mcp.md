@@ -4,7 +4,9 @@ See [confirmed assistant behavior](product.md#assistant-experience). The impleme
 
 ## First request after idle
 
-The MCP function can scale to zero. With `FUNCTION_TARGET=mcp`, the bundle registers only the MCP handler. Preflight and missing-token requests skip database initialization. A valid token supplies the user and grant IDs for one combined Firestore read. The grant must still belong to that user and both must be active. Only authenticated POST requests load the bundled MCP transport and tools.
+Hosting routes OAuth discovery, registration, authorization, token exchange, revocation and MCP to the same `mcp` function. A token refresh and the following MCP request can reuse an instance and its Firestore client. The service scales to zero without scheduled warm-ups. The separate `oauth` export supports existing direct URLs and Hosting rollbacks. Consent and action approval pages stay in the web app.
+
+Preflight, OAuth metadata and missing-token requests skip database initialization. A valid token supplies the user and grant IDs for one combined Firestore read. The grant must still belong to that user and both must be active. Only authenticated MCP POST requests load the transport and tools. Read-only and read/write connections see the same tool definitions. Each call checks the applicable permissions.
 
 For release verification, connect Gemini with a synthetic account after the service has scaled to zero. Check that the first request succeeds without a retry, list tools and call a read-only tool. Record the first and warm response times separately. Verify that revocation still blocks the next request. Local emulator timings exclude hosted instance provisioning and network latency.
 

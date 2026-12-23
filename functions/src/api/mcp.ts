@@ -12,7 +12,7 @@ import {
 } from "@billmates/schemas";
 import { db } from "../admin";
 import { assertAccountNotClosing, parseInput, requireVerifiedUser } from "../common/auth";
-import { AUTH_CODE_TTL_MS, sha256Hex } from "../mcp/oauth";
+import { AUTH_CODE_TTL_MS, sha256Hex } from "../common/oauthHelpers";
 import { deleteMcpGrantAndTokens } from "../mcp/deleteMcpGrant";
 
 export const getOAuthClientInfo = onCall(

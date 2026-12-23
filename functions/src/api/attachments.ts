@@ -8,7 +8,8 @@ import {
 import { adminAuth, db, getReceiptBucket } from "../admin";
 import { errorInfo, logger } from "../common/logger";
 import { isGroupAllowed } from "../common/mcpHelpers";
-import { verifyMcpAccessTokenValue, type VerifiedMcpGrant } from "../mcp/oauth";
+import { verifyMcpAccessTokenValue } from "../mcp/oauthVerify";
+import type { VerifiedMcpGrant } from "../common/oauthHelpers";
 import { requireVerifiedUser } from "../common/auth";
 import {
   commitAttachmentBytes,

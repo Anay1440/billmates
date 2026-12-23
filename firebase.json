@@ -82,35 +82,35 @@
       {
         "source": "/.well-known/**",
         "function": {
-          "functionId": "oauth",
+          "functionId": "mcp",
           "region": "asia-south1"
         }
       },
       {
         "source": "/oauth/authorize",
         "function": {
-          "functionId": "oauth",
+          "functionId": "mcp",
           "region": "asia-south1"
         }
       },
       {
         "source": "/oauth/token",
         "function": {
-          "functionId": "oauth",
+          "functionId": "mcp",
           "region": "asia-south1"
         }
       },
       {
         "source": "/oauth/register",
         "function": {
-          "functionId": "oauth",
+          "functionId": "mcp",
           "region": "asia-south1"
         }
       },
       {
         "source": "/oauth/revoke",
         "function": {
-          "functionId": "oauth",
+          "functionId": "mcp",
           "region": "asia-south1"
         }
       },

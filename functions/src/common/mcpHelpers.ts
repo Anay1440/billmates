@@ -13,7 +13,7 @@ import {
 import { db } from "../admin";
 import { getActiveMemberUids } from "./members";
 import { buildApprovalParamsDigest, createPendingMcpApproval } from "./approvals";
-import type { VerifiedMcpGrant } from "../mcp/oauth";
+import type { VerifiedMcpGrant } from "./oauthHelpers";
 
 export function isGroupAllowed(grant: VerifiedMcpGrant, groupId: string): boolean {
   if (grant.groupAccessMode === "all") return true;

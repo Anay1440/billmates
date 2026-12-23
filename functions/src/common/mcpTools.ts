@@ -5,7 +5,7 @@ import {
 } from "@billmates/core";
 import { groupSummarySchema } from "@billmates/schemas";
 import type { ExpenseSource, RateLimitError } from "../ledger/operations";
-import type { VerifiedMcpGrant } from "../mcp/oauth";
+import type { VerifiedMcpGrant } from "./oauthHelpers";
 
 export interface McpToolContext {
   readonly server: McpServer;

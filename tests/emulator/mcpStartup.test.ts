@@ -34,3 +34,29 @@ it("checks grant ownership and current account status on every MCP request", asy
     await db.batch().delete(user).delete(grant).delete(access).commit();
   }
 });
+
+it("keeps OAuth discovery available on both the combined and legacy functions", async () => {
+  const base = "http://127.0.0.1:5001/demo-billmates/asia-south1";
+  for (const name of ["mcp", "oauth"]) {
+    const response = await fetch(
+      `${base}/${name}/.well-known/oauth-authorization-server`,
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      token_endpoint: expect.stringMatching(/\/oauth\/token$/),
+    });
+  }
+});
+
+it("routes token revocation and MCP authentication separately on Hosting", async () => {
+  const base = "http://127.0.0.1:5000";
+  const revoke = await fetch(base + "/oauth/revoke", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token: "synthetic-unknown-token" }),
+  });
+  expect(revoke.status).toBe(200);
+  const nested = await fetch(base + "/mcp/oauth/revoke", { method: "POST" });
+  expect(nested.status).toBe(401);
+  expect(nested.headers.get("www-authenticate")).toContain("resource_metadata");
+});

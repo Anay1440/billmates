@@ -567,7 +567,10 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
       groupAccessMode: "all",
     });
 
+    let readOnlyTools: Awaited<ReturnType<Client["listTools"]>>["tools"] = [];
     await withMcpClient(readOnlyTokens.accessToken, async (client) => {
+      readOnlyTools = (await client.listTools()).tools;
+      expect(readOnlyTools.some((tool) => tool.name === "create_expense")).toBe(true);
       const groupsOut = await client.callTool({
         name: "list_groups",
         arguments: {},
@@ -642,6 +645,7 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
 
     let mcpExpenseId = "";
     await withMcpClient(rwTokens.accessToken, async (client) => {
+      expect((await client.listTools()).tools).toEqual(readOnlyTools);
       const created = await client.callTool({
         name: "create_expense",
         arguments: {
