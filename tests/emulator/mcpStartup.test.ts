@@ -20,9 +20,26 @@ it("checks grant ownership and current account status on every MCP request", asy
   batch.set(access, { uid, grantId, expiresAtMs: Date.now() + 60000 });
   await batch.commit();
 
+  const post = (body: unknown) => fetch("http://127.0.0.1:5000/mcp", {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify(body),
+  });
+  const list = { jsonrpc: "2.0", method: "tools/list", id: "catalog" };
   try {
     expect(await verifyMcpAccessTokenValue(token)).toMatchObject({ ok: true });
+    const discovery = await post(list);
+    expect(discovery.status).toBe(200);
+    // A batch goes through the full SDK, even with a single message.
+    const sdk = await post([list]);
+    expect(sdk.status).toBe(200);
+    expect(await discovery.json()).toEqual(await sdk.json());
     await user.update({ accountStatus: "closing" });
+    expect((await post(list)).status).toBe(401);
     expect(await verifyMcpAccessTokenValue(token)).toMatchObject({ ok: false });
     await user.update({ accountStatus: "active" });
     await grant.update({ uid: "different-owner" });
@@ -33,7 +50,7 @@ it("checks grant ownership and current account status on every MCP request", asy
   } finally {
     await db.batch().delete(user).delete(grant).delete(access).commit();
   }
-});
+}, 30_000);
 
 it("keeps OAuth discovery available on both the combined and legacy functions", async () => {
   const base = "http://127.0.0.1:5001/demo-billmates/asia-south1";

@@ -194,6 +194,7 @@ Follow the [installation guide](install.md) on Android, iOS and desktop. Launch 
 
 - After MCP scales to zero, ask Gemini to list groups on a connected synthetic account. Verify it responds on the first attempt without reporting BillMates offline. Follow the [cold-start checks](mcp.md#first-request-after-idle).
 - Refresh an expired assistant token and initialize MCP through the same hosted service. Compare the tool catalogs for read-only and read/write grants. Both list expense creation, and only the authorized grant can create an expense in its allowed group.
+- Verify that ordinary discovery uses the prebuilt catalog and matches the SDK response to a one-message batch. Close the account or revoke the grant and retry discovery with the same token. Expect HTTP 401. Check that timing events distinguish discovery from tool calls without recording arguments, credentials or user identifiers.
 - Edit a single-payer expense through MCP from an equal split to itemized, then change the items again without supplying a total. Verify the original payer covers each new itemized total and the shares sum to that total.
 
 - Immediately open Friends after finishing setup, then reload. A cache miss must wait for Firestore before routing to onboarding. With a cached profile, an offline reload should still open the ledger.

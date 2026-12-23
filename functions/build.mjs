@@ -1,4 +1,5 @@
 import { build } from "esbuild";
+import { buildDiscovery } from "./buildDiscovery.mjs";
 import { runtimeEntry } from "./runtimeEntry.mjs";
 import { execFileSync } from "node:child_process";
 import process from "node:process";
@@ -8,6 +9,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 const manifest = JSON.parse(readFileSync("package.json", "utf8"));
 // Bundle the protocol SDK and its matching Zod version to avoid loading hundreds of files.
 const external = ["firebase-admin", "firebase-functions", "jpeg-js"];
+const discoveryJson = JSON.stringify(await buildDiscovery());
 await build({
   stdin: {
     contents: runtimeEntry(readFileSync("src/index.ts", "utf8")),
@@ -17,6 +19,7 @@ await build({
   platform: "node",
   target: "node22",
   define: {
+    BILLMATES_DISCOVERY: JSON.stringify(discoveryJson),
     "process.env.BILLMATES_RUNTIME_ACCOUNT":
       JSON.stringify(process.env.BILLMATES_RUNTIME_ACCOUNT) ?? "undefined",
   },

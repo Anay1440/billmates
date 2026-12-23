@@ -6,7 +6,15 @@ See [confirmed assistant behavior](product.md#assistant-experience). The impleme
 
 Hosting routes OAuth discovery, registration, authorization, token exchange, revocation and MCP to the same `mcp` function. A token refresh and the following MCP request can reuse an instance and its Firestore client. The service scales to zero without scheduled warm-ups. The separate `oauth` export supports existing direct URLs and Hosting rollbacks. Consent and action approval pages stay in the web app.
 
-Preflight, OAuth metadata and missing-token requests skip database initialization. A valid token supplies the user and grant IDs for one combined Firestore read. The grant must still belong to that user and both must be active. Only authenticated MCP POST requests load the transport and tools. Read-only and read/write connections see the same tool definitions. Each call checks the applicable permissions.
+Preflight, OAuth metadata and missing-token requests skip database initialization. A valid token supplies the user and grant IDs for one combined Firestore read. The grant must still belong to that user and both must be active. Each call checks the applicable permissions.
+
+The [Functions build](../functions/buildDiscovery.mjs) requests initialization and the tool list from the actual SDK handler using two synthetic grants. It fails if the results differ by caller or if the catalog requires pagination. The resulting definitions are bundled into the function. No public catalog file or account data is cached. After authentication, ordinary `initialize`, `notifications/initialized` and `tools/list` messages use SDK schemas and the prebuilt responses without registering tools. Tool calls, batches and unsupported messages go through the full SDK.
+
+### Diagnosing a connector failure
+
+Filter Cloud Logging for `resource.labels.service_name="mcp" AND jsonPayload.message:"mcp.timing."`. Look for `token` when a refresh is required, then `initialize`, `initialized`, `list` and `call`. A client can reuse a catalog or skip steps. A successful list with no subsequent call means no tool invocation reached the service in that sequence. It does not establish why the client stopped.
+
+Each event includes HTTP status, handler duration (`durationMs`), elapsed time checking the bearer token (`authMs`), discovery or transport import time (`loadMs`), and whether discovery used the prebuilt result (`prebuilt`). Zero can indicate a skipped step or a sub-millisecond measurement. `aborted` indicates a close before the response finished. `firstRequest` marks the first invocation in that process, and `processAgeMs` measures process uptime at entry. Compare these with Cloud Run startup and request logs for delays before the handler. An HTTP success alone cannot confirm the client consumed the response.
 
 For release verification, connect Gemini with a synthetic account after the service has scaled to zero. Check that the first request succeeds without a retry, list tools and call a read-only tool. Record the first and warm response times separately. Verify that revocation still blocks the next request. Local emulator timings exclude hosted instance provisioning and network latency.
 
