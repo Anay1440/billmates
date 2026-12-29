@@ -209,6 +209,9 @@ input[type="search"]:not([data-search-clear])::-webkit-search-results-decoration
     max-width: var(--radix-select-content-available-width);
     max-height: min(21rem, var(--radix-select-content-available-height));
   }
+  .bm-options [data-radix-select-viewport] {
+    overscroll-behavior: contain;
+  }
   .bm-option {
     display: flex;
     justify-content: space-between;

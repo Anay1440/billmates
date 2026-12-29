@@ -3,7 +3,7 @@ import * as S from "@radix-ui/react-select";
 import * as C from "@radix-ui/react-checkbox";
 import * as P from "@radix-ui/react-popover";
 import * as R from "@radix-ui/react-radio-group";
-import { CalendarDays, Check, ChevronDown, ChevronUp } from "lucide-react";
+import { CalendarDays, Check, ChevronDown } from "lucide-react";
 import { DayPicker } from "react-day-picker";
 import { format, parseISO } from "date-fns";
 import "react-day-picker/style.css";
@@ -58,13 +58,7 @@ export function Select({
           collisionPadding={10}
           className={"bm-popup bm-options" + (contentClassName ? " " + contentClassName : "")}
         >
-          <S.ScrollUpButton className="flex justify-center">
-            <ChevronUp size={16} />
-          </S.ScrollUpButton>
           <S.Viewport className="p-1">{children}</S.Viewport>
-          <S.ScrollDownButton className="flex justify-center">
-            <ChevronDown size={16} />
-          </S.ScrollDownButton>
         </S.Content>
       </S.Portal>
     </S.Root>

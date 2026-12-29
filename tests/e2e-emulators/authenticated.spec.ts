@@ -73,6 +73,17 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await page.getByLabel("Display name").fill("Anay E2E");
   await page.getByLabel("Unique username").fill(username);
   await currencySelect.click();
+  // Ensure scrolling a long Select viewport stays put instead of snapping back to the top item.
+  const currencyViewport = page.locator("[data-radix-select-viewport]");
+  await expect(currencyViewport).toBeVisible();
+  const scrollTopAfter = await currencyViewport.evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        el.scrollTop = 240;
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve(el.scrollTop)));
+      }),
+  );
+  expect(scrollTopAfter).toBeGreaterThan(100);
   await page.getByRole("option", { name: /^EUR/ }).click();
   await page.getByRole("button", { name: "Finish setup" }).click();
 
