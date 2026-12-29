@@ -1,12 +1,20 @@
 import { SUPPORTED_CURRENCIES, type CurrencyCode } from "@billmates/core";
-import { ChevronRight, Pause } from "lucide-react";
-import { formatMinorInput } from "../common/AddExpenseSheetShared";
+import { ChevronDown, ChevronRight, Pause } from "lucide-react";
 import { ExpenseIcon, suggestExpenseCategory } from "../common/ExpenseIcon";
 import { Select, SelectItem } from "../common/Controls";
 import { Switch } from "../common/Switch";
 import { hasFinePointer } from "../common/inputModality";
 import { ExpenseFriendsPicker } from "./ExpenseFriendsPicker";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
+
+function formatGroupedAmount(minorUnits: number, currency: string, decimals: number): string {
+  const divisor = 10 ** decimals;
+  const isWhole = minorUnits % divisor === 0;
+  return new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en-US", {
+    minimumFractionDigits: isWhole ? 0 : decimals,
+    maximumFractionDigits: isWhole ? 0 : decimals,
+  }).format(minorUnits / divisor);
+}
 
 export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
   const {
@@ -48,43 +56,101 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
       ) : null}
 
       {!descriptiveOnly && (
-        <div className="flex items-center gap-3 py-1">
-          <Select
-            aria-label="Currency"
-            id="sheet-currency"
-            value={currency}
-            onValueChange={(v) => setCurrency(v as CurrencyCode)}
-            className="h-11 shrink-0 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 text-sm font-semibold"
-          >
-            {SUPPORTED_CURRENCIES.map((x) => (
-              <SelectItem key={x.code} value={x.code}>
-                {x.code}
-              </SelectItem>
-            ))}
-          </Select>
-          <div className="bm-input-shell flex min-w-0 flex-1 items-center justify-end gap-1.5 rounded-xl px-2 text-4xl font-bold tabular-nums">
-            <span className="shrink-0 text-[var(--bm-text-muted)]">{currencyDef?.symbol ?? currency}</span>
+        <div className="flex flex-col items-center py-2">
+          <div className="flex max-w-full items-center justify-center gap-2">
+            <Select
+              aria-label={`Currency: ${currencyDef?.name ?? currency} (${currency})`}
+              id="sheet-currency"
+              value={currency}
+              onValueChange={(v) => setCurrency(v as CurrencyCode)}
+              contentClassName="min-w-60"
+              className="min-h-11 min-w-11 shrink-0 justify-center rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-2.5 text-[var(--bm-text)] transition-colors hover:bg-[var(--bm-surface-subtle)]"
+              triggerIcon={
+                <>
+                  <span
+                    className={
+                      (currencyDef?.symbol ?? currency).length > 1
+                        ? "text-sm font-bold tracking-wide"
+                        : "text-xl font-semibold leading-none"
+                    }
+                  >
+                    {currencyDef?.symbol ?? currency}
+                  </span>
+                  <ChevronDown size={14} aria-hidden="true" className="text-[var(--bm-text-muted)]" />
+                </>
+              }
+            >
+              {SUPPORTED_CURRENCIES.map((x) => (
+                <SelectItem key={x.code} value={x.code}>
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <span className="w-8 shrink-0 text-center font-bold text-[var(--bm-text-muted)]">
+                      {x.symbol}
+                    </span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {x.name}
+                      {x.minorUnits === 0 ? (
+                        <span className="text-xs font-normal text-[var(--bm-text-muted)]">
+                          {" · no decimals"}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="shrink-0 text-xs font-semibold text-[var(--bm-text-muted)]">
+                      {x.code}
+                    </span>
+                  </span>
+                </SelectItem>
+              ))}
+            </Select>
             {splitMethod === "itemized" ? (
-              <span aria-label="Itemized total" className="truncate">
-                {allocation.ok ? formatMinorInput(allocation.totalMinor, currency) : "—"}
-              </span>
+              <button
+                type="button"
+                aria-label="Itemized total — edit items"
+                onClick={() => showPanel("Split")}
+                className="min-w-0 max-w-full cursor-pointer truncate rounded-xl px-2 py-0.5 text-4xl font-bold tabular-nums tracking-tight text-[var(--bm-text)] transition-colors hover:bg-[var(--bm-surface-subtle)]"
+              >
+                {allocation.ok
+                  ? formatGroupedAmount(
+                      allocation.totalMinor,
+                      currency,
+                      currencyDef?.minorUnits ?? 2,
+                    )
+                  : "—"}
+              </button>
             ) : (
-              <input
-                aria-label="Amount"
-                id="sheet-amount"
-                type="search"
-                autoComplete="off"
-                autoFocus={!previousPanel.current && hasFinePointer()}
-                inputMode="decimal"
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
-                placeholder="0"
-                required
-                style={{ fontSize: "inherit" }}
-                className="min-w-0 w-full bg-transparent text-right"
-              />
+              <div className="bm-input-shell inline-grid min-w-[1ch] max-w-full items-center rounded-xl px-2 py-0.5 text-4xl font-bold tabular-nums">
+                <span
+                  aria-hidden="true"
+                  className="invisible col-start-1 row-start-1 overflow-hidden whitespace-pre tracking-tight"
+                >
+                  {amount || "0"}
+                </span>
+                <input
+                  aria-label="Amount"
+                  id="sheet-amount"
+                  size={1}
+                  type="search"
+                  autoComplete="off"
+                  autoFocus={!previousPanel.current && hasFinePointer()}
+                  inputMode={currencyDef?.minorUnits === 0 ? "numeric" : "decimal"}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  placeholder="0"
+                  required
+                  style={{ fontSize: "inherit" }}
+                  className="col-start-1 row-start-1 w-0 min-w-full bg-transparent text-left tracking-tight"
+                />
+              </div>
             )}
           </div>
+          {splitMethod === "itemized" && (
+            <button
+              type="button"
+              onClick={() => showPanel("Split")}
+              className="mt-1 cursor-pointer text-xs font-medium text-[var(--bm-text-muted)] hover:text-[var(--bm-accent)]"
+            >
+              {allocation.ok ? "From items · Edit" : "Add items to set total"}
+            </button>
+          )}
         </div>
       )}
       <div>

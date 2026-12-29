@@ -247,8 +247,11 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await expenseDialog.getByLabel("Description").fill("Lunch");
   await expect(expenseDialog.locator("svg.lucide-utensils")).toBeVisible();
   await expenseDialog.getByLabel("Amount").fill("900");
-  await expenseDialog.getByLabel("Currency").click();
-  await page.getByRole("option", { name: /^INR/ }).click();
+  const currencyTrigger = expenseDialog.getByLabel(/Currency/);
+  await expect(currencyTrigger).toHaveText("€");
+  await currencyTrigger.click();
+  await page.getByRole("option", { name: /INR/ }).click();
+  await expect(currencyTrigger).toHaveText("₹");
   await expenseDialog.getByRole("button", { name: /^Split/ }).click();
   await expenseDialog
     .getByRole("button", { name: "Exact", exact: true })

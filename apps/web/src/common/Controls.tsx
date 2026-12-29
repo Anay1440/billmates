@@ -24,6 +24,7 @@ export function Select({
   placeholder = "Choose…",
   required,
   className,
+  contentClassName,
   ...props
 }: Field & {
   children: React.ReactNode;
@@ -31,6 +32,7 @@ export function Select({
   required?: boolean;
   triggerIcon?: React.ReactNode;
   placeholder?: string;
+  contentClassName?: string;
 }) {
   return (
     <S.Root
@@ -54,7 +56,7 @@ export function Select({
           position="popper"
           sideOffset={5}
           collisionPadding={10}
-          className="bm-popup bm-options"
+          className={"bm-popup bm-options" + (contentClassName ? " " + contentClassName : "")}
         >
           <S.ScrollUpButton className="flex justify-center">
             <ChevronUp size={16} />
@@ -74,7 +76,7 @@ export function SelectItem({
 }: ComponentProps<typeof S.Item>) {
   return (
     <S.Item {...props} className="bm-option">
-      <S.ItemText>{children}</S.ItemText>
+      <S.ItemText className="min-w-0 flex-1">{children}</S.ItemText>
       <S.ItemIndicator>
         <Check size={16} />
       </S.ItemIndicator>
