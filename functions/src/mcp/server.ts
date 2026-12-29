@@ -2,7 +2,6 @@ import { onRequest } from "firebase-functions/v2/https";
 import { resolvePublicOrigin, setCorsHeaders } from "../common/oauthHelpers";
 import { logger } from "../common/logger";
 import { timeRequest } from "./timing";
-import { verifyMcpBearerToken } from "./oauthVerify";
 
 export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
   const timing = timeRequest(req, res);
@@ -18,6 +17,18 @@ export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
     return;
   }
 
+  if (req.method !== "POST") {
+    res.set("Allow", "POST, OPTIONS").status(405).json({
+      jsonrpc: "2.0",
+      error: {
+        code: -32000,
+        message: "Method not allowed. Use POST for stateless MCP requests.",
+      },
+      id: null,
+    });
+    return;
+  }
+
   const origin = resolvePublicOrigin(req);
   const rpcMethod =
     typeof req.body === "object" && req.body !== null && "method" in req.body
@@ -29,15 +40,24 @@ export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
     path: req.originalUrl || req.url || "/mcp",
     rpcMethod,
   });
-  const isDiscovery =
-    req.method === "POST" &&
-    (rpcMethod === "initialize" ||
-      rpcMethod === "notifications/initialized" ||
-      rpcMethod === "tools/list");
-  // Load discovery definitions concurrently with bearer-token verification.
-  const discoveryPromise = isDiscovery ? import("./discovery") : null;
+  // Only validated, caller-independent discovery can skip live authorization.
+  // All batches, tool calls and SDK fallbacks require a bearer token.
+  if (
+    rpcMethod === "initialize" ||
+    rpcMethod === "notifications/initialized" ||
+    rpcMethod === "tools/list"
+  ) {
+    const start = performance.now();
+    const { serveDiscovery } = await import("./discovery");
+    timing.loadMs = Math.round(performance.now() - start);
+    if (serveDiscovery(req, res)) {
+      timing.prebuilt = true;
+      return;
+    }
+  }
 
   const authStart = performance.now();
+  const { verifyMcpBearerToken } = await import("./oauthVerify");
   const authResult = await verifyMcpBearerToken(req, origin, timing.auth);
   timing.authMs = Math.round(performance.now() - authStart);
   if (!authResult.ok) {
@@ -58,32 +78,7 @@ export const mcp = onRequest({ invoker: "public" }, async (req, res) => {
     return;
   }
 
-  if (req.method !== "POST") {
-    logger.warn("mcp.method_not_allowed", {
-      method: req.method,
-      uid: authResult.grant.uid,
-      grantId: authResult.grant.grantId,
-    });
-    res.status(405).json({
-      jsonrpc: "2.0",
-      error: {
-        code: -32000,
-        message: "Method not allowed. Use POST for stateless MCP requests.",
-      },
-      id: null,
-    });
-    return;
-  }
-
   const loadStart = performance.now();
-  if (discoveryPromise) {
-    const { serveDiscovery } = await discoveryPromise;
-    timing.loadMs = Math.round(performance.now() - loadStart);
-    if (serveDiscovery(req, res)) {
-      timing.prebuilt = true;
-      return;
-    }
-  }
   const { handleMcpPost } = await import("./transport");
   timing.loadMs = Math.round(performance.now() - loadStart);
   await handleMcpPost(req, res, authResult.grant, origin, rpcMethod);

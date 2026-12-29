@@ -84,3 +84,7 @@ Complete the public landing page, installation guide, accessibility checks and [
 ## Phase 7 ledger hardening
 
 Implemented in the working tree are scoped change signals, cache revision recovery, bounded expiration recovery, transaction invariant checks and operator audits. Review [cost and scale evidence](ledger-costs.md) and [operations](ledger-operations.md) before rollout. Restore rehearsal, production alert verification, real-device reliability, and production contention and latency measurements remain open.
+
+### MCP public discovery
+
+The [MCP service](mcp.md#first-request-after-idle) serves generic discovery without OAuth. Verify that live Gemini and ChatGPT clients complete OAuth on the first protected tool call after public discovery.

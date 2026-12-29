@@ -40,6 +40,9 @@ it("negotiates supported versions and falls back to the built SDK version", () =
 
 it("preserves request IDs and acknowledges initialized notifications without a body", () => {
   expect(invoke(list).json).toHaveBeenCalledWith({ jsonrpc: "2.0", id: 0, result: catalog.list });
+  for (const accept of ["*/*", "application/json"]) {
+    expect(invoke(list, { accept }).handled).toBe(true);
+  }
   const notification = invoke({ jsonrpc: "2.0", method: "notifications/initialized" });
   expect(notification.status).toHaveBeenCalledWith(202);
   expect(notification.end).toHaveBeenCalledOnce();
@@ -50,7 +53,7 @@ it("leaves invalid messages, unsupported headers, batches and tool execution to 
   for (const res of [
     invoke([list]), invoke({ ...list, id: null }), invoke({ ...list, method: "initialize" }),
     invoke({ ...list, method: "tools/call" }), invoke({ ...list, params: { cursor: 42 } }),
-    invoke(list, { accept: "*/*" }), invoke(list, { "content-type": "text/plain" }),
+    invoke(list, { accept: "text/plain" }), invoke(list, { "content-type": "text/plain" }),
     invoke(list, { "mcp-protocol-version": "invalid" }),
   ]) {
     expect(res.handled).toBe(false);

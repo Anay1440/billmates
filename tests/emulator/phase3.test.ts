@@ -529,11 +529,14 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
   });
 
   it("enforces OAuth discovery, read-only & wrong-group MCP scopes, retry idempotency, attribution and revocation", async () => {
-    // Unauthenticated /mcp returns 401 with resource_metadata challenge.
+    // An unauthenticated tool call returns 401 with resource_metadata challenge.
     const unauthRes = await fetch(`${hostingBase}/mcp`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "list_groups", arguments: {} },
+      }),
     });
     expect(unauthRes.status).toBe(401);
     expect(unauthRes.headers.get("www-authenticate")).toContain(
@@ -773,14 +776,17 @@ describe("Phase 3 shared ledger, security rules, OAuth and MCP", () => {
     );
     expect(revokeRes.ok).toBe(true);
 
-    // Revocation immediately stops the next MCP request even with an unexpired token.
+    // Revocation immediately stops the next tool call even with an unexpired token.
     const blockedRes = await fetch(`${hostingBase}/mcp`, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${refreshed.access_token}`,
       },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize" }),
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "list_groups", arguments: {} },
+      }),
     });
     expect(blockedRes.status).toBe(401);
 

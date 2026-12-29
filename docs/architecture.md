@@ -34,7 +34,7 @@ These choices are approved for the first release. Phase 1 installs the web build
 
 1. **Web reads** — Use the Firestore client SDK for permitted documents. Design each query alongside its rules and indexes. Test both list and direct document access. Paginate history and limit active listeners to visible data.
 2. **Web writes** — Send commands to authenticated Functions. Deny direct client writes to authoritative Firestore data, even for the creator. Offline commands stay in Dexie until the server accepts them.
-3. **MCP** — Apply the connection's permissions before invoking shared operations. The backend checks membership and scope on every request, including reads through privileged SDKs. See [MCP scenarios](mcp.md).
+3. **MCP** — Apply the connection's permissions before invoking shared operations. Discovery returns the same public catalog to everyone. The backend checks live authorization on every tool call, including reads through privileged SDKs. See [MCP scenarios](mcp.md).
 4. **Ledger updates** — A server transaction checks the retry key and current version, validates the split and commits the expense, revision and balance changes together. Scheduled jobs use the same invariants. See the [Firestore design](firestore.md) and [implementation proposals](implementation.md).
 
 ## Phase 3 integration test

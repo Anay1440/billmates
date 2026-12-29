@@ -27,8 +27,8 @@ export function serveDiscovery(
 ): boolean {
   if (!catalog) return false;
   const accept = req.headers.accept;
-  if (accept !== undefined &&
-      (!accept.includes("application/json") || !accept.includes("text/event-stream"))) return false;
+  if (accept !== undefined && !accept.includes("application/json") &&
+      !accept.includes("*/*")) return false;
   if (req.headers["content-type"]?.split(";")[0]?.trim() !== "application/json") return false;
   const version = req.headers["mcp-protocol-version"];
   if (version !== undefined &&

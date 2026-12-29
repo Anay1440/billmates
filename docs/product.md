@@ -63,7 +63,7 @@
 | --- | --- |
 | Coverage | Expose nearly all web app workflows through MCP, including group management, recurring expenses, comments and attachments. |
 | Access | Default to read/write with explicit consent. Offer read-only access and optional restrictions to selected groups. |
-| Connection lifetime | MCP uses OAuth only at launch. Initial and refreshed access tokens last six hours. Connections remain authorized until revoked, without an inactivity cutoff. Revocation blocks the next request even before token expiry. No personal API tokens. |
+| Connection lifetime | MCP discovery is public. Every tool call requires OAuth. Initial and refreshed access tokens last six hours. Connections remain authorized until revoked, without an inactivity cutoff. Revocation blocks the next tool call even before token expiry. No personal API tokens. |
 | Confirmation | Require explicit confirmation for destructive MCP actions, including deleting expenses, removing members and archiving groups. |
 | Web-only controls | Keep account deletion, credentials, MCP authorization management and security settings in the web app. |
 | Activity | Attribute changes to both the user and originating app, for example “Added by Anay via ChatGPT”. |
@@ -204,7 +204,7 @@ Follow the [installation guide](install.md) on Android, iOS and desktop. Launch 
 - After MCP scales to zero, ask Gemini to list groups on a connected synthetic account. Verify it responds on the first attempt without reporting BillMates offline. Follow the [cold-start checks](mcp.md#first-request-after-idle).
 - Refresh an expired assistant token and initialize MCP through the same hosted service. Compare the tool catalogs for read-only and read/write grants. Both list expense creation, and only the authorized grant can create an expense in its allowed group.
 - Verify that ordinary discovery uses the prebuilt catalog and matches the SDK response to a one-message batch. Close the account or revoke the grant and retry discovery with the same token. Expect HTTP 401. Check that timing events distinguish discovery from tool calls without recording arguments, credentials or user identifiers.
-- Use a fresh MCP grant to list tools twice. Verify both requests check the token, grant and user via the direct Firestore REST API client. Only the first should write last activity. Check that attachment and ledger operations still use the default Admin SDK Firestore client.
+- Initialize, acknowledge initialization and list tools without a token. Verify discovery leaves last activity unchanged. An anonymous tool call and a mixed batch must return 401 with OAuth metadata. Call a read-only tool twice with a fresh grant. Both calls must check the token, grant and user via Firestore REST. Only the first should write last activity. Check that attachment and ledger operations still use the default Admin SDK Firestore client.
 - Edit a single-payer expense through MCP from an equal split to itemized, then change the items again without supplying a total. Verify the original payer covers each new itemized total and the shares sum to that total.
 
 - Immediately open Friends after finishing setup, then reload. A cache miss must wait for Firestore before routing to onboarding. With a cached profile, an offline reload should still open the ledger.

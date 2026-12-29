@@ -31,7 +31,25 @@ export async function smokeTest(origin: string) {
   ).json();
   assert.equal(server.issuer, origin);
   assert.equal(server.token_endpoint, origin + "/oauth/token");
-  const challenge = (await get("/mcp", 401)).headers.get("www-authenticate");
+  await get("/mcp", 405);
+  const post = (method: string, params: object) => fetch(origin + "/mcp", {
+    method: "POST",
+    redirect: "error",
+    signal: AbortSignal.timeout(20000),
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/event-stream",
+    },
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
+  });
+  const catalog = await post("tools/list", {});
+  assert.equal(catalog.status, 200);
+  assert.ok((await catalog.json()).result.tools.some(
+    (tool: { name: string }) => tool.name === "list_groups",
+  ));
+  const denied = await post("tools/call", { name: "list_groups", arguments: {} });
+  assert.equal(denied.status, 401);
+  const challenge = denied.headers.get("www-authenticate");
   assert.ok(
     challenge?.includes('resource_metadata="' + origin + metadata + '"'),
   );

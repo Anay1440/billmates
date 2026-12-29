@@ -2,7 +2,44 @@ import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { verifyMcpAccessTokenValue } from "../../functions/src/mcp/oauthVerify";
 
-it("checks grant ownership and current account status on every MCP request", async () => {
+it("allows anonymous discovery but challenges tool calls and mixed batches", async () => {
+  const post = (body: unknown, authorization?: string) =>
+    fetch("http://127.0.0.1:5000/mcp", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(authorization ? { authorization } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+  const init = await post({
+    jsonrpc: "2.0", id: 0, method: "initialize",
+    params: {
+      protocolVersion: "2025-03-26", capabilities: {},
+      clientInfo: { name: "anonymous", version: "1" },
+    },
+  });
+  expect(init.status).toBe(200);
+  expect(await init.json()).toMatchObject({ id: 0, result: { protocolVersion: "2025-03-26" } });
+  const ready = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
+  expect(ready.status).toBe(202);
+  const list = { jsonrpc: "2.0", method: "tools/list", id: 1 };
+  const catalog = await (await post(list)).json();
+  expect(catalog.result.tools).toContainEqual(expect.objectContaining({ name: "list_groups" }));
+  expect(await (await post(list, "Bearer invalid")).json()).toEqual(catalog);
+  const call = {
+    jsonrpc: "2.0", method: "tools/call", id: 2,
+    params: { name: "list_groups", arguments: {} },
+  };
+  for (const body of [call, [list, call], { ...list, method: "unknown" }]) {
+    const response = await post(body);
+    expect(response.status).toBe(401);
+    expect(response.headers.get("www-authenticate")).toContain("resource_metadata");
+  }
+  expect((await post(call, "Bearer invalid")).status).toBe(401);
+}, 30_000);
+
+it("skips grant activity on discovery and checks current access on tool calls", async () => {
   process.env.FIRESTORE_EMULATOR_HOST ??= "127.0.0.1:8080";
   process.env.GCLOUD_PROJECT = "demo-billmates";
   const { db } = await import("../../functions/src/admin");
@@ -31,6 +68,12 @@ it("checks grant ownership and current account status on every MCP request", asy
   });
   const list = { jsonrpc: "2.0", method: "tools/list", id: "catalog" };
   try {
+    const call = {
+      jsonrpc: "2.0", id: 2, method: "tools/call",
+      params: { name: "list_groups", arguments: {} },
+    };
+    expect((await post(list)).status).toBe(200);
+    expect((await grant.get()).get("lastUsedAt")).toBeUndefined();
     const first = {};
     expect(await verifyMcpAccessTokenValue(token, first)).toMatchObject({ ok: true });
     expect(first).toMatchObject({
@@ -48,7 +91,9 @@ it("checks grant ownership and current account status on every MCP request", asy
     expect(sdk.status).toBe(200);
     expect(await discovery.json()).toEqual(await sdk.json());
     await user.update({ accountStatus: "closing" });
-    expect((await post(list)).status).toBe(401);
+    expect((await post(list)).status).toBe(200);
+    expect((await post(call)).status).toBe(401);
+    expect((await post([list, call])).status).toBe(401);
     expect(await verifyMcpAccessTokenValue(token)).toMatchObject({ ok: false });
     await user.update({ accountStatus: "active" });
     await grant.update({ uid: "different-owner" });

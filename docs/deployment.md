@@ -72,7 +72,7 @@ pnpm exec firebase deploy --only hosting:primary --project "$PROJECT_ID"
 pnpm release:smoke
 ```
 
-6. Check the site at `https://SITE_ID.web.app`. Commit the project-specific primary mapping in `.firebaserc` for CI. The read-only smoke test checks the HTML, manifest, worker, health JSON, OAuth issuer and resource metadata, and the unauthenticated MCP challenge. Check that the hourly job exists. Follow the [installation guide](install.md), run the [product walkthrough](product.md) and complete the [release record](release.md). Close the release shell and rebuild locally without cloud variables before using emulators again.
+6. Check the site at `https://SITE_ID.web.app`. Commit the project-specific primary mapping in `.firebaserc` for CI. The read-only smoke test checks the HTML, manifest, worker, health JSON, OAuth issuer and resource metadata, public tool discovery and the OAuth challenge on an anonymous tool call. Check that the hourly job exists. Follow the [installation guide](install.md), run the [product walkthrough](product.md) and complete the [release record](release.md). Close the release shell and rebuild locally without cloud variables before using emulators again.
 
 ### Optional browser notifications
 

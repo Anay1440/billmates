@@ -976,7 +976,10 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
         Authorization: `Bearer ${victimMcp.accessToken}`,
         "Content-Type": "application/json",
       },
-      body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }),
+      body: JSON.stringify({
+        jsonrpc: "2.0", id: 1, method: "tools/call",
+        params: { name: "list_groups", arguments: {} },
+      }),
     });
     expect(mcpAfterDel.status).toBe(401);
 
