@@ -62,7 +62,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
               </SelectItem>
             ))}
           </Select>
-          <div className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-4xl font-bold tabular-nums">
+          <div className="bm-input-shell flex min-w-0 flex-1 items-center justify-end gap-1.5 rounded-xl px-2 text-4xl font-bold tabular-nums">
             <span className="shrink-0 text-[var(--bm-text-muted)]">{currencyDef?.symbol ?? currency}</span>
             {splitMethod === "itemized" ? (
               <span aria-label="Itemized total" className="truncate">
@@ -81,7 +81,7 @@ export function ExpenseBasics({ model }: { model: AddExpenseSheetModel }) {
                 placeholder="0"
                 required
                 style={{ fontSize: "inherit" }}
-                className="min-w-0 w-full bg-transparent text-right outline-none"
+                className="min-w-0 w-full bg-transparent text-right"
               />
             )}
           </div>
