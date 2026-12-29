@@ -1,23 +1,17 @@
 import { balanceColor } from "../common/BalanceText";
 import { formatMinorUnits } from "@billmates/core";
-import { ChevronRight, Edit3, History, List, MessageSquare, Paperclip, Trash2 } from "lucide-react";
+import { ChevronRight, History, List, MessageSquare, Paperclip } from "lucide-react";
 import { displayExpenseTime } from "../common/expenseTime";
 import type { ExpenseDetailModalModel } from "./useExpenseDetailModalModel";
-import { UserAvatar } from "../common/UserAvatar";
+import { ExpenseBreakdown } from "./ExpenseBreakdown";
 
 export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
   const {
     expense,
-    onClose,
-    onEdit,
-    profileId,
-    pictures,
     revisionsLoading,
     comments,
     attachments,
-    setConfirmOpen,
     setPanel,
-    canModify,
     latestRevision,
     latestComment,
     itemizedDetails,
@@ -85,29 +79,7 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
             </ul>
           </>
         ) : (
-          <ul className="mt-2 divide-y divide-[var(--bm-border)] text-sm">
-            {expense.participants.map((p) => (
-              <li key={p.personId} className="flex items-center justify-between py-2">
-                <span className="flex min-w-0 items-center gap-2 pr-2 font-medium wrap-anywhere">
-                  <UserAvatar
-                    size="sm"
-                    displayName={p.displayName}
-                    avatarUrl={pictures.get(profileId(p.personId))}
-                  />
-                  {personLabelCapital(p.personId, p.displayName)}
-                </span>
-                <div className="text-right text-xs text-[var(--bm-text-muted)]">
-                  {p.paidMinor > 0 && (
-                    <>
-                      <span>Paid {formatMinorUnits(p.paidMinor, expense.currency)}</span>
-                      <span className="mx-1.5">·</span>
-                    </>
-                  )}
-                  <span>Share {formatMinorUnits(p.shareMinor, expense.currency)}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
+          <ExpenseBreakdown model={model} />
         )}
       </div>
 
@@ -188,30 +160,6 @@ export function ExpenseOverview({ model }: { model: ExpenseDetailModalModel }) {
           </button>
         ))}
       </div>
-
-      {canModify ? (
-        <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--bm-border)] pt-3">
-          <button
-            type="button"
-            onClick={() => setConfirmOpen(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--bm-negative)] px-3.5 text-sm font-semibold text-[var(--bm-negative)] transition-colors hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
-          >
-            <Trash2 size={15} aria-hidden="true" />
-            <span>Delete</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              onClose();
-              onEdit(expense);
-            }}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-[var(--bm-accent)] px-3.5 text-sm font-semibold text-[var(--bm-on-accent)] transition-colors hover:bg-[var(--bm-accent-hover)] cursor-pointer"
-          >
-            <Edit3 size={15} aria-hidden="true" />
-            <span>Edit expense</span>
-          </button>
-        </div>
-      ) : null}
     </>
   );
 }

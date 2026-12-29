@@ -20,21 +20,30 @@ test("Home details link to my outstanding group balance", async ({ page }) => {
     const sheet = page.getByRole("dialog");
     await sheet.getByLabel("Description").fill(description);
     await sheet.getByLabel("Amount").fill("300");
-    await sheet.getByRole("button", { name: /Payers & split/ }).click();
-    const payer = sheet.getByRole("combobox", { name: "Paid by" });
+    const payer = sheet.getByRole("button", { name: /^Paid by/ });
     await payer.click();
-    await page.getByRole("option", { name: "Priya" }).click();
+    await page.getByRole("button", { name: "Priya", exact: true }).click();
     await expect(payer).toBeFocused();
     const done = sheet.getByRole("button", { name: "Done" });
     if (!includeMe) {
-      await sheet.getByRole("button", { name: "Split method" }).click();
+      await sheet.getByRole("button", { name: /^Split/ }).click();
       await sheet.getByRole("button", { name: "You", exact: true }).click();
       await done.click();
     }
-    await done.click();
-    await sheet.getByRole("button", { name: /Metadata/ }).click();
-    await sheet.getByRole("combobox", { name: "Hour" }).click();
-    await page.getByRole("option", { name: hour, exact: true }).click();
+    await sheet.getByRole("button", { name: /Date & category/ }).click();
+    await sheet.getByRole("button", { name: "Time", exact: true }).click();
+    const timeDialog = page.getByRole("dialog", { name: "Choose time" });
+    const hourNum = Number(hour);
+    await timeDialog
+      .getByRole("button", { name: hourNum >= 12 ? "PM" : "AM", exact: true })
+      .click();
+    await timeDialog
+      .getByRole("button", {
+        name: String(hourNum % 12 === 0 ? 12 : hourNum % 12),
+        exact: true,
+      })
+      .click();
+    await timeDialog.getByRole("button", { name: "Done", exact: true }).click();
     await done.click();
     await sheet.getByRole("button", { name: "Save expense" }).click();
     await expect(sheet).toBeHidden();
@@ -186,7 +195,9 @@ test("Home opens the guest directory for an unclaimed guest", async ({ page }) =
   await page.getByRole("link", { name: "Home", exact: true }).click();
   await page.getByRole("region", { name: "Quick actions" }).getByRole("button", { name: /Add expense/ }).click();
   const sheet = page.getByRole("dialog");
-  await sheet.getByRole("button", { name: "Friends", exact: true }).click();
+  await sheet.getByLabel("With").click();
+  await sheet.getByRole("option", { name: /Dev Test/ }).click();
+  await sheet.getByRole("button", { name: "Done", exact: true }).click();
   await sheet.getByLabel("Description").fill("Coffee");
   await sheet.getByLabel("Amount").fill("100");
   await sheet.getByRole("button", { name: "Save expense" }).click();

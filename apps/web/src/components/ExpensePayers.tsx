@@ -1,185 +1,109 @@
-import { formatMinorUnits } from "@billmates/core";
-import { ChevronDown, Users } from "lucide-react";
-import { MULTI_PAYER_VALUE, getSplitMethodLabel } from "../common/AddExpenseSheetShared";
-import { Select, SelectItem } from "../common/Controls";
+import { SplitAmountInput } from "./SplitAmountInput";
+import { UserRound, Users } from "lucide-react";
+import { formatMinorUnits, calculateExpenseMinor } from "@billmates/core";
+import { SelectionIndicator } from "../common/SelectionIndicator";
+import { ExpensePeopleList } from "./ExpensePeopleList";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
 export function ExpensePayers({ model }: { model: AddExpenseSheetModel }) {
   const {
-    accountUid,
-    showPanel,
-    amount,
-    setAmount,
-    currency,
-    membersLoading,
-    splitMethod,
     multiPayer,
     setMultiPayer,
     payerId,
     setPayerId,
+    showPanel,
     contributionsInput,
     setContributionsInput,
-    peoplePool,
     personPicture,
-    previewResult,
-    hasMultipleStandaloneFriends,
-    isMe,
-    personLabel,
   } = model;
-  const payerPool = hasMultipleStandaloneFriends
-    ? peoplePool.filter((person) => isMe(person.personId))
-    : peoplePool;
-  const allowMultiPayer = !hasMultipleStandaloneFriends && payerPool.length > 1;
+  if (model.membersLoading) return <p>Loading people…</p>;
+  if (model.hasMultipleStandaloneFriends)
+    return <p className="text-sm">Only you can pay when splitting with multiple friends outside a group.</p>;
   return (
     <>
-      {splitMethod !== "itemized" && (
-        <label className="flex items-center justify-between gap-2 text-sm font-semibold">
-          Total ({currency})
-          <input
-            autoComplete="off"
-            aria-label="Split total"
-            type="search"
-            inputMode="decimal"
-            value={amount}
-            placeholder="0"
-            onChange={(e) => setAmount(e.target.value)}
-            className="w-32 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2 text-right text-sm"
-          />
-        </label>
-      )}
-
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-3">
-          <label htmlFor="sheet-payer" className="shrink-0 text-sm font-medium text-[var(--bm-text-muted)]">
-            Paid by
-          </label>
-
-          <Select
-            id="sheet-payer"
-            value={
-              hasMultipleStandaloneFriends
-                ? accountUid
-                : multiPayer
-                  ? MULTI_PAYER_VALUE
-                  : payerId
-            }
-            onValueChange={(next) => {
-              if (hasMultipleStandaloneFriends) return;
-              if (next === MULTI_PAYER_VALUE) {
-                setMultiPayer(true);
-              } else {
-                setMultiPayer(false);
-                setPayerId(next);
-              }
-            }}
-            disabled={membersLoading || payerPool.length === 0 || hasMultipleStandaloneFriends}
-            className="w-52 max-w-[65%] rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2.5 text-sm text-[var(--bm-text)]"
-          >
-            {payerPool.map((person) => {
-              const label = personLabel(person.personId, person.displayName);
-              return (
-                <SelectItem key={person.personId} value={person.personId} textValue={label}>
-                  <span className="inline-flex items-center gap-2">
-                    {personPicture(person)}
-                    {label}
-                  </span>
-                </SelectItem>
-              );
-            })}
-            {allowMultiPayer ? (
-              <SelectItem value={MULTI_PAYER_VALUE} textValue="Multiple payers">
-                <span className="inline-flex items-center gap-2">
-                  <Users size={15} className="text-[var(--bm-accent)]" />
-                  Multiple payers
-                </span>
-              </SelectItem>
-            ) : null}
-          </Select>
+      {(model.peoplePool.length > 1 || multiPayer) && (
+        <div
+          role="group"
+          aria-label="Number of payers"
+          className="grid grid-cols-2 gap-1 rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-1"
+        >
+          {[
+            { multiple: false, label: "One payer", Icon: UserRound },
+            { multiple: true, label: "Multiple payers", Icon: Users },
+          ].map(({ multiple, label, Icon }) => (
+            <button
+              key={label}
+              type="button"
+              aria-pressed={multiPayer === multiple}
+              onClick={() => setMultiPayer(multiple)}
+              className="flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-1 text-sm font-semibold text-[var(--bm-text-muted)] transition-colors hover:bg-[var(--bm-surface-subtle)] aria-pressed:bg-[var(--bm-accent)] aria-pressed:text-[var(--bm-on-accent)] aria-pressed:shadow-sm"
+            >
+              <Icon aria-hidden="true" size={17} className="shrink-0" />
+              {label}
+            </button>
+          ))}
         </div>
-
-        {hasMultipleStandaloneFriends ? (
-          <p className="text-xs text-[var(--bm-text-muted)]">
-            Only you can be the payer when splitting a non-group expense with multiple friends.
-          </p>
-        ) : null}
-
-        {multiPayer && allowMultiPayer ? (
-          <div className="space-y-2 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3">
-            {payerPool.map((person) => {
-              const label = personLabel(person.personId, person.displayName);
-              return (
-                <div key={person.personId} className="flex items-center justify-between gap-3 text-xs">
-                  <span className="flex min-w-0 items-center gap-2 font-medium wrap-anywhere">
-                    {personPicture(person)}
-                    {label}
-                  </span>
-                  <input
-                    autoComplete="off"
-                    type="search"
-                    inputMode="decimal"
-                    aria-label={`Paid by ${label}`}
-                    value={contributionsInput[person.personId] ?? ""}
-                    onChange={(e) =>
-                      setContributionsInput((prev) => ({
-                        ...prev,
-                        [person.personId]: e.target.value,
-                      }))
-                    }
-                    placeholder="0"
-                    className="w-28 rounded-lg border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2.5 py-1.5 text-right text-xs font-semibold"
-                  />
-                </div>
-              );
-            })}
-          </div>
-        ) : null}
-      </div>
-
-      <div className="flex items-center justify-between gap-3">
-        <label
-          htmlFor="sheet-split-method"
-          className="shrink-0 text-sm font-medium text-[var(--bm-text-muted)]"
-        >
-          Split method
-        </label>
-        <button
-          id="sheet-split-method"
-          type="button"
-          data-panel="SplitMethod"
-          onClick={() => showPanel("SplitMethod")}
-          disabled={membersLoading || peoplePool.length === 0}
-          className="bm-select w-52 max-w-[65%] rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2.5 text-sm text-[var(--bm-text)] cursor-pointer"
-        >
-          <span>{getSplitMethodLabel(splitMethod)}</span>
-          <ChevronDown size={15} />
-        </button>
-      </div>
-
-      {/* Live share preview */}
-      {previewResult.ok ? (
-        <output
-          aria-live="polite"
-          className="block rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-3.5"
-        >
-          <div className="space-y-1">
-            {previewResult.shares.map((share) => {
-              const person = peoplePool.find((m) => m.personId === share.personId);
-              return (
-                <div key={share.personId} className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-[var(--bm-text-muted)]">
-                    {isMe(share.personId)
-                      ? "Your share"
-                      : `${personLabel(share.personId, person?.displayName ?? share.personId)}'s share`}
-                  </span>
-                  <span className="font-bold text-[var(--bm-accent)]">
-                    {formatMinorUnits(share.shareMinor, currency)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </output>
-      ) : null}
+      )}
+      <ExpensePeopleList
+        key={String(multiPayer)}
+        model={model}
+        included={
+          multiPayer
+            ? (id) => (calculateExpenseMinor(contributionsInput[id] ?? "", model.currency) ?? 0) > 0
+            : undefined
+        }
+      >
+        {(person, label) => {
+          const id = person.personId;
+          const identity = (
+            <span className="flex min-w-0 flex-1 items-center gap-2 wrap-anywhere">
+              {personPicture(person)}
+              {label}
+            </span>
+          );
+          return multiPayer ? (
+            <div className="flex flex-wrap items-center gap-2 p-3">
+              {identity}
+              <span className="bm-input-shell flex items-center gap-1 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-3 py-2">
+                <span className="text-[var(--bm-text-muted)]">
+                  {model.currencyDef?.symbol ?? model.currency}
+                </span>
+                <SplitAmountInput
+                  label={"Paid by " + label}
+                  value={contributionsInput[id] ?? ""}
+                  currency={model.currency}
+                  change={(v) => setContributionsInput((prev) => ({ ...prev, [id]: v }))}
+                  className="w-20 bg-transparent text-right text-base font-semibold tabular-nums"
+                />
+              </span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              aria-label={label}
+              aria-description={
+                id === payerId && model.paymentTotal
+                  ? formatMinorUnits(model.paymentTotal, model.currency)
+                  : undefined
+              }
+              aria-pressed={id === payerId}
+              onClick={() => {
+                setPayerId(id);
+                showPanel("Expense");
+              }}
+              className="flex min-h-14 w-full cursor-pointer items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--bm-surface-subtle)] aria-pressed:bg-[var(--bm-accent-soft)] aria-pressed:font-semibold"
+            >
+              {identity}
+              {id === payerId && model.paymentTotal && (
+                <span className="shrink-0 text-[var(--bm-accent)] tabular-nums">
+                  {formatMinorUnits(model.paymentTotal, model.currency)}
+                </span>
+              )}
+              <SelectionIndicator checked={id === payerId} shape="radio" />
+            </button>
+          );
+        }}
+      </ExpensePeopleList>
     </>
   );
 }

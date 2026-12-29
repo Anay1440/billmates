@@ -184,6 +184,10 @@ export function useExpenseDetailModalModel({
     ...members.map((m) => m.displayName).filter((name): name is string => Boolean(name)),
     expense.createdByName,
     ...expense.participants.map((p) => p.displayName),
+    ...revisions.flatMap((r) => [
+      ...(r.before?.participants.map((p) => p.displayName) ?? []),
+      ...r.after.participants.map((p) => p.displayName),
+    ]),
     ...comments.map((c) => c.authorName),
     ...attachments.map((a) => a.uploadedByName),
   ];

@@ -1,3 +1,4 @@
+import { useSheetViewport } from "./useSheetViewport";
 import { type CurrencyCode, type RecurrenceFrequency } from "@billmates/core";
 import {
   type ExpenseAttachmentRecord,
@@ -31,6 +32,7 @@ export function useExpenseState({
   initialGroupId,
   initialScopeType,
   initialCounterpartyId,
+  duplicateSource,
   editingExpense,
   editingDraft,
   editingSchedule,
@@ -49,11 +51,12 @@ export function useExpenseState({
   initialGroupId?: string | null;
   initialScopeType?: ScopeType | null;
   initialCounterpartyId?: string | null;
+  duplicateSource?: ExpenseRecord | null;
   editingExpense?: ExpenseRecord | null;
   editingDraft?: PendingExpenseDraft | null;
   editingSchedule?: RecurringExpenseRecord | null;
   onClose: () => void;
-  onSaved?: (expense?: ExpenseRecord) => void;
+  onSaved?: (expense?: ExpenseRecord, operationId?: string) => void;
 }) {
   const {
     firebaseUser,
@@ -69,8 +72,9 @@ export function useExpenseState({
   const { isOnline, queueOfflineExpense, discardDraft } = useOffline();
   const previousPanel = useRef<string | null>(null);
 
-  const [panel, setPanel] = useState<"Expense" | "Split" | "SplitMethod" | "Details" | "Extras">("Expense");
+  const [panel, setPanel] = useState<"Expense" | "SharedWith" | "Split" | "Payers" | "Details" | "Extras">("Expense");
   const bodyRef = useRef<HTMLDivElement>(null);
+  const overlayRef = useSheetViewport(open);
   useEffect(() => {
     if (!open) previousPanel.current = null;
     if (open) {
@@ -80,9 +84,6 @@ export function useExpenseState({
           ?.querySelector<HTMLButtonElement>('[data-panel="' + previousPanel.current + '"]')
           ?.focus();
         previousPanel.current = null;
-      } else if (panel === "Split" && previousPanel.current === "SplitMethod") {
-        bodyRef.current?.querySelector<HTMLButtonElement>('[data-panel="SplitMethod"]')?.focus();
-        previousPanel.current = "Split";
       } else if (panel !== "Expense") {
         previousPanel.current = panel;
       }
@@ -117,6 +118,7 @@ export function useExpenseState({
   const [percentInput, setPercentInput] = useState<Record<string, string>>({});
   const [weightInput, setWeightInput] = useState<Record<string, string>>({});
 
+  const [categoryManual, setCategoryManual] = useState(false);
   const [items, setItems] = useState<DraftItem[]>([]);
   const [discountInput, setDiscountInput] = useState("0");
   const [taxInput, setTaxInput] = useState("0");
@@ -183,6 +185,7 @@ export function useExpenseState({
     initialGroupId,
     initialScopeType,
     initialCounterpartyId,
+    duplicateSource,
     editingExpense,
     editingDraft,
     editingSchedule,
@@ -203,6 +206,7 @@ export function useExpenseState({
     previousPanel,
     panel,
     setPanel,
+    overlayRef,
     bodyRef,
     showPanel,
     scopeType,
@@ -245,6 +249,8 @@ export function useExpenseState({
     setPercentInput,
     weightInput,
     setWeightInput,
+    categoryManual,
+    setCategoryManual,
     items,
     setItems,
     discountInput,

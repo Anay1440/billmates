@@ -38,6 +38,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
   const [sheetGroupId, setSheetGroupId] = useState<string | null>(null);
   const [sheetScopeType, setSheetScopeType] = useState<ScopeType | null>(null);
   const [sheetCounterpartyId, setSheetCounterpartyId] = useState<string | null>(null);
+  const [duplicateSource, setDuplicateSource] = useState<ExpenseRecord | null>(null);
   const [editingExpense, setEditingExpense] = useState<ExpenseRecord | null>(null);
   const [editingDraft, setEditingDraft] = useState<PendingExpenseDraft | null>(null);
   const [editingSchedule, setEditingSchedule] = useState<RecurringExpenseRecord | null>(null);
@@ -72,7 +73,10 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
       if (!received.has("Guests") && cachedGuests?.data) setGuests(cachedGuests.data);
     })();
 
-    if (!accountUid) return () => { cancelled = true; };
+    if (!accountUid)
+      return () => {
+        cancelled = true;
+      };
     const { db } = getServices();
 
     const groupsQuery = query(
@@ -164,6 +168,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
       setSheetGroupId(opts.groupId ?? null);
       setSheetScopeType(opts.scopeType ?? null);
       setSheetCounterpartyId(opts.counterpartyId ?? null);
+      setDuplicateSource(opts.duplicateSource ?? null);
       setEditingExpense(opts.editingExpense ?? null);
       setEditingDraft(opts.editingDraft ?? null);
       setEditingSchedule(opts.editingSchedule ?? null);
@@ -177,6 +182,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
     const onCancel = onCancelRef.current;
     onCancelRef.current = null;
     setSheetOpen(false);
+    setDuplicateSource(null);
     setEditingExpense(null);
     setEditingDraft(null);
     setEditingSchedule(null);
@@ -212,6 +218,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
     sheetGroupId,
     sheetScopeType,
     sheetCounterpartyId,
+    duplicateSource,
     editingExpense,
     editingDraft,
     editingSchedule,

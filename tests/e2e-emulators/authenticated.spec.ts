@@ -119,13 +119,14 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   const descriptionInput = addExpenseDialog.getByLabel("Description");
   if (testInfo.project.use.hasTouch) {
     // Touch devices skip autofocus so the on-screen keyboard does not cover the sheet.
+    await expect(addExpenseDialog.getByLabel("Amount")).not.toBeFocused();
     await expect(descriptionInput).not.toBeFocused();
     const descriptionFontSize = await descriptionInput.evaluate((el) =>
       parseFloat(getComputedStyle(el).fontSize),
     );
     expect(descriptionFontSize).toBeGreaterThanOrEqual(16);
   } else {
-    await expect(descriptionInput).toBeFocused();
+    await expect(addExpenseDialog.getByLabel("Amount")).toBeFocused();
   }
   await page.keyboard.press("Escape");
   await expect(addExpenseDialog).toBeHidden();
@@ -248,8 +249,7 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await expenseDialog.getByLabel("Amount").fill("900");
   await expenseDialog.getByLabel("Currency").click();
   await page.getByRole("option", { name: /^INR/ }).click();
-  await expenseDialog.getByRole("button", { name: /Payers & split/ }).click();
-  await expenseDialog.getByRole("button", { name: "Split method" }).click();
+  await expenseDialog.getByRole("button", { name: /^Split/ }).click();
   await expenseDialog
     .getByRole("button", { name: "Exact", exact: true })
     .click();
@@ -257,7 +257,13 @@ test("completes verification, uncertain-locale onboarding, group creation and as
     expenseDialog.locator('img[src*="/v0/b/"]').first(),
   ).toBeVisible();
   const done = expenseDialog.getByRole("button", { name: "Done" });
-  await expenseDialog.getByLabel("Exact share for You").fill("300");
+  await expenseDialog.getByRole("button",{name:"Start from equal"}).click();
+  await expect(expenseDialog.getByLabel("Exact share for You")).toHaveValue("300");
+  await expenseDialog.getByLabel("Exact share for Dev").fill("");
+  await expenseDialog.getByLabel("Exact share for Priya").fill("");
+  await expenseDialog.getByRole("button",{name:/Split remaining equally/}).click();
+  await expect(expenseDialog.getByLabel("Exact share for Dev")).toHaveValue("300");
+  await expenseDialog.getByLabel("Exact share for Dev").fill("");
   await expenseDialog.getByLabel("Exact share for Priya").fill("300");
   const devShare = expenseDialog.getByLabel("Exact share for Dev");
   await expenseDialog
@@ -269,6 +275,8 @@ test("completes verification, uncertain-locale onboarding, group creation and as
     .click();
   await expenseDialog.getByLabel("Percentage for Priya").fill("25");
   await expenseDialog.getByLabel("Percentage for Dev").fill("25");
+  await expect(expenseDialog.getByRole("button", { name: "Start from equal" })).toBeInViewport();
+  await expect(expenseDialog.getByText("₹225", { exact: true }).first().locator("..")).toHaveText(/(Priya|Dev) owes ₹225/);
   await expenseDialog
     .getByRole("button", { name: "Fill remaining 50%" })
     .click();
@@ -283,38 +291,54 @@ test("completes verification, uncertain-locale onboarding, group creation and as
   await expect(expenseDialog.getByRole("alert")).toContainText(
     "₹0.01 remaining",
   );
-  await expenseDialog
-    .getByRole("button", { name: "Back to payers & split" })
-    .click();
   await expenseDialog.getByRole("button", { name: "Back to expense" }).click();
   await expect(
     expenseDialog.getByRole("button", { name: "Save expense" }),
   ).toBeDisabled();
-  await expenseDialog.getByRole("button", { name: /Payers & split/ }).click();
-  await expenseDialog.getByRole("button", { name: "Split method" }).click();
+  await expenseDialog.getByRole("button", { name: /^Split/ }).click();
   await devShare.fill("300.01");
   await expect(expenseDialog.getByRole("alert")).toContainText("₹0.01 over");
   await expect(done).toBeDisabled();
   await devShare.fill("300");
   await done.click();
-  const payerSelect = expenseDialog.getByRole("combobox", { name: "Paid by" });
+  const payerSelect = expenseDialog.getByRole("button", { name: /^Paid by/ });
   await payerSelect.click();
-  await page.getByRole("option", { name: "Multiple payers" }).click();
-  // The picker restores focus asynchronously and can interrupt input on WebKit.
-  await expect(payerSelect).toBeFocused();
+  const onePayer = expenseDialog.getByRole("button", { name: "One payer" });
+  const multiple = expenseDialog.getByRole("button", { name: "Multiple payers" });
+  await expect(onePayer).toHaveAttribute("aria-pressed", "true");
+  await expect(expenseDialog.getByText("Who paid?")).toHaveCount(0);
+  await expect(done).toHaveCount(0);
+  await multiple.click();
+  await expect(multiple).toHaveAttribute("aria-pressed", "true");
   const payment = expenseDialog.getByLabel("Paid by You");
-  await payment.fill("895");
+  await payment.fill("900-5");
+  const arithmetic = expenseDialog.getByRole("group", { name: "Arithmetic" });
+  await expect(arithmetic).toBeInViewport();
+  await payment.press("Enter");
+  await expect(expenseDialog.getByRole("button", { name: /^Calculator for/ })).toHaveCount(0);
   await expect(payment).toHaveValue("895");
   await expect(expenseDialog.getByRole("alert")).toContainText(
     "₹5 remaining",
   );
   await expect(done).toBeDisabled();
   await expenseDialog.getByLabel("Paid by Priya").fill("5");
-  await expenseDialog.getByRole("button", { name: "Split method" }).click();
-  await expect(expenseDialog.getByRole("button", { name: "You", exact: true })).toBeDisabled();
-  await expect(expenseDialog.getByRole("button", { name: "Priya", exact: true })).toBeDisabled();
-  await expect(expenseDialog.getByRole("button", { name: "Dev", exact: true })).toBeEnabled();
   await done.click();
+  await expenseDialog.getByRole("button", { name: /^Split/ }).click();
+  await expenseDialog.getByRole("button", { name: "Equal", exact: true }).click();
+  const me = expenseDialog.getByRole("button", { name: "You", exact: true });
+  await me.focus();
+  await page.keyboard.press("Space");
+  await expect(me).toHaveAttribute("aria-pressed", "false");
+  await expect(expenseDialog.getByText("₹450", {exact: true })).toHaveCount(2);
+  await expenseDialog.getByRole("button", { name: "Shares", exact: true }).click();
+  await expenseDialog.getByRole("button", { name: "Increase shares for You"}).click();
+  await expect(expenseDialog.getByLabel("Shares for You", { exact: true })).toHaveValue("2");
+  await expect(expenseDialog.getByText("₹450", { exact: true }).locator("..")).toHaveText("You owe ₹450");
+  await expect(expenseDialog.getByText("₹225", { exact: true }).first().locator("..")).toHaveText(/(Priya|Dev) owes ₹225/);
+  await expenseDialog.getByRole("button", { name: "Exact", exact: true }).click();
+  await expect(devShare).toHaveValue("300");
+  await done.click();
+  await payerSelect.click();
   await expenseDialog.getByLabel("Paid by Priya").fill("0");
   await payment.fill("900");
   await done.click();
@@ -323,18 +347,33 @@ test("completes verification, uncertain-locale onboarding, group creation and as
     expenseDialog.getByRole("button", { name: "Save expense" }),
   ).toBeDisabled();
   await expenseDialog.getByLabel("Amount").fill("900");
-  await expenseDialog.getByRole("button", { name: /Metadata/ }).click();
+  await expenseDialog.getByRole("button", { name: /Date & category/ }).click();
   await page.getByRole("button", { name: "Date", exact: true }).click();
   await expect(page.getByRole("grid")).toBeVisible();
   await page.keyboard.press("Escape");
-  await expenseDialog.getByRole("combobox", { name: "Hour" }).click();
-  await page.getByRole("option", { name: "19", exact: true }).click();
-  await expenseDialog.getByRole("combobox", { name: "Minute" }).click();
-  await page.getByRole("option", { name: "42", exact: true }).click();
-  await expenseDialog
-    .getByRole("combobox", { name: "Category", exact: true })
-    .click();
+  await expenseDialog.getByRole("button", { name: "Time", exact: true }).click();
+  const timeDialog = page.getByRole("dialog", { name: "Choose time" });
+  await timeDialog.getByRole("button", { name: "PM", exact: true }).click();
+  await timeDialog.getByRole("button", { name: "7", exact: true }).click();
+  await timeDialog.getByRole("button", { name: "40", exact: true }).click();
+  await timeDialog.getByRole("button", { name: "Minute", exact: true }).focus();
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowUp");
+  await timeDialog.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(
+    expenseDialog.getByRole("button", { name: "Time", exact: true }),
+  ).toHaveText("19:42");
+  const categorySelect = expenseDialog.getByRole("combobox", {
+    name: "Category",
+    exact: true,
+  });
+  await categorySelect.click();
+  await expect(
+    page.getByRole("option", { name: "Groceries" }).locator("svg"),
+  ).toHaveCount(1);
   await page.getByRole("option", { name: "Food & Dining" }).click();
+  await expect(categorySelect).toContainText("Food & Dining");
+  await expect(categorySelect.locator("svg")).toHaveCount(2);
   await expenseDialog.getByRole("button", { name: "Done" }).click();
   await expect(expenseDialog.getByLabel("Description")).toHaveValue("Lunch");
   await expenseDialog.getByRole("button", { name: "Save expense" }).click();
@@ -696,8 +735,7 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
     .click();
   const dialog = page.getByRole("dialog", { name: "Add expense" });
   await dialog.getByLabel("Description").fill("Group feast");
-  await dialog.getByRole("button", { name: /Payers & split/ }).click();
-  await dialog.getByRole("button", { name: "Split method" }).click();
+  await dialog.getByRole("button", { name: /^Split/ }).click();
   await dialog.getByRole("button", { name: "Itemized" }).click();
   await expect(dialog.getByText("Items", { exact: true })).toBeVisible();
   await expect(dialog.getByText("Line items")).toHaveCount(0);
@@ -726,8 +764,7 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
     await page.setViewportSize(originalViewport);
   }
   await dialog.getByRole("button", { name: "Remove item 2" }).click();
-  await dialog.getByLabel("Tax").fill("60");
-  await dialog.getByRole("button", { name: "Done" }).click();
+  await dialog.getByLabel("Tax", { exact: true }).fill("60");
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog.getByText(/itemized split/i)).toBeVisible();
   await dialog.getByRole("button", { name: "Save expense" }).click();
@@ -772,7 +809,7 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
   await expect(
     page
       .getByRole("status")
-      .filter({ hasNotText: /^(Loaded |Partial history for |No entries for )/ }),
+      .filter({ hasNotText: /^(Loaded |Partial history for |No entries for |Expense saved|Expense change undone)/ }),
   ).toHaveCount(0);
   await page.getByRole("button", { name: /paid/i }).first().click();
   const settleDetail = page.getByRole("dialog", { name: /paid/i });

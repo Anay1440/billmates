@@ -1,20 +1,10 @@
+import { resolveMap, resolveMoney, prepareItems } from "../utils/expenseInputs";
 import { getCurrencyDefinition } from "@billmates/core";
-import {
-  ALLOWED_ATTACHMENT_CONTENT_TYPES,
-  BUILT_IN_CATEGORIES,
-  MAX_ATTACHMENT_BYTES,
-  type ExpenseAttachmentRecord,
-} from "@billmates/schemas";
-import { createRetryKey } from "../common/retryKey";
-import { formatFirebaseError } from "../context/AuthContext";
-import { validateExpenseSplit } from "../utils/expenseSplit";
+import { BUILT_IN_CATEGORIES } from "@billmates/schemas";
+import { expenseReceiptHandlers } from "./expenseReceiptHandlers";
+import { previewExpense } from "../utils/expenseSplit";
 import { createPersonLabeler } from "../common/ledgerNames";
-import { SelectedReceiptFile } from "../common/AddExpenseSheetShared";
-import {
-  compressReceiptFile,
-  isCompressibleReceiptType,
-  MAX_RAW_RECEIPT_IMAGE_BYTES,
-} from "./receiptCompression";
+import { createUuid } from "../common/retryKey";
 import type { useExpensePeople } from "./useExpensePeople";
 
 export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) {
@@ -24,8 +14,6 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     customCategories,
     groups,
     editingExpense,
-    firebaseUser,
-    deleteAttachment,
     scopeType,
     selectedGroupId,
     amount,
@@ -56,11 +44,7 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     repeatEnabled,
     repeatFrequency,
     selectedFiles,
-    setSelectedFiles,
     existingAttachments,
-    setDeletingAttachmentId,
-    setAttachmentError,
-    setError,
     peoplePool,
   } = state;
 
@@ -79,39 +63,63 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
   const currencyDef = getCurrencyDefinition(currency);
   const orderedSelectedIds = peoplePool.map((m) => m.personId).filter((id) => participantIds.includes(id));
 
-  const previewResult = validateExpenseSplit({
+  const savedMethod =
+    (editingExpense ?? state.duplicateSource)?.splitMethod ??
+    state.editingSchedule?.splitMethod ??
+    state.editingDraft?.payload.splitMethod;
+  // Missing rows in a saved Shares split were explicitly excluded.
+  const defaultShares = savedMethod === "shares" ? "0" : "1";
+  const ids = peoplePool.map((p) => p.personId);
+  const normalizedAmount = resolveMoney(amount, currency);
+  const normalizedExact=resolveMap(exactInput,currency);
+  const prepared = prepareItems(items, currency);
+  const input = {
     currency,
-    amount,
+    amount: normalizedAmount,
     scopeType,
     accountUid,
-    people: peoplePool.map((p) => p.personId),
+    people: ids,
     selected: orderedSelectedIds,
     splitMethod,
     multiPayer,
     payerId,
-    contributionsInput,
-    exactInput,
+    contributionsInput: resolveMap(contributionsInput, currency),
+    exactInput: normalizedExact,
     percentInput,
-    weightInput,
-    items,
-    discountInput,
-    taxInput,
-    tipInput,
-  });
-  const splitError = !descriptiveOnly && !previewResult.ok ? previewResult.message : null;
+    weightInput: Object.fromEntries(
+      peoplePool.map(({ personId }) => [personId, weightInput[personId] ?? defaultShares]),
+    ),
+    items: prepared.lines,
+    adjustmentRates: Object.fromEntries(
+      Object.entries({ discount: discountInput, tax: taxInput, tip: tipInput }).filter(([, v]) =>
+        v.endsWith("%"),
+      ),
+    ),
+    discountInput: prepared.adjustment(discountInput),
+    taxInput: prepared.adjustment(taxInput),
+    tipInput: prepared.adjustment(tipInput),
+  };
+  const { allocation, previewResult, paymentTotal, payments } = previewExpense(input);
+  const unavailableCopy =
+    state.preserveAllocation &&
+    state.duplicateSource &&
+    state.duplicateSource.scopeType === scopeType &&
+    state.duplicateSource.groupId === (scopeType === "group" ? selectedGroupId : null) &&
+    state.duplicateSource.participantIds.some((id) => !ids.includes(id));
+  const splitError = unavailableCopy
+    ? "Some people in the original expense are unavailable. Choose a new destination."
+    : !descriptiveOnly && !previewResult.ok
+      ? previewResult.message
+      : null;
   const invalidSplit = splitError !== null;
 
-  const isMe = (personId: string): boolean =>
-    personId === accountUid || claimedGuestIds.includes(personId);
+  const isMe = (personId: string): boolean => personId === accountUid || claimedGuestIds.includes(personId);
 
   const selectedFriendIds =
     scopeType === "standalone"
-      ? standalonePool
-          .map((p) => p.personId)
-          .filter((id) => !isMe(id) && standaloneFriendIds.includes(id))
+      ? standalonePool.map((p) => p.personId).filter((id) => !isMe(id) && standaloneFriendIds.includes(id))
       : [];
-  const hasMultipleStandaloneFriends =
-    scopeType === "standalone" && selectedFriendIds.length > 1;
+  const hasMultipleStandaloneFriends = scopeType === "standalone" && selectedFriendIds.length > 1;
 
   function toggleParticipant(personId: string) {
     const next = participantIds.includes(personId)
@@ -128,7 +136,7 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     setStandaloneFriendIds(nextFriends);
     const next = hasFriend
       ? participantIds.filter((id) => id !== friendPersonId)
-      : Array.from(new Set([accountUid, ...participantIds, friendPersonId]));
+      : Array.from(new Set([...participantIds, friendPersonId]));
     setParticipantIds(next);
     if (hasFriend) {
       setItems((prev) =>
@@ -152,11 +160,10 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     setItems((prev) => [
       ...prev,
       {
-        key: `item_${Date.now()}_${prev.length}`,
+        key: createUuid(),
         description: "",
         amount: "",
-        participantIds:
-          orderedSelectedIds.length > 0 ? orderedSelectedIds : peoplePool.map((p) => p.personId),
+        participantIds: peoplePool.map((p) => p.personId),
       },
     ]);
   }
@@ -200,86 +207,30 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     "you",
   );
 
-  async function handleOpenAttachment(att: ExpenseAttachmentRecord) {
-    if (!firebaseUser) return;
-    setAttachmentError(null);
-    try {
-      const token = await firebaseUser.getIdToken();
-      const response = await fetch(
-        `/api/attachments/${encodeURIComponent(att.expenseId)}/${encodeURIComponent(att.attachmentId)}`,
-        {
-          headers: { Authorization: `Bearer ${token}` },
-        },
-      );
-      if (!response.ok) {
-        throw new Error("Could not open receipt.");
-      }
-      const blob = await response.blob();
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank", "noopener,noreferrer");
-      window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (err) {
-      setAttachmentError(formatFirebaseError(err));
-    }
-  }
-
-  async function handleDeleteExistingAttachment(att: ExpenseAttachmentRecord) {
-    setAttachmentError(null);
-    setDeletingAttachmentId(att.attachmentId);
-    try {
-      await deleteAttachment({
-        expenseId: att.expenseId,
-        attachmentId: att.attachmentId,
-      });
-    } catch (err) {
-      setAttachmentError(formatFirebaseError(err));
-    } finally {
-      setDeletingAttachmentId((prev) => (prev === att.attachmentId ? null : prev));
-    }
-  }
-
-  async function handleReceiptFilesPicked(fileList: FileList | null) {
-    if (!fileList || fileList.length === 0) return;
-    const next: SelectedReceiptFile[] = [];
-    for (const file of Array.from(fileList)) {
-      if (!(ALLOWED_ATTACHMENT_CONTENT_TYPES as readonly string[]).includes(file.type)) {
-        setError(`Unsupported file "${file.name}". Use JPEG, PNG, WebP, GIF or PDF.`);
-        return;
-      }
-      const compressible = isCompressibleReceiptType(file.type);
-      const preLimit = compressible ? MAX_RAW_RECEIPT_IMAGE_BYTES : MAX_ATTACHMENT_BYTES;
-      if (file.size > preLimit) {
-        setError(
-          compressible
-            ? `"${file.name}" exceeds the 25 MB image limit.`
-            : `"${file.name}" exceeds the 10 MB receipt limit.`,
-        );
-        return;
-      }
-      const processed = await compressReceiptFile(file);
-      if (processed.blob.size > MAX_ATTACHMENT_BYTES) {
-        setError(`"${file.name}" exceeds the 10 MB receipt limit.`);
-        return;
-      }
-      next.push({
-        uploadId: createRetryKey(),
-        fileName: processed.fileName,
-        contentType: processed.contentType,
-        blob: processed.blob,
-      });
-    }
-    setError(null);
-    setSelectedFiles((prev) => [...prev, ...next].slice(0, 5));
-  }
-
   return {
     ...state,
+    ...expenseReceiptHandlers(state),
     activeGroup,
     isImportedNet,
     descriptiveOnly,
     currencyDef,
     orderedSelectedIds,
+    normalizedAmount,
+    normalizedExact,
+    prepared,
+    weightInput: input.weightInput,
+    allocation,
+    payments,
+    paymentTotal,
     previewResult,
+    impact:
+      previewResult.ok && scopeType !== "personal" && !descriptiveOnly
+        ? (previewResult.payload.contributions?.reduce(
+            (sum, p) => sum + (isMe(p.personId) ? p.paidMinor : 0),
+            0,
+          ) ?? (isMe(payerId) ? previewResult.totalMinor : 0)) -
+          previewResult.shares.reduce((sum, p) => sum + (isMe(p.personId) ? p.shareMinor : 0), 0)
+        : null,
     splitError,
     invalidSplit,
     hasMultipleStandaloneFriends,
@@ -295,8 +246,5 @@ export function buildExpensePreview(state: ReturnType<typeof useExpensePeople>) 
     extraNotes,
     personLabel,
     receiptAuthorLabel,
-    handleOpenAttachment,
-    handleDeleteExistingAttachment,
-    handleReceiptFilesPicked,
   };
 }

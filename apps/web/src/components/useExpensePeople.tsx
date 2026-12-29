@@ -10,12 +10,12 @@ import { formatFirebaseError } from "../context/AuthContext";
 import { getServices } from "../firebase";
 import { loadUserSnapshot, saveUserSnapshot } from "../offline/db";
 import { SheetPerson } from "../common/AddExpenseSheetShared";
-import type { useExpenseReset } from "./useExpenseReset";
+import type { useUnfinishedExpense } from "./useUnfinishedExpense";
 import { useBackDismiss } from "../common/useBackDismiss";
 import { usePictures } from "../common/usePictures";
 import { UserAvatar } from "../common/UserAvatar";
 
-export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
+export function useExpensePeople(state: ReturnType<typeof useUnfinishedExpense>) {
   const {
     open,
     accountUid,
@@ -46,7 +46,14 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
   const currencyScope = useRef<string | null>(null);
   const initializedGroup = useRef<string | null>(null);
   useEffect(() => {
-    if (!open || editingExpense || editingDraft || editingSchedule) {
+    if (
+      !open ||
+      !state.draftReady ||
+      editingExpense ||
+      editingDraft ||
+      editingSchedule ||
+      state.preserveAllocation
+    ) {
       currencyScope.current = null;
       return;
     }
@@ -68,9 +75,13 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
     selectedGroupId,
     groups,
     defaultCurrency,
+    state.draftReady,
+    state.preserveAllocation,
   ]);
 
   useEffect(() => {
+    // Resolve local recovery before a cached or live membership snapshot can select everyone.
+    if (!state.draftReady) return;
     if (!open || scopeType !== "group" || !selectedGroupId) {
       initializedGroup.current = null;
       setMembersLoading(false);
@@ -86,6 +97,7 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
       const active = cached.data.filter((m) => m.status === "active");
       if (
         !editingExpense &&
+        !state.preserveAllocation &&
         !editingDraft &&
         !editingSchedule &&
         active.length &&
@@ -123,6 +135,7 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
         const active = list.filter((m) => m.status === "active");
         if (
           !editingExpense &&
+          !state.preserveAllocation &&
           !editingDraft &&
           !editingSchedule &&
           active.length &&
@@ -149,6 +162,8 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
     open,
     scopeType,
     selectedGroupId,
+    state.draftReady,
+    state.preserveAllocation,
     accountUid,
     claimedGuestIds,
     editingExpense,
@@ -193,7 +208,6 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
 
   useBackDismiss(open, onClose);
   useBackDismiss(open && panel !== "Expense", () => showPanel("Expense"));
-  useBackDismiss(open && panel === "SplitMethod", () => showPanel("Split"));
 
   useEffect(() => {
     if (!open) return;
@@ -201,14 +215,14 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
       if (event.key === "Escape" && !event.defaultPrevented) {
         event.preventDefault();
         if (panel === "Expense") onClose();
-        else showPanel(panel === "SplitMethod" ? "Split" : "Expense");
+        else showPanel("Expense");
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [open, onClose, panel, showPanel]);
 
-  const peoplePool = useMemo<SheetPerson[]>(() => {
+  const available = useMemo<SheetPerson[]>(() => {
     if (scopeType === "personal") {
       return [
         {
@@ -233,10 +247,26 @@ export function useExpensePeople(state: ReturnType<typeof useExpenseReset>) {
       }));
   }, [scopeType, accountUid, accountName, standalonePool, standaloneFriendIds, groupMembers]);
 
+  // The ledger breaks rounding ties in input order. Preserve it across edits.
+  const peoplePool = useMemo(() => {
+    const payload = editingDraft?.payload;
+    const order =
+      (editingExpense ?? state.duplicateSource)?.participantIds ??
+      editingSchedule?.participantIds ??
+      payload?.participantIds ??
+      (payload?.weightedShares ?? payload?.percentageShares ?? payload?.exactShares)?.map(
+        (row) => row.personId,
+      );
+    if (!order) return available;
+    const positions = new Map(order.map((id, index) => [id, index]));
+    const rank = (person: SheetPerson) => positions.get(person.personId) ?? order.length;
+    return [...available].sort((a, b) => rank(a) - rank(b));
+  }, [available, editingExpense, editingSchedule, editingDraft]);
+
   const pictures = usePictures(
-    open && panel === "Expense" && scopeType === "standalone"
+    open && panel === "Expense" && (!editingExpense && !editingSchedule || scopeType === "standalone")
       ? standalonePool.map((person) => person.uid)
-      : open && (panel === "Split" || panel === "SplitMethod")
+      : open && (panel === "Split" || panel === "Payers")
         ? peoplePool.map((person) => person.uid)
         : [],
   );

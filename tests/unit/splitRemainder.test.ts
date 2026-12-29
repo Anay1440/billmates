@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
+  distributeSplit,
+  partialPercentageShares,
   getExactSplitRemainder,
   getPercentageSplitRemainder,
 } from "../../apps/web/src/utils/splitRemainder";
@@ -260,4 +262,16 @@ describe("getPercentageSplitRemainder", () => {
       }),
     ).toBeNull();
   });
+});
+
+it("shares the remainder among blanks only, preserving minor units and percentage precision", () => {
+  const ids = ["a", "b", "c", "d"];
+  expect(distributeSplit(ids, { a: "2", b: "0" }, 501, "INR", false)).toEqual({ c: "1.51", d: "1.50" });
+  expect(distributeSplit(ids, { a: "0" }, null, "INR", true)).toEqual({
+    b: "33.3334",
+    c: "33.3333",
+    d: "33.3333",
+  });
+  expect(distributeSplit(ids, { a: "-1" }, 501, "INR", false)).toBeNull();
+  expect(partialPercentageShares(ids, { a: "25" }, 1200)).toEqual([{ personId: "a", shareMinor: 300 }]);
 });

@@ -1,20 +1,10 @@
 /** Allocate leftover minor units in input order, deterministically. */
 export function splitEqually(totalMinor: number, count: number): number[] {
-  if (
-    !Number.isSafeInteger(totalMinor) ||
-    totalMinor < 0 ||
-    !Number.isSafeInteger(count) ||
-    count < 1
-  ) {
-    throw new RangeError(
-      "Expected nonnegative minor units and a positive participant count",
-    );
+  if (!Number.isSafeInteger(totalMinor) || totalMinor < 0 || !Number.isSafeInteger(count) || count < 1) {
+    throw new RangeError("Expected nonnegative minor units and a positive participant count");
   }
   const share = Math.floor(totalMinor / count);
-  return Array.from(
-    { length: count },
-    (_, i) => share + Number(i < totalMinor % count),
-  );
+  return Array.from({ length: count }, (_, i) => share + Number(i < totalMinor % count));
 }
 
 export interface CurrencyDefinition {
@@ -91,17 +81,12 @@ export function getCurrencyDefinition(code: string): CurrencyDefinition | undefi
   return CURRENCY_BY_CODE.get(code.toUpperCase());
 }
 
-export function formatMinorUnits(
-  minorUnits: number,
-  currencyCode: string,
-  locale = "en-US",
-): string {
+export function formatMinorUnits(minorUnits: number, currencyCode: string, locale = "en-US"): string {
   const def = getCurrencyDefinition(currencyCode);
   const decimals = def?.minorUnits ?? 2;
   const divisor = 10 ** decimals;
   const isWhole = minorUnits % divisor === 0;
-  const effectiveLocale =
-    currencyCode === "INR" && locale === "en-US" ? "en-IN" : locale;
+  const effectiveLocale = currencyCode === "INR" && locale === "en-US" ? "en-IN" : locale;
   return new Intl.NumberFormat(effectiveLocale, {
     style: "currency",
     currency: currencyCode,
@@ -118,11 +103,7 @@ export function formatMinorUnits(
 export function suggestCurrencyFromLocale(
   locales: readonly string[] | string | undefined,
 ): CurrencySuggestion {
-  const list = Array.isArray(locales)
-    ? locales
-    : typeof locales === "string"
-      ? [locales]
-      : [];
+  const list = Array.isArray(locales) ? locales : typeof locales === "string" ? [locales] : [];
   const primary = list.find((entry) => entry.trim().length > 0);
   if (!primary) {
     return { currency: null, certain: false, region: null };
@@ -154,7 +135,11 @@ export function personalGroupId(uid: string): string {
 }
 
 export function isPersonalGroupId(groupId: string | null | undefined): boolean {
-  return typeof groupId === "string" && groupId.startsWith(PERSONAL_GROUP_PREFIX) && groupId.length > PERSONAL_GROUP_PREFIX.length;
+  return (
+    typeof groupId === "string" &&
+    groupId.startsWith(PERSONAL_GROUP_PREFIX) &&
+    groupId.length > PERSONAL_GROUP_PREFIX.length
+  );
 }
 
 export * from "./common/objects";
@@ -162,3 +147,4 @@ export * from "./ledger";
 export * from "./ledger/integrity";
 export * from "./recurrence";
 export * from "./migration";
+export * from "./ledger/expenseCalculator";

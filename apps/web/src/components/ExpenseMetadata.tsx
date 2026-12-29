@@ -1,4 +1,7 @@
+import { Plus } from "lucide-react";
 import { DatePicker, Select, SelectItem } from "../common/Controls";
+import { ExpenseIcon } from "../common/ExpenseIcon";
+import { TimePicker } from "../common/TimePicker";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
 export function ExpenseMetadata({ model }: { model: AddExpenseSheetModel }) {
@@ -30,39 +33,21 @@ export function ExpenseMetadata({ model }: { model: AddExpenseSheetModel }) {
             />
           </div>
 
-          <div
-            role="group"
-            aria-labelledby="sheet-time-label"
-            className="flex items-center justify-between gap-3"
-          >
-            <span id="sheet-time-label" className="shrink-0 text-sm font-medium text-[var(--bm-text-muted)]">
+          <div className="flex items-center justify-between gap-3">
+            <label
+              htmlFor="sheet-time"
+              className="shrink-0 text-sm font-medium text-[var(--bm-text-muted)]"
+            >
               Time
-            </span>
-            <div className="flex items-center gap-2">
-              {(["Hour", "Minute"] as const).map((unit, index) => (
-                <div key={unit} className="flex items-center gap-2">
-                  {index === 1 && <span aria-hidden="true">:</span>}
-                  <Select
-                    aria-label={unit}
-                    value={index === 0 ? expenseDate.slice(11, 13) : expenseDate.slice(14, 16)}
-                    onValueChange={(part) =>
-                      setExpenseDate((old) =>
-                        index === 0 ? old.slice(0, 11) + part + old.slice(13) : old.slice(0, 14) + part,
-                      )
-                    }
-                    className="w-20 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 text-sm tabular-nums"
-                  >
-                    {Array.from({ length: index === 0 ? 24 : 60 }, (_, i) => String(i).padStart(2, "0")).map(
-                      (part) => (
-                        <SelectItem key={part} value={part}>
-                          {part}
-                        </SelectItem>
-                      ),
-                    )}
-                  </Select>
-                </div>
-              ))}
-            </div>
+            </label>
+            <TimePicker
+              id="sheet-time"
+              value={expenseDate.slice(11, 16)}
+              onValueChange={(time) =>
+                setExpenseDate((old) => old.slice(0, 11) + time + old.slice(16))
+              }
+              className="w-52 max-w-[65%] rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2.5 text-sm text-[var(--bm-text)]"
+            />
           </div>
         </>
       )}
@@ -77,15 +62,26 @@ export function ExpenseMetadata({ model }: { model: AddExpenseSheetModel }) {
           <Select
             id="sheet-category"
             value={allCategoryOptions.includes(category) ? category : "__custom__"}
-            onValueChange={(next) => setCategory(next)}
+            onValueChange={(next) => {
+              model.setCategoryManual(true);
+              setCategory(next);
+            }}
             className="w-52 max-w-[65%] rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 py-2.5 text-sm text-[var(--bm-text)]"
           >
             {allCategoryOptions.map((cat) => (
               <SelectItem key={cat} value={cat}>
-                {cat}
+                <span className="inline-flex min-w-0 items-center gap-2">
+                  <ExpenseIcon description="" category={cat} compact />
+                  <span className="truncate">{cat}</span>
+                </span>
               </SelectItem>
             ))}
-            <SelectItem value="__custom__">+ Custom category…</SelectItem>
+            <SelectItem value="__custom__">
+              <span className="inline-flex min-w-0 items-center gap-2">
+                <Plus size={17} strokeWidth={1.85} aria-hidden="true" className="shrink-0 text-[var(--bm-accent)]" />
+                <span className="truncate">Custom category…</span>
+              </span>
+            </SelectItem>
           </Select>
         </div>
         {category === "__custom__" || !allCategoryOptions.includes(category) ? (
@@ -96,6 +92,7 @@ export function ExpenseMetadata({ model }: { model: AddExpenseSheetModel }) {
             maxLength={40}
             value={category === "__custom__" ? customCategoryInput : category}
             onChange={(e) => {
+              model.setCategoryManual(true);
               setCategory("__custom__");
               setCustomCategoryInput(e.target.value);
             }}

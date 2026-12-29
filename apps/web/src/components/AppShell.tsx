@@ -8,9 +8,11 @@ import {
   type UserAccount,
 } from "@billmates/schemas";
 import { Activity, CloudOff, Home, Plus, RefreshCw, UserPlus, Users } from "lucide-react";
+import { useCallback, useState } from "react";
 import { Link, NavLink, Navigate, Outlet, matchPath, useOutletContext } from "react-router";
 import { type PendingExpenseDraft } from "../offline/db";
 import { AddExpenseSheet } from "./AddExpenseSheet";
+import { ExpenseUndoToast, type SavedExpenseUndoTarget } from "./ExpenseUndoToast";
 import { MobileInstallLink } from "./MobileInstallLink";
 import { PendingSyncStatus } from "./PendingSyncStatus";
 import { ShellNavigation } from "./ShellNavigation";
@@ -26,6 +28,7 @@ export interface AddExpenseLaunchOptions {
   readonly groupId?: string | null;
   readonly scopeType?: ScopeType | null;
   readonly counterpartyId?: string | null;
+  readonly duplicateSource?: ExpenseRecord | null;
   readonly editingExpense?: ExpenseRecord | null;
   readonly editingDraft?: PendingExpenseDraft | null;
   readonly editingSchedule?: RecurringExpenseRecord | null;
@@ -77,6 +80,7 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
     sheetGroupId,
     sheetScopeType,
     sheetCounterpartyId,
+    duplicateSource,
     editingExpense,
     editingDraft,
     editingSchedule,
@@ -93,6 +97,8 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
   } = useShellSession(preview?.groups);
   const account = confirmed ?? preview?.account;
   const push = useDevicePush(confirmed?.uid, confirmed?.pushOptIn === true);
+  const [undoTarget, setUndoTarget] = useState<SavedExpenseUndoTarget | null>(null);
+  const clearUndo = useCallback(() => setUndoTarget(null), []);
   if (!preview && (authLoading || (accountLoading && !account))) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[var(--bm-bg)] text-sm text-[var(--bm-text-muted)]">
@@ -272,28 +278,35 @@ function SessionShell({ preview }: { preview: StartupHome | null }) {
 
       {/* Mobile bottom navigation in exact required order: Home, Groups, +, Friends, Activity */}
       <ShellNavigation currentGroup={currentGroup} openAddExpense={openAddExpense} />
-      <AddExpenseSheet
-        open={sheetOpen}
-        accountUid={account.uid}
-        accountName={account.displayName}
-        claimedGuestIds={account.claimedGuestIds}
-        defaultCurrency={account.defaultCurrency}
-        customCategories={account.customCategories}
-        groups={groups}
-        friends={friends}
-        guests={guests}
-        initialGroupId={sheetGroupId}
-        initialScopeType={sheetScopeType}
-        initialCounterpartyId={sheetCounterpartyId}
-        editingExpense={editingExpense}
-        editingDraft={editingDraft}
-        editingSchedule={editingSchedule}
-        onClose={closeAddExpense}
-        onSaved={(expense) => {
-          onCancelRef.current = null;
-          if (expense) onExpenseSavedRef.current?.(expense);
-        }}
-      />
+      {sheetOpen && (
+        <AddExpenseSheet
+          duplicateSource={duplicateSource}
+          open={sheetOpen}
+          accountUid={account.uid}
+          accountName={account.displayName}
+          claimedGuestIds={account.claimedGuestIds}
+          defaultCurrency={account.defaultCurrency}
+          customCategories={account.customCategories}
+          groups={groups}
+          friends={friends}
+          guests={guests}
+          initialGroupId={sheetGroupId}
+          initialScopeType={sheetScopeType}
+          initialCounterpartyId={sheetCounterpartyId}
+          editingExpense={editingExpense}
+          editingDraft={editingDraft}
+          editingSchedule={editingSchedule}
+          onClose={closeAddExpense}
+          onSaved={(expense, operationId) => {
+            onCancelRef.current = null;
+            if (expense) onExpenseSavedRef.current?.(expense);
+            if (operationId) {
+              setUndoTarget({ operationId, description: expense?.description ?? "expense" });
+            }
+          }}
+        />
+      )}
+      <ExpenseUndoToast target={undoTarget} onClear={clearUndo} />
     </div>
   );
 }

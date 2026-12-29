@@ -29,7 +29,6 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
     currency,
     expenseDate,
     membersLoading,
-    multiPayer,
     payerId,
     repeatEnabled,
     repeatFrequency,
@@ -45,15 +44,13 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
     peoplePool,
     activeGroup,
     descriptiveOnly,
-    orderedSelectedIds,
     previewResult,
-    isMe,
     effectiveCategory,
     parsedTags,
   } = state;
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    if (submitting || membersLoading) return;
+    if (submitting || membersLoading || state.invalidSplit || !state.draftReady) return;
     setError(null);
 
     if (scopeType === "group" && !activeGroup) {
@@ -89,7 +86,7 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
           expenseDate: timestamp,
           retryKey,
         });
-        onSaved?.(result.expense);
+        onSaved?.(result.expense, result.operationId);
         onClose();
       } catch (err) {
         setError(formatFirebaseError(err));
@@ -104,6 +101,7 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
       return;
     }
     const finalTotalMinor = previewResult.totalMinor;
+    const shareIds = previewResult.shares.map((row) => row.personId);
 
     const contributionsPayload = previewResult.payload.contributions;
     const commonPayload = {
@@ -124,17 +122,6 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
       ...commonPayload,
     };
 
-    const computeProvisionalNet = () => {
-      if (scopeType === "personal") return 0;
-      const myPaid = multiPayer
-        ? (contributionsPayload?.find((c) => isMe(c.personId))?.paidMinor ?? 0)
-        : isMe(payerId)
-          ? finalTotalMinor
-          : 0;
-      const myShare = previewResult.shares.find((s) => isMe(s.personId))?.shareMinor ?? 0;
-      return myPaid - myShare;
-    };
-
     async function savePending() {
       await queueOfflineExpense({
         payload: fullCreatePayload,
@@ -145,10 +132,10 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
           scopeType,
           groupId: activeGroup?.groupId ?? null,
           groupName: activeGroup?.name ?? null,
-          participantNames: orderedSelectedIds.map(
-            (pid) => peoplePool.find((p) => p.personId === pid)?.displayName ?? pid,
-          ),
-          provisionalNetMinor: computeProvisionalNet(),
+          participantNames: Array.from(
+            new Set([...shareIds, ...(contributionsPayload?.map((row) => row.personId) ?? [payerId])]),
+          ).map((pid) => peoplePool.find((p) => p.personId === pid)?.displayName ?? pid),
+          provisionalNetMinor: state.impact ?? 0,
         },
         files: selectedFiles,
       });
@@ -260,7 +247,7 @@ export function buildExpenseSubmit(state: ReturnType<typeof buildExpensePreview>
         await discardDraft(editingDraft.localId);
       }
 
-      onSaved?.(result.expense);
+      onSaved?.(result.expense, result.operationId);
       onClose();
     } catch (err) {
       if (!editingExpense && !editingSchedule && !repeatEnabled && isOnline && isNetworkFailure(err)) {

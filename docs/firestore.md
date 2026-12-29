@@ -58,6 +58,10 @@ Use a stable group or standalone ledger ID and partition all amounts by currency
 4. For new interactive expenses check [short-term limits](mcp.md#short-term-rate-limits) before writing. Commit updated rate windows, the entry, revision, changed net and bilateral amounts and operation result together. A failed transaction leaves all unchanged. Verify that deltas sum to zero in each currency. Measure the additional reads, writes and contention under concurrent requests.
 5. Read current balances and a bounded page of recent activity when opening a group. Test with 5,000 historical expenses and verify that opening the group never scans them. Measure extra writes for large splits before setting participant limits.
 
+### Itemized expenses
+
+Each item in `splitDetails.items` stores the line total in `amountMinor`. Optional `quantity` defaults to one and must divide the line total exactly. Optional `splitDetails.adjustmentRates` records a percentage string for each percentage-based discount, tax or tip. Functions check the corresponding minor-unit amounts against the sum of line totals before applying adjustments. Older bills without rates retain fixed amounts. Unfinished editor drafts and OCR images stay on the device unless the user explicitly attaches and saves an image.
+
 ## Two views of the same ledger
 
 If A owes B ₹500 and B owes C ₹500, the net balances are A −₹500, B ₹0 and C +₹500. Net totals alone cannot recover both original obligations. Keep the bilateral amounts when simplification is off, and derive simplified suggestions from net balances when it is on. Changing the setting must never rewrite history.

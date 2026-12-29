@@ -41,8 +41,7 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   const group = page.getByRole("region", { name: "Selected group details" });
   await group.getByRole("button", { name: "Add expense" }).click();
   const sheet = page.getByRole("dialog", { name: "Add expense" });
-  await sheet.getByRole("button", { name: /Payers & split/ }).click();
-  await sheet.getByRole("button", { name: "Split method" }).click();
+  await sheet.getByRole("button", { name: /^Split/ }).click();
   await expect(
     sheet.getByRole("button", { name: "Priya", exact: true }),
   ).toBeVisible();
@@ -76,11 +75,13 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
 
   await page.getByLabel("Description").fill("Offline Ferry");
   await page.getByLabel("Amount").fill("300");
-  await page.getByRole("button", { name: /Metadata/ }).click();
-  await page.getByRole("combobox", { name: "Hour" }).click();
-  await page.getByRole("option", { name: "06", exact: true }).click();
-  await page.getByRole("combobox", { name: "Minute" }).click();
-  await page.getByRole("option", { name: "35", exact: true }).click();
+  await page.getByRole("button", { name: /Date & category/ }).click();
+  await page.getByRole("button", { name: "Time", exact: true }).click();
+  const timeDialog = page.getByRole("dialog", { name: "Choose time" });
+  await timeDialog.getByRole("button", { name: "AM", exact: true }).click();
+  await timeDialog.getByRole("button", { name: "6", exact: true }).click();
+  await timeDialog.getByRole("button", { name: "35", exact: true }).click();
+  await timeDialog.getByRole("button", { name: "Done", exact: true }).click();
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Save expense" }).click();
 
@@ -212,6 +213,8 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await page.getByRole("option", { name: /^Weekly/ }).click();
   await page.getByRole("button", { name: "Done" }).click();
   await page.getByRole("button", { name: "Save expense" }).click();
+  await expect(sheet).toBeHidden();
+  await waitForOverlayDismissal(page);
 
   await page.goto("/app/groups");
   await page.getByRole("link", { name: /Offline Trip/ }).click();
@@ -240,14 +243,13 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await detailDialog.getByRole("button", { name: "Edit expense", exact: true }).click();
   await expect(editSheet.getByRole("switch", { name: "Pause recurring expense" })).toBeChecked();
   await editSheet.getByLabel("Description").fill("Weekly Masala Chai");
-  await editSheet.getByRole("button", { name: /Payers & split/ }).click();
-  const payer = editSheet.getByRole("combobox", { name: "Paid by" });
+  const payer = editSheet.getByRole("button", { name: /^Paid by/ });
   await payer.click();
-  await page.getByRole("option", { name: "Priya" }).click();
+  await page.getByRole("button", { name: "Priya", exact: true }).click();
   await expect(payer).toContainText("Priya");
-  await editSheet.getByRole("button", { name: "Split method" }).click();
+  await editSheet.getByRole("button", { name: /^Split/ }).click();
   const priya = editSheet.getByRole("button", { name: "Priya", exact: true });
-  await expect(priya).toBeDisabled();
+  await expect(priya).toBeEnabled();
   await editSheet.getByRole("button", { name: "You", exact: true }).click();
   await editSheet.getByRole("button", { name: "Dev", exact: true }).click();
   await expect(editSheet.getByRole("button", { name: "Priya", exact: true })).toHaveAttribute(
@@ -259,15 +261,13 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
     "false",
   );
   await editSheet.getByRole("button", { name: "Done" }).click();
-  await editSheet.getByRole("button", { name: "Done" }).click();
   await editSheet.getByRole("button", { name: "Save changes" }).click();
   await expect(recurringSection.getByText("Weekly Masala Chai").first()).toBeVisible();
 
   // Re-open and confirm single-participant equal split persisted (not reset to all members)
   await recurringSection.getByRole("button", { name: /Weekly Masala Chai/ }).click();
   await detailDialog.getByRole("button", { name: "Edit expense", exact: true }).click();
-  await editSheet.getByRole("button", { name: /Payers & split/ }).click();
-  await editSheet.getByRole("button", { name: "Split method" }).click();
+  await editSheet.getByRole("button", { name: /^Split/ }).click();
   await expect(editSheet.getByRole("button", { name: "Equal", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -287,32 +287,20 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
 
   // Switch to Exact split for only Priya and verify it persists on re-open
   await editSheet.getByRole("button", { name: "Exact", exact: true }).click();
-  await expect(priya).toBeDisabled();
+  await expect(priya).toHaveCount(0);
   await editSheet.getByLabel("Exact share for Priya").fill("150");
-  await editSheet.getByRole("button", { name: "Done" }).click();
   await editSheet.getByRole("button", { name: "Done" }).click();
   await editSheet.getByRole("button", { name: "Save changes" }).click();
 
   await recurringSection.getByRole("button", { name: /Weekly Masala Chai/ }).click();
   await detailDialog.getByRole("button", { name: "Edit expense", exact: true }).click();
-  await editSheet.getByRole("button", { name: /Payers & split/ }).click();
-  await editSheet.getByRole("button", { name: "Split method" }).click();
+  await editSheet.getByRole("button", { name: /^Split/ }).click();
   await expect(editSheet.getByRole("button", { name: "Exact", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
-  await expect(editSheet.getByRole("button", { name: "Priya", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "true",
-  );
-  await expect(editSheet.getByRole("button", { name: "You", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
-  await expect(editSheet.getByRole("button", { name: "Dev", exact: true })).toHaveAttribute(
-    "aria-pressed",
-    "false",
-  );
+  await expect(editSheet.getByLabel("Exact share for You")).toHaveValue("");
+  await expect(editSheet.getByLabel("Exact share for Dev")).toHaveValue("");
   await expect(editSheet.getByLabel("Exact share for Priya")).toHaveValue("150");
   await editSheet.getByRole("button", { name: "Close add expense" }).click();
   // Cancel returns to the selected schedule, ready for deletion.
@@ -332,8 +320,8 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
     page.getByText("User A Private Draft", { exact: true }),
   ).toBeVisible();
 
-  // Sign out while keeping or discarding — test sign out warning appears.
-  await page.goto("/app/settings");
+  // Use in-app navigation while offline to avoid a full network navigation.
+  await page.locator('a[href="/app/settings"]:visible').click();
   await page.getByRole("link", { name: /^Account/ }).click();
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByText("Unsynced offline expenses")).toBeVisible();

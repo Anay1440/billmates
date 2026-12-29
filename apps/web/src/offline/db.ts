@@ -1,9 +1,5 @@
 import Dexie, { type Table } from "dexie";
-import type {
-  AttachmentContentType,
-  CreateExpenseInput,
-  ScopeType,
-} from "@billmates/schemas";
+import type { AttachmentContentType, CreateExpenseInput, ScopeType } from "@billmates/schemas";
 
 export interface CachedSnapshotRecord {
   readonly id: string; // `${uid}::${key}`
@@ -66,6 +62,7 @@ export interface StoredEntry {
 }
 
 class BillMatesOfflineDb extends Dexie {
+  unfinished!: Table<{ key: string; uid: string; data: unknown }, string>;
   historyEpochs!: Table<{ uid: string; epoch: string }, string>;
   histories!: Table<StoredHistory, string>;
   entries!: Table<StoredEntry, string>;
@@ -84,16 +81,13 @@ class BillMatesOfflineDb extends Dexie {
       entries: "key, uid, scope",
     });
     this.version(3).stores({ historyEpochs: "uid" });
+    this.version(4).stores({ unfinished: "key, uid" });
   }
 }
 
 export const offlineDb = new BillMatesOfflineDb();
 
-export async function saveUserSnapshot(
-  uid: string,
-  key: string,
-  data: unknown,
-): Promise<string> {
+export async function saveUserSnapshot(uid: string, key: string, data: unknown): Promise<string> {
   const updatedAt = new Date().toISOString();
   await offlineDb.snapshots.put({
     id: `${uid}::${key}`,
@@ -118,33 +112,34 @@ export async function loadUserSnapshot<T>(
 }
 
 export async function getLatestSyncTimestamp(uid: string): Promise<string | null> {
-  const latest = await offlineDb.snapshots.where("[uid+updatedAt]")
-    .between([uid, Dexie.minKey], [uid, Dexie.maxKey]).last();
+  const latest = await offlineDb.snapshots
+    .where("[uid+updatedAt]")
+    .between([uid, Dexie.minKey], [uid, Dexie.maxKey])
+    .last();
   return latest?.updatedAt ?? null;
 }
 
-export async function listPendingDraftsForUser(
-  uid: string,
-): Promise<PendingExpenseDraft[]> {
-  const rows = await offlineDb.pendingExpenses
-    .where("uid")
-    .equals(uid)
-    .toArray();
+export async function listPendingDraftsForUser(uid: string): Promise<PendingExpenseDraft[]> {
+  const rows = await offlineDb.pendingExpenses.where("uid").equals(uid).toArray();
   return rows.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function clearOfflineDataForUser(uid: string, discardDrafts = true): Promise<void> {
   await offlineDb.transaction(
     "rw",
-    offlineDb.snapshots,
-    offlineDb.pendingExpenses,
-    offlineDb.histories,
-    offlineDb.entries,
-    offlineDb.historyEpochs,
+    [
+      offlineDb.snapshots,
+      offlineDb.pendingExpenses,
+      offlineDb.histories,
+      offlineDb.entries,
+      offlineDb.historyEpochs,
+      offlineDb.unfinished,
+    ],
     async () => {
       await offlineDb.historyEpochs.put({ uid, epoch: crypto.randomUUID() });
       await offlineDb.histories.where("uid").equals(uid).delete();
       await offlineDb.entries.where("uid").equals(uid).delete();
+      await offlineDb.unfinished.where("uid").equals(uid).delete();
       await offlineDb.snapshots.where("uid").equals(uid).delete();
       if (discardDrafts) await offlineDb.pendingExpenses.where("uid").equals(uid).delete();
     },

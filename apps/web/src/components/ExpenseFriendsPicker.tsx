@@ -1,10 +1,11 @@
+import { Users } from "lucide-react";
 import { useMemo } from "react";
 import { Link } from "react-router";
 import { Combobox, type ComboboxOption } from "../common/Combobox";
 import { compactNames } from "../common/ledgerNames";
 import type { AddExpenseSheetModel } from "./useAddExpenseSheetModel";
 
-function formatSelectedFriendSummary(
+export function formatSelectedFriendSummary(
   selectedNames: readonly string[],
   allNames: string[],
 ): string {
@@ -86,7 +87,8 @@ export function ExpenseFriendsPicker({ model }: { model: AddExpenseSheetModel })
         options={options}
         values={selectedFriendIds}
         displayValue={displayValue}
-        placeholder="Search friends…"
+        leadingIcon={<Users size={15} />}
+        placeholder="Choose friends"
         emptyMessage="No matching friends."
         onToggle={toggleStandaloneFriend}
         className="mt-1.5"

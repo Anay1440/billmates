@@ -1,8 +1,6 @@
 import { getCurrencyDefinition } from "@billmates/core";
 import { type AttachmentContentType, type SplitMethod } from "@billmates/schemas";
 
-export const MULTI_PAYER_VALUE = "__multi__";
-
 export const SPLIT_METHOD_OPTIONS: ReadonlyArray<{
   readonly id: SplitMethod;
   readonly label: string;
@@ -29,6 +27,7 @@ export interface SheetPerson {
 }
 
 export interface DraftItem {
+  readonly quantity?: string;
   readonly key: string;
   readonly description: string;
   readonly amount: string;

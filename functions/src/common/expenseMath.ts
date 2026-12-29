@@ -1,4 +1,5 @@
 import {
+  percentageOfSubtotal,
   computeEqualExpenseShares,
   computeExactExpenseShares,
   computeItemizedExpenseShares,
@@ -74,12 +75,14 @@ export interface ExpenseSplitSpec {
   readonly itemized?: {
     readonly items: ReadonlyArray<{
       readonly description?: string;
+      readonly quantity?: number;
       readonly amountMinor: number;
       readonly participantIds: readonly string[];
     }>;
     readonly discountMinor?: number;
     readonly taxMinor?: number;
     readonly tipMinor?: number;
+    readonly adjustmentRates?: Partial<Record<"tax" | "tip" | "discount", string>>;
     readonly adjustmentAllocations?: {
       readonly discount?: ReadonlyArray<{ personId: string; shareMinor: number }>;
       readonly tax?: ReadonlyArray<{ personId: string; shareMinor: number }>;
@@ -129,6 +132,7 @@ export function computeExpenseFromSpec(args: {
     const resolvedItems = spec.itemized.items.map((item) => ({
       ...(item.description !== undefined ? { description: item.description } : {}),
       amountMinor: item.amountMinor,
+      ...(item.quantity ? { quantity: item.quantity } : {}),
       participantIds: item.participantIds.map((id) => {
         const p = resolveRequired(id, "participant");
         touchPerson(p);
@@ -144,6 +148,16 @@ export function computeExpenseFromSpec(args: {
       });
 
     try {
+      const subtotal = resolvedItems.reduce((sum, row) => sum + row.amountMinor, 0);
+      for (const kind of ["tax", "discount", "tip"] as const) {
+        const rate = spec.itemized.adjustmentRates?.[kind];
+        if (
+          rate !== undefined &&
+          (!rate.endsWith("%") ||
+            percentageOfSubtotal(rate, subtotal) !== (spec.itemized[`${kind}Minor`] ?? 0))
+        )
+          throw new Error("Adjustment rate does not match the subtotal.");
+      }
       const computed = computeItemizedExpenseShares({
         items: resolvedItems,
         discountMinor: spec.itemized.discountMinor ?? 0,
@@ -172,6 +186,7 @@ export function computeExpenseFromSpec(args: {
         taxMinor: spec.itemized.taxMinor ?? 0,
         tipMinor: spec.itemized.tipMinor ?? 0,
         subtotals: computed.subtotals,
+        ...(spec.itemized.adjustmentRates ? { adjustmentRates: spec.itemized.adjustmentRates } : {}),
       };
     } catch (err) {
       if (err instanceof HttpsError) throw err;

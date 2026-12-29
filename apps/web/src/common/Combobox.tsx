@@ -1,4 +1,4 @@
-import { Check, ChevronDown, Search, X } from "lucide-react";
+import { Check, ChevronDown, X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 
 export interface ComboboxOption {
@@ -6,6 +6,9 @@ export interface ComboboxOption {
   readonly label: string;
   readonly searchText?: string;
   readonly icon?: ReactNode;
+  readonly section?: string;
+  readonly keepOpen?: boolean;
+  readonly selected?: boolean;
 }
 
 interface ComboboxBaseProps {
@@ -17,6 +20,9 @@ interface ComboboxBaseProps {
   disabled?: boolean;
   className?: string;
   displayValue?: string;
+  leadingIcon?: ReactNode;
+  footer?: ReactNode;
+  showDoneFooter?: boolean;
 }
 
 export type ComboboxProps =
@@ -41,6 +47,9 @@ export function Combobox(props: ComboboxProps) {
     disabled = false,
     className = "",
     displayValue,
+    leadingIcon,
+    footer,
+    showDoneFooter,
   } = props;
 
   const generatedId = useId();
@@ -86,21 +95,26 @@ export function Combobox(props: ComboboxProps) {
     };
   }, []);
 
-  function isSelected(value: string) {
+  function isSelected(option: ComboboxOption) {
+    if (option.selected !== undefined) return option.selected;
     return props.mode === "single"
-      ? props.value === value
-      : props.values.includes(value);
+      ? props.value === option.value
+      : props.values.includes(option.value);
   }
 
-  function handleSelect(value: string) {
+  function handleSelect(option: ComboboxOption) {
     if (disabled) return;
     if (props.mode === "single") {
-      props.onValueChange(value);
+      props.onValueChange(option.value);
       setQuery("");
-      setOpen(false);
-      inputRef.current?.blur();
+      if (option.keepOpen) {
+        inputRef.current?.focus();
+      } else {
+        setOpen(false);
+        inputRef.current?.blur();
+      }
     } else {
-      props.onToggle(value);
+      props.onToggle(option.value);
       setQuery("");
       inputRef.current?.focus();
     }
@@ -124,7 +138,7 @@ export function Combobox(props: ComboboxProps) {
     if (event.key === "Enter") {
       if (open && filtered[activeIndex]) {
         event.preventDefault();
-        handleSelect(filtered[activeIndex].value);
+        handleSelect(filtered[activeIndex]);
       } else if (!open) {
         event.preventDefault();
         setOpen(true);
@@ -157,11 +171,11 @@ export function Combobox(props: ComboboxProps) {
   return (
     <div ref={containerRef} className={"relative " + className}>
       <div className="bm-combobox flex min-h-[42px] w-full items-center gap-2.5 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] px-3 has-[:disabled]:opacity-55">
-        <Search
-          size={15}
-          aria-hidden="true"
-          className="shrink-0 text-[var(--bm-text-muted)]"
-        />
+        {leadingIcon ? (
+          <span aria-hidden="true" className="shrink-0 text-[var(--bm-text-muted)]">
+            {leadingIcon}
+          </span>
+        ) : null}
         <input
           ref={inputRef}
           id={inputId}
@@ -231,36 +245,51 @@ export function Combobox(props: ComboboxProps) {
             <p className="px-3 py-2 text-xs text-[var(--bm-text-muted)]">{emptyMessage}</p>
           ) : (
             filtered.map((opt, index) => {
-              const selected = isSelected(opt.value);
+              const selected = isSelected(opt);
               const highlighted = index === activeIndex;
+              const prevSection = index > 0 ? filtered[index - 1]?.section : undefined;
+              const showSection = opt.section && opt.section !== prevSection;
               return (
-                <button
-                  key={opt.value}
-                  id={`${listboxId}-opt-${index}`}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  data-highlighted={highlighted ? "" : undefined}
-                  data-state={selected ? "checked" : "unchecked"}
-                  onMouseEnter={() => setActiveIndex(index)}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => handleSelect(opt.value)}
-                  className="bm-option w-full min-h-[44px] justify-between text-left cursor-pointer"
-                >
-                  <span className="flex min-w-0 items-center gap-2 truncate">
-                    {opt.icon}
-                    <span className="truncate">{opt.label}</span>
-                  </span>
-                  {selected ? <Check size={16} aria-hidden="true" /> : null}
-                </button>
+                <div key={opt.value}>
+                  {showSection ? (
+                    <div
+                      aria-hidden="true"
+                      className={
+                        "px-3 pt-2 pb-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--bm-text-muted)] " +
+                        (index > 0 ? "mt-1 border-t border-[var(--bm-border)]" : "")
+                      }
+                    >
+                      {opt.section}
+                    </div>
+                  ) : null}
+                  <button
+                    id={`${listboxId}-opt-${index}`}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    data-highlighted={highlighted ? "" : undefined}
+                    data-state={selected ? "checked" : "unchecked"}
+                    onMouseEnter={() => setActiveIndex(index)}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => handleSelect(opt)}
+                    className="bm-option w-full min-h-[44px] justify-between text-left cursor-pointer"
+                  >
+                    <span className="flex min-w-0 items-center gap-2 truncate">
+                      {opt.icon}
+                      <span className="truncate">{opt.label}</span>
+                    </span>
+                    {selected ? <Check size={16} aria-hidden="true" /> : null}
+                  </button>
+                </div>
               );
             })
           )}
 
-          {props.mode === "multi" ? (
+          {footer}
+          {props.mode === "multi" || showDoneFooter ? (
             <div className="mt-1 flex items-center justify-between border-t border-[var(--bm-border)] px-3 py-1.5 text-xs">
               <span className="text-[var(--bm-text-muted)]">
-                {props.values.length} selected
+                {props.mode === "multi" ? `${props.values.length} selected` : ""}
               </span>
               <button
                 type="button"

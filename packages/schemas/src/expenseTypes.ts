@@ -30,13 +30,7 @@ export const expenseTagSchema = z
 export const scopeTypeSchema = z.enum(["group", "standalone", "personal"]);
 export type ScopeType = z.infer<typeof scopeTypeSchema>;
 
-export const splitMethodSchema = z.enum([
-  "equal",
-  "exact",
-  "percentage",
-  "shares",
-  "itemized",
-]);
+export const splitMethodSchema = z.enum(["equal", "exact", "percentage", "shares", "itemized"]);
 export type SplitMethod = z.infer<typeof splitMethodSchema>;
 
 export const expenseSplitMethodSchema = z.enum([
@@ -59,34 +53,41 @@ export const expenseExactShareInputSchema = z.object({
   personId: z.string().trim().min(1),
   shareMinor: z.number().int().min(0),
 });
-export type ExpenseExactShareInput = z.infer<
-  typeof expenseExactShareInputSchema
->;
+export type ExpenseExactShareInput = z.infer<typeof expenseExactShareInputSchema>;
 
 export const expensePercentageShareInputSchema = z.object({
   personId: z.string().trim().min(1),
   percent: z.number().min(0).max(100),
 });
-export type ExpensePercentageShareInput = z.infer<
-  typeof expensePercentageShareInputSchema
->;
+export type ExpensePercentageShareInput = z.infer<typeof expensePercentageShareInputSchema>;
 
 export const expenseWeightedShareInputSchema = z.object({
   personId: z.string().trim().min(1),
   weight: z.number().min(0),
 });
-export type ExpenseWeightedShareInput = z.infer<
-  typeof expenseWeightedShareInputSchema
->;
+export type ExpenseWeightedShareInput = z.infer<typeof expenseWeightedShareInputSchema>;
 
-export const expenseItemInputSchema = z.object({
-  description: z.string().trim().max(120).optional(),
-  amountMinor: z.number().int().min(0),
-  participantIds: z.array(z.string().trim().min(1)).min(1).max(50),
-});
+export const expenseItemInputSchema = z
+  .object({
+    quantity: z.number().int().min(1).max(999999).optional(),
+    description: z.string().trim().max(120).optional(),
+    amountMinor: z.number().int().min(0),
+    participantIds: z.array(z.string().trim().min(1)).min(1).max(50),
+  })
+  .refine(
+    (row) => row.amountMinor % (row.quantity ?? 1) === 0,
+    "Unit price must be a whole number of minor units.",
+  );
 export type ExpenseItemInputSchema = z.infer<typeof expenseItemInputSchema>;
 
+const percentageRate = z
+  .string()
+  .regex(/^\d{1,3}(?:\.\d{1,4})?%$/)
+  .optional();
 export const itemizedConfigInputSchema = z.object({
+  adjustmentRates: z
+    .object({ discount: percentageRate, tax: percentageRate, tip: percentageRate })
+    .optional(),
   items: z.array(expenseItemInputSchema).min(1).max(50),
   discountMinor: z.number().int().min(0).default(0),
   taxMinor: z.number().int().min(0).default(0),
@@ -107,9 +108,7 @@ export const expenseParticipantShareSchema = z.object({
   paidMinor: z.number().int().min(0),
   shareMinor: z.number().int().min(0),
 });
-export type ExpenseParticipantShare = z.infer<
-  typeof expenseParticipantShareSchema
->;
+export type ExpenseParticipantShare = z.infer<typeof expenseParticipantShareSchema>;
 
 export const pairAllocationSchema = z.object({
   pairKey: z.string().min(1),

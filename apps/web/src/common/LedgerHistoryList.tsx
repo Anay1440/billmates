@@ -2,9 +2,8 @@ import { ExpenseBalance } from "./BalanceText";
 import { formatMinorUnits } from "@billmates/core";
 import type { ExpenseRecord, SettlementRecord } from "@billmates/schemas";
 import { Banknote } from "lucide-react";
-import { DateBadge } from "../components/DateBadge";
 import { ExpenseIcon } from "./ExpenseIcon";
-import { myExpenseNetMinor, type LedgerMonthGroup } from "./ledgerEntries";
+import { myExpenseNetMinor, type LedgerDayGroup } from "./ledgerEntries";
 
 export function LedgerHistoryList({
   groups,
@@ -13,7 +12,7 @@ export function LedgerHistoryList({
   onSelectExpense,
   onSelectSettlement,
 }: {
-  groups: readonly LedgerMonthGroup[];
+  groups: readonly LedgerDayGroup[];
   isMePerson: (personId: string, uid: string | null) => boolean;
   shortName: (name: string) => string;
   onSelectExpense: (expense: ExpenseRecord) => void;
@@ -21,17 +20,28 @@ export function LedgerHistoryList({
 }) {
   return (
     <div className="mt-2">
-      {groups.map((monthGroup) => (
-        <div key={monthGroup.monthKey} style={{ contentVisibility: "auto", containIntrinsicSize: "auto " + (40 + monthGroup.entries.length * 66) + "px" }}>
+      {groups.map((dayGroup) => (
+        <div
+          key={dayGroup.dayKey}
+          style={{
+            contentVisibility: "auto",
+            containIntrinsicSize:
+              "auto " + (40 + dayGroup.entries.length * 66) + "px",
+          }}
+        >
           <div className="mt-5 mb-1 flex items-center gap-2.5">
             <span aria-hidden="true" className="h-px w-3 shrink-0 bg-[var(--bm-border)]" />
             <h3 className="shrink-0 text-xs font-semibold uppercase tracking-wide text-[var(--bm-text-muted)]">
-              {monthGroup.label}
+              {dayGroup.dayKey === "unknown" ? (
+                dayGroup.label
+              ) : (
+                <time dateTime={dayGroup.dayKey}>{dayGroup.label}</time>
+              )}
             </h3>
             <span aria-hidden="true" className="h-px flex-1 bg-[var(--bm-border)]" />
           </div>
           <ul className="divide-y divide-[var(--bm-border)]">
-            {monthGroup.entries.map((entry) => {
+            {dayGroup.entries.map((entry) => {
               if (entry.kind === "settlement") {
                 const s = entry.settlement;
                 const fromLabel = isMePerson(s.fromPersonId, null) ? "You" : shortName(s.fromName);
@@ -43,7 +53,6 @@ export function LedgerHistoryList({
                       onClick={() => onSelectSettlement(s)}
                       className="flex w-full items-center gap-2.5 px-1 py-3 text-left hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
                     >
-                      <DateBadge value={s.settlementDate} />
                       <span
                         aria-hidden="true"
                         className="grid size-9 shrink-0 place-items-center rounded-xl bg-[var(--bm-surface-subtle)] text-[var(--bm-positive)]"
@@ -91,7 +100,6 @@ export function LedgerHistoryList({
                     onClick={() => onSelectExpense(expense)}
                     className="flex w-full items-center gap-2.5 px-1 py-3 text-left hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
                   >
-                    <DateBadge value={expense.expenseDate} />
                     <ExpenseIcon description={expense.description} category={expense.category} />
                     <div className="min-w-0 flex-1 space-y-1 wrap-anywhere">
                       <div className="flex items-center justify-between gap-2">

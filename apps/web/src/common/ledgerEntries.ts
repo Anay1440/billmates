@@ -1,4 +1,4 @@
-import { format, isValid, parseISO } from "date-fns";
+import { format, isSameDay, isValid, parseISO, subDays } from "date-fns";
 import type { ExpenseRecord, SettlementRecord } from "@billmates/schemas";
 import { matchesExpense } from "../utils/expenseSearch";
 import { localExpenseTime } from "./expenseTime";
@@ -19,8 +19,8 @@ export type LedgerEntry =
       settlement: SettlementRecord;
     };
 
-export interface LedgerMonthGroup {
-  monthKey: string;
+export interface LedgerDayGroup {
+  dayKey: string;
   label: string;
   entries: LedgerEntry[];
 }
@@ -114,15 +114,20 @@ function parseTimestamp(value: string): number {
   return isValid(parsed) ? parsed.getTime() : 0;
 }
 
-function monthInfo(value: string): { key: string; label: string } {
+function dayInfo(value: string, now: Date): { key: string; label: string } {
   const parsed = parseISO(value);
   if (!isValid(parsed)) {
     return { key: "unknown", label: "Unknown date" };
   }
-  return {
-    key: format(parsed, "yyyy-MM"),
-    label: format(parsed, "MMMM yyyy"),
-  };
+  const key = format(parsed, "yyyy-MM-dd");
+  const showYear = parsed.getFullYear() !== now.getFullYear();
+  const formatted = format(parsed, showYear ? "EEE, d MMM yyyy" : "EEE, d MMM");
+  const label = isSameDay(parsed, now)
+    ? `Today · ${formatted}`
+    : isSameDay(parsed, subDays(now, 1))
+      ? `Yesterday · ${formatted}`
+      : formatted;
+  return { key, label };
 }
 
 export function buildLedgerGroups(
@@ -131,9 +136,10 @@ export function buildLedgerGroups(
   search: string,
   categoryOrFilters: string | Partial<LedgerFilters>,
   isSelf: (id: string) => boolean,
+  now = new Date(),
 ): {
   entries: LedgerEntry[];
-  groups: LedgerMonthGroup[];
+  groups: LedgerDayGroup[];
   totalCount: number;
   hiddenDeletedCount: number;
 } {
@@ -202,13 +208,13 @@ export function buildLedgerGroups(
     return time(b.createdAt) - time(a.createdAt);
   });
 
-  const groups: LedgerMonthGroup[] = [];
-  const byKey = new Map<string, LedgerMonthGroup>();
+  const groups: LedgerDayGroup[] = [];
+  const byKey = new Map<string, LedgerDayGroup>();
   for (const entry of entries) {
-    const { key, label } = monthInfo(entry.date);
+    const { key, label } = dayInfo(entry.date, now);
     let group = byKey.get(key);
     if (!group) {
-      group = { monthKey: key, label, entries: [] };
+      group = { dayKey: key, label, entries: [] };
       byKey.set(key, group);
       groups.push(group);
     }

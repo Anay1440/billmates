@@ -61,7 +61,7 @@ export function MemberComboboxList({
       id={listboxId}
       role="listbox"
       aria-label={label}
-      className="bm-popup absolute left-0 right-0 z-50 mt-1.5 max-h-72 overflow-y-auto p-1"
+      className="bm-popup absolute left-0 right-0 z-50 mt-1.5 max-h-72 overflow-y-auto overscroll-contain p-1"
     >
       {userOptions.map((option) => {
         const index = options.indexOf(option);

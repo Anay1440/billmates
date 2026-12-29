@@ -1136,6 +1136,13 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
     };
     await checkBalances("INR", 0);
     await checkBalances("USD", 1000);
+    expect((await ref.get()).data()).toMatchObject({
+      splitDetails: { participantIds: [priya.uid] },
+      participants: expect.arrayContaining([
+        expect.objectContaining({ personId: anay.uid, paidMinor: 1000, shareMinor: 0 }),
+        expect.objectContaining({ personId: priya.uid, paidMinor: 0, shareMinor: 1000 }),
+      ]),
+    });
     for (const replayed of [false, true]) {
       expect(await callFunction("undoOperation", anay.idToken, {
         operationId: edit.result.operationId, retryKey: "restore-" + runId,
@@ -1146,6 +1153,23 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
     expect((await ref.get()).data()).toMatchObject({
       version: 3, expenseDate: before.expenseDate, currency: "INR",
       splitDetails: before.splitDetails, pairAllocations: before.pairAllocations,
+    });
+    const bill = (tax: string) => ({
+      scopeType: "group", groupId, description: "Two coffees", amountMinor: 660,
+      currency: "INR", splitMethod: "itemized",
+      itemized: {
+        items: [{ description: "Coffee", quantity: 2, amountMinor: 600, participantIds: [anay.uid, priya.uid] }],
+        taxMinor: 60, adjustmentRates: { tax },
+      },
+      retryKey: "rates-" + runId,
+    });
+    expect(await callFunction("createExpense", anay.idToken, bill("20%"))).toMatchObject({
+      ok: false, code: "INVALID_ARGUMENT",
+    });
+    expect(await callFunction("createExpense", anay.idToken, bill("10%"))).toMatchObject({
+      ok: true, result: { expense: { splitDetails: {
+        items: [{ quantity: 2, amountMinor: 600 }], adjustmentRates: { tax: "10%" },
+      } } },
     });
   }, 30000);
 

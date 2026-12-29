@@ -96,41 +96,57 @@ const baseSettlement = (
 const isSelf = (id: string) => id === "me";
 
 describe("ledgerEntries", () => {
-  it("merges expenses and settlements sorted newest-first and grouped by month and year", () => {
-    const novExpense = baseExpense({
-      expenseId: "exp-nov",
-      description: "Hotel",
-      expenseDate: "2026-11-28T12:00:00.000Z",
+  it("merges expenses and settlements sorted newest-first and grouped by day", () => {
+    const now = new Date("2026-12-16T12:00:00");
+    const lastYearExpense = baseExpense({
+      expenseId: "exp-prev-year",
+      description: "Flight",
+      expenseDate: "2025-11-28T12:00:00",
     });
-    const decExpense = baseExpense({
-      expenseId: "exp-dec",
+    const earlierSameDay = baseExpense({
+      expenseId: "exp-dec-15",
       description: "Dinner",
-      expenseDate: "2026-12-10T19:30:00.000Z",
+      expenseDate: "2026-12-15T09:00:00",
     });
-    const decSettlement = baseSettlement({
-      settlementId: "set-dec",
-      settlementDate: "2026-12-15T10:00:00.000Z",
+    const laterSameDaySettlement = baseSettlement({
+      settlementId: "set-dec-15",
+      settlementDate: "2026-12-15T10:00:00",
+    });
+    const todayExpense = baseExpense({
+      expenseId: "exp-today",
+      description: "Coffee",
+      expenseDate: "2026-12-16T08:30:00",
     });
 
     const result = buildLedgerGroups(
-      [novExpense, decExpense],
-      [decSettlement],
+      [lastYearExpense, earlierSameDay, todayExpense],
+      [laterSameDaySettlement],
       "",
       "",
       isSelf,
+      now,
     );
 
-    expect(result.totalCount).toBe(3);
+    expect(result.totalCount).toBe(4);
+    expect(result.groups.map((g) => g.dayKey)).toEqual([
+      "2026-12-16",
+      "2026-12-15",
+      "2025-11-28",
+    ]);
     expect(result.groups.map((g) => g.label)).toEqual([
-      "December 2026",
-      "November 2026",
+      "Today · Wed, 16 Dec",
+      "Yesterday · Tue, 15 Dec",
+      "Fri, 28 Nov 2025",
     ]);
     expect(result.groups[0]!.entries.map((e) => e.key)).toEqual([
-      "settlement:set-dec",
-      "expense:exp-dec",
+      "expense:exp-today",
     ]);
     expect(result.groups[1]!.entries.map((e) => e.key)).toEqual([
-      "expense:exp-nov",
+      "settlement:set-dec-15",
+      "expense:exp-dec-15",
+    ]);
+    expect(result.groups[2]!.entries.map((e) => e.key)).toEqual([
+      "expense:exp-prev-year",
     ]);
   });
 

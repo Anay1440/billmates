@@ -1,5 +1,7 @@
 import {
   formatMinorUnits,
+  splitEqually,
+  allocateProportionally,
   parseDecimalToMinorUnits,
   parseNonNegativeDecimalToMinorUnits,
   type CurrencyCode,
@@ -123,4 +125,58 @@ export function getPercentageSplitRemainder({
     inputValue,
     displayValue: `${inputValue}%`,
   };
+}
+
+// Blank rows receive the remainder. A typed zero explicitly opts out.
+export function distributeSplit(
+  ids: string[],
+  values: Record<string, string>,
+  totalMinor: number | null,
+  currency: CurrencyCode,
+  percent: boolean,
+) {
+  let remaining = percent ? PERCENT_TOTAL : totalMinor;
+  if (remaining === null) return null;
+  const empty: string[] = [];
+  for (const id of ids) {
+    const raw = values[id]?.trim();
+    if (!raw) {
+      empty.push(id);
+      continue;
+    }
+    const units = percent ? parsePercentScaled(raw) : parseNonNegativeDecimalToMinorUnits(raw, currency);
+    if (units === null) return null;
+    remaining -= units;
+  }
+  if (remaining <= 0 || !empty.length) return null;
+  const parts = splitEqually(remaining, empty.length);
+  return Object.fromEntries(
+    empty.map((id, i) => [
+      id,
+      percent ? formatPercentScaled(parts[i]!) : formatMinorInput(parts[i]!, currency),
+    ]),
+  );
+}
+
+export function partialPercentageShares(
+  ids: string[],
+  values: Record<string, string>,
+  totalMinor: number | null,
+) {
+  if (!totalMinor) return [];
+  const entries = [];
+  let left = PERCENT_TOTAL;
+  for (const personId of ids) {
+    const units = parsePercentScaled(values[personId]?.trim() || "0");
+    if (units === null || units > left) return [];
+    left -= units;
+    if (units) entries.push({ personId, percent: units / PERCENT_SCALE });
+  }
+  // Assign the unallocated portion to a temporary row for the same rounding as the ledger.
+  if (!left) return [];
+  const parts = allocateProportionally(totalMinor, [
+    ...entries.map((row) => row.percent),
+    left / PERCENT_SCALE,
+  ]);
+  return entries.map(({ personId }, index) => ({ personId, shareMinor: parts[index]! }));
 }
