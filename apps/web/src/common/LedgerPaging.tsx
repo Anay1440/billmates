@@ -2,6 +2,7 @@ import { Spinner } from "./ActionButton";
 import { formatLoadedRange, type DateWindow } from "./dateWindow";
 
 export interface LedgerPagingProps {
+  reopen?: () => void;
   period: DateWindow | null;
   loading: boolean;
   loadingMore: boolean;
@@ -35,6 +36,12 @@ export function LedgerPaging({ history }: { history: LedgerPagingProps }) {
     offlineFilterGap = false,
     loadMore,
   } = history;
+  if (history.reopen) return (
+    <p role="status" className="my-3 text-sm">
+      Saved history was cleared on this device.{" "}
+      <button className="bm-back underline" onClick={history.reopen}>Reload history</button>
+    </p>
+  );
   if (loading || !period) return null;
   const rangeLabel = formatLoadedRange(period);
   const showError = loadError;

@@ -29,6 +29,7 @@ import {
   replaceInWindowState,
 } from "../common/liveWindowSync";
 import { getServices } from "../firebase";
+import { useCacheGeneration } from "../common/useCacheGeneration";
 import { useOffline } from "../offline/OfflineContext";
 import { loadUserSnapshot } from "../offline/db";
 import { activityKey, type ActivityRecord } from "./activityPages";
@@ -58,6 +59,7 @@ const cursorOf = (doc?: QueryDocumentSnapshot | null) =>
 
 export function useActivityHistory(uid: string) {
   const { recordSnapshot, isOnline } = useOffline();
+  const { generation, reopen } = useCacheGeneration(uid, "activity");
   const [attempt, retry] = useState(0);
   const [view, setView] = useState<{
     expenses: ExpenseRecord[];
@@ -87,7 +89,12 @@ export function useActivityHistory(uid: string) {
   } | null>(null);
 
   useEffect(() => {
-    const cached = getCachedHistory<ActivityRecord>(uid, "activity");
+    if (generation === undefined) {
+      setView(v => ({ ...v, expenses: [], settlements: [], imports: [], period: null, loading: !reopen }));
+      return;
+    }
+    const sessionKey = "activity:" + generation;
+    const cached = getCachedHistory<ActivityRecord>(uid, sessionKey);
     let closed = false;
     let busy = false;
     let failed = false;
@@ -129,7 +136,7 @@ export function useActivityHistory(uid: string) {
           older: [...s.older],
         };
       }
-      setCachedHistory(uid, "activity", {
+      setCachedHistory(uid, sessionKey, {
         anchor,
         periods,
         streams: streamMap,
@@ -159,7 +166,7 @@ export function useActivityHistory(uid: string) {
         periods,
         historyAt,
       };
-      void recordSnapshot(state.key, payload);
+      void recordSnapshot(state.key, payload, generation);
     }
 
     function publish() {
@@ -336,10 +343,10 @@ export function useActivityHistory(uid: string) {
       actions.current = null;
       unsubscribes.forEach((stop) => stop());
     };
-  }, [uid, recordSnapshot, attempt]);
+  }, [uid, recordSnapshot, attempt, generation]);
 
   return {
-    ...view,
+    ...view, reopen,
     loading: view.loading && isOnline,
     canLoadMore: true,
     loadMore: () => actions.current?.load(),

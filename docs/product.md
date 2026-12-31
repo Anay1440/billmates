@@ -54,6 +54,7 @@
 | Recurring expenses | Let users mark an expense as recurring while adding it. Automatically create future occurrences on schedule. |
 | Discussion | Give each expense its own comment thread. |
 | Finding friends | Support email, unique usernames, shareable invitation links and QR codes encoding those links. A registered friendship requires a request and acceptance by the other person. |
+| Manage storage | Under Settings → This device, estimate local usage and clear confirmed history per ledger, in bulk or separately for Activity. Preserve balances, preferences, drafts and uploads. |
 | Offline use | Show cached balances and expenses, allow expense creation offline and sync automatically when connected. |
 | Data portability | Import and export BillMates CSV and JSON. Shared groups also support Splitwise CSV import and export. Preserve ambiguous splits as labeled imported net entries when the balances are known. |
 
@@ -179,6 +180,7 @@ Open a group and verify Obligations appears first. Switch to Balances. Only one 
 
 ### Offline, collaboration and account deletion acceptance tests
 
+- **Manage storage** — Load several periods and a filtered date in a group, personal and friend ledger. Verify largest-first estimates, including archived ledgers. With an offline draft and receipt pending, cancel cleanup, then clear entries older than two weeks. Keep today and the preceding 13 local days. Check an open second tab cannot restore cleared entries. Reload offline, reconnect, load older and verify the draft syncs once. Try the 30, 90 and 180 day options and clear all for a subset. Check unselected ledgers, other accounts and balances remain unchanged. Clear Activity independently. Repeat with keyboard navigation and light and dark palettes.
 - **Cached startup** — Reopen Home with a slow Firebase account lookup while the browser reports online. Verify the saved balance and expandable group row appear with Offline and “Refreshing saved data…”. Open the group with the keyboard, save an expense as Pending sync and start another. Resume the lookup. Offline and the refresh message should disappear together once Firestore confirms the profile. Verify the editor keeps its text, the draft syncs once and Groups shows a group added from another session without reloading. Repeat after sign-out and confirm no saved Home appears.
 
 - **App updates** — Verify the running version under This device. Deploy a second build with two tabs open. Check for updates and dismiss the Home banner with Later. Verify it stays dismissed on reload and This device still offers Update now. With a queued offline expense, update once and verify the new build, one reload, the retained draft and an uninterrupted editor in the other tab. Verify first installation shows no update prompt.

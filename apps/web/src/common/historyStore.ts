@@ -1,6 +1,7 @@
 import { cachedHistorySchema, expenseSchema, settlementSchema } from "@billmates/schemas";
 import { uncovered } from "./historyCoverage";
-import { offlineDb as db, type StoredHistory, type StoredEntry } from "../offline/db";
+import { accountFor, newUsage } from "./storageUsage";
+import { cacheGeneration, offlineDb as db, type StoredHistory, type StoredEntry } from "../offline/db";
 
 type Coverage = Pick<StoredHistory, "range" | "previous" | "extra" | "token" | "cursor">;
 export class HistoryConflict extends Error {
@@ -21,10 +22,9 @@ export const rowKey = (row: Row) => "expenseId" in row
   ? "expenses/" + row.expenseId : "settlements/" + row.settlementId;
 export const rowDate = (row: Row) => "expenseDate" in row ? row.expenseDate : row.settlementDate;
 
-export function historyStore(uid: string, target: string) {
+export function historyStore(uid: string, target: string, generation: string) {
   const key = JSON.stringify([uid, target]);
   const entryKey = (id: string) => JSON.stringify([key, id]);
-  let epoch: string | undefined;
   let revision: string | undefined;
   let previous = new Map<string, Row>();
   let queue = Promise.resolve();
@@ -33,7 +33,7 @@ export function historyStore(uid: string, target: string) {
 
   return {
     read: (matches: (row: Row) => boolean) => db.transaction("r", db.historyEpochs, db.histories, db.entries, async () => {
-      epoch = (await db.historyEpochs.get(uid))?.epoch;
+      if (await cacheGeneration(uid, key) !== generation) throw new Error("Cache cleared");
       const meta = await db.histories.get(key);
       if (!meta || meta.uid !== uid) return;
       const records = await entries().toArray();
@@ -70,16 +70,28 @@ export function historyStore(uid: string, target: string) {
         }
         const token = crypto.randomUUID();
         await db.transaction("rw", db.historyEpochs, db.histories, db.entries, async () => {
-          if ((await db.historyEpochs.get(uid))?.epoch !== epoch) throw new Error("Session cleared");
+          if (await cacheGeneration(uid, key) !== generation) throw new Error("Session cleared");
           const winner = await db.histories.get(key);
           if (winner?.revision !== revision) {
             if (winner) throw new HistoryConflict(winner);
             throw new Error("Cache was cleared");
           }
+          let usage = newUsage();
+          if (winner?.usage?.zone === usage.zone && winner.rowCount === previous.size) {
+            usage = winner.usage;
+            for (const id of removed) accountFor(usage, previous.get(id)!, -1);
+            for (const entry of changed) {
+              const old = previous.get(entry.key);
+              if (old) accountFor(usage, old, -1);
+              accountFor(usage, entry.row, 1);
+            }
+          } else {
+            for (const row of rows) accountFor(usage, row, 1);
+          }
           if (!winner) await entries().delete();
           if (removed.length) await db.entries.bulkDelete(removed);
           if (changed.length) await db.entries.bulkPut(changed);
-          await db.histories.put({ ...meta, rowCount: next.size, key, uid, revision: token });
+          await db.histories.put({ ...meta, usage, rowCount: next.size, key, uid, revision: token });
         });
         previous = next;
         revision = token;

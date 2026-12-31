@@ -97,7 +97,7 @@ export function ActivityPage() {
       />
 
       {undoError && <p role="alert">{undoError}</p>}
-      {!loading && !model.loadError && timeline.length === 0 ? (
+      {!model.reopen && !loading && !model.loadError && timeline.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-[var(--bm-border)] bg-[var(--bm-surface)] p-8 text-center">
           <Activity size={28} className="mx-auto text-[var(--bm-text-muted)]" aria-hidden="true" />
           <h2 className="mt-3 text-base font-bold">

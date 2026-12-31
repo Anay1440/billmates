@@ -1,4 +1,5 @@
-import { Bell, CheckCircle2, Download } from "lucide-react";
+import { Link } from "react-router";
+import { Bell, HardDrive, ChevronRight, CheckCircle2, Download } from "lucide-react";
 import { Spinner } from "../common/ActionButton";
 import { InstallStepsList } from "../components/InstallGuide";
 import { VersionSettings } from "../pwa/UpdateControls";
@@ -19,6 +20,16 @@ export function DeviceSettings({ model }: { model: SettingsPageModel }) {
   } = model;
   return (
     <>
+      <div className="bm-directory">
+        <Link to="?section=device&storage=1">
+          <span className="bm-icon"><HardDrive size={20} /></span>
+          <span className="flex-1">
+            <strong className="block">Manage storage</strong>
+            <span className="text-xs text-[var(--bm-text-muted)]">Review offline usage and clear saved history</span>
+          </span>
+          <ChevronRight size={18} />
+        </Link>
+      </div>
       <section
         aria-labelledby="settings-notifications-heading"
         className="rounded-2xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-5 sm:p-6 space-y-3"

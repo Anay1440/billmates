@@ -1,3 +1,4 @@
+import { verifyStorage } from "./common/manageStorage";
 import { checkOlderHistory, savedExpense, seedOldHistory } from "./common/ledgerHistory";
 import { expect, test } from "@playwright/test";
 import { checkAmount } from "./common/checkAmount";
@@ -179,6 +180,7 @@ test("Home opens the accepted friend's standalone ledger", async ({ page, browse
   await expect(page).toHaveURL(ledger);
   await checkOlderHistory(page);
   await expect(page.getByText("Coffee", { exact: true })).toBeVisible();
+  await verifyStorage(page);
 });
 
 test("Home opens the guest directory for an unclaimed guest", async ({ page }) => {

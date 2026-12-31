@@ -1,5 +1,6 @@
 import { ArrowLeft, ChevronRight, Download, FileSpreadsheet } from "lucide-react";
-import { Link } from "react-router";
+import { ManageStorage } from "./ManageStorage";
+import { Link, useSearchParams } from "react-router";
 import { ActionIcon } from "../common/ActionButton";
 import { AppearanceControls } from "../components/AppearanceControls";
 import { ConfirmDialog } from "../common/ConfirmDialog";
@@ -12,6 +13,9 @@ import { useSettingsPageModel } from "./useSettingsPageModel";
 
 export function SettingsPage() {
   const model = useSettingsPageModel();
+  const [params] = useSearchParams();
+  if (model.section === "device" && params.has("storage"))
+    return <ManageStorage key={model.account.uid} />;
   const {
     section,
     navigate,

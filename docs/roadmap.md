@@ -62,6 +62,8 @@ Friends now filters authorized pair balances by the viewer’s account and claim
 
 Group and friend ledgers page through shared two-month ranges with a 25-record limit per query. Verify the transaction-date indexes are ready before the web rollout.
 
+Manual device storage management includes estimates, per-ledger and bulk clearing, and independent Activity cleanup. Automatic retention and per-ledger retention preferences remain deferred.
+
 Group, personal and friend ledgers now persist loaded history in Dexie and reconcile through a transactional change log. Verify cold installation, long offline gaps and reconnect on physical devices before release.
 
 Home expands existing viewer balances into ledger links. Groups and Activity own their respective lists. Activity uses three bounded live queries with cursor pagination and cached older pages. Expense and repayment push links open the corresponding details. Include background notification taps in physical device testing.

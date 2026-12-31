@@ -67,6 +67,14 @@ Keep the recent window live. On open, reconnect or foreground, wait for the curr
 
 Repayment edits and deletes require the version seen by the editor. A legacy repayment with no version starts at 1. Reject stale commands and undo of a subsequently edited repayment. Retry keys still return the original result.
 
+## Manage storage
+
+Settings → This device → Manage storage shows the browser’s estimated site usage when available. The account breakdown estimates serialized local payloads and draft file bytes. These figures exclude index overhead and can differ from physical disk usage. Saved copies in Activity and separate ledger scopes each use space. No server query is required for measurement or cleanup.
+
+Confirmed history metadata tracks bytes and expense and repayment counts by local day. Update counters in the same Dexie transaction as changed rows. Stream older caches once on first inspection or after a time zone change. Keep today and the preceding 13, 29, 89 or 179 local days using expense and repayment dates, or clear the selected history entirely. Preview and removal use the same cutoff. Activity has a separate all-or-nothing action.
+
+Check the selected account and preview again at commit. Atomically remove matching entries, clip normal, previous and filtered coverage, and request a fresh lookahead on reconnect. Retain the change checkpoint for remaining rows. Advance a per-scope generation so stale writes cannot recover removed windows. Other open views wait for explicit reload. Reopening online fetches recent data, with older rows available through filters and Load older. Leave drafts, uploads, unfinished forms, balances and the app shell intact.
+
 ## Activity history
 
 Activity listens for the newest 25 authorized web or MCP expenses, 25 repayments from those channels and 25 import summaries within the current two-week window (`createdAt`). Any stream hitting the page size automatically drains the rest of the window so the entire two-week period is shown. Earlier web imports can require a separate lookup in batches of up to 60. Filter the loaded rows locally.

@@ -1,5 +1,6 @@
 import type { ExpenseRecord, LedgerCursor, SettlementRecord } from "@billmates/schemas";
 import { useEffect, useRef, useState } from "react";
+import { useCacheGeneration } from "./useCacheGeneration";
 import { useOffline } from "../offline/OfflineContext";
 import { loadUserSnapshot } from "../offline/db";
 import { subtractWindow, twoWeekWindow, type DateWindow } from "./dateWindow";
@@ -13,10 +14,7 @@ import { coalesce, retryHistory, watchHistory } from "./historySignal";
 import { HistoryConflict, recoverCoverage, historyStore, rowDate, rowKey, type Row } from "./historyStore";
 import { historySource, inRange, mergeRecent, olderWindow } from "./historySource";
 
-export interface LedgerDateFilter {
-  dateFrom: string;
-  dateTo: string;
-}
+export interface LedgerDateFilter { dateFrom: string; dateTo: string }
 
 const empty = {
   expenses: [] as ExpenseRecord[], settlements: [] as SettlementRecord[],
@@ -32,9 +30,13 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
   const dateFrom = dateFilter?.dateFrom ?? "";
   const dateTo = dateFilter?.dateTo ?? "";
   const key = JSON.stringify([uid, targetKey]);
-  const [snapshot, setView] = useState({ ...empty, key });
-  const view = key === snapshot.key ? snapshot : empty;
+  const { generation, reopen } = useCacheGeneration(uid, key);
   const [attempt, retry] = useState(0);
+  // Paging actions belong to one hydration attempt. Never enable an old
+  // offline button while the reconnected store is still reading its cursor.
+  const viewKey = JSON.stringify([key, generation, isOnline, attempt]);
+  const [snapshot, setView] = useState({ ...empty, viewKey });
+  const view = viewKey === snapshot.viewKey ? snapshot : empty;
   const recovery = useRef<Recovery | null>(null);
   const filterRef = useRef({ dateFrom, dateTo });
   filterRef.current = { dateFrom, dateTo };
@@ -46,14 +48,15 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
 
   useEffect(() => {
     const ledger: LedgerTarget | null = JSON.parse(targetKey);
-    if (!ledger) {
-      setView({ ...empty, key });
+    if (!ledger || generation === undefined) {
+      recovery.current = null;
+      setView({ ...empty, viewKey });
       return;
     }
     let closed = false;
     let failed = false;
     const isClosed = () => closed || failed;
-    const store = historyStore(uid, targetKey);
+    const store = historyStore(uid, targetKey, generation);
     const source = historySource(uid, ledger, isClosed);
     const live = twoWeekWindow(new Date());
     const filter = createFilterFetchState<Row>();
@@ -87,7 +90,7 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
         (!filtered && previous.some(r => inRange(rowDate(row), r))));
       const entries = filtered ? dedupeRecords([...filter.rows, ...visible], rowKey) : visible;
       setView({
-        key, hasEarlierRanges: !filtered && !!previous.length, expenses: entries.filter(row => "expenseId" in row),
+        viewKey, hasEarlierRanges: !filtered && !!previous.length, expenses: entries.filter(row => "expenseId" in row),
         settlements: entries.filter(row => "settlementId" in row),
         loading: !failed && ((!hydrated && !ready && isOnline) || (filter.busy && !filter.loaded)),
         loadingMore: busy || filter.busy,
@@ -166,6 +169,7 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
       if (closed) return;
       if (saved) {
         ({ range, previous, extra, cursor, next, token } = saved.meta);
+        if (saved.meta.needsLookAhead) next = undefined;
         rows = saved.rows;
         hydrated = true;
       } else if (target.kind !== "friend") {
@@ -302,12 +306,12 @@ export function useLedgerHistory(uid: string, target: LedgerTarget | null, dateF
       actions.current = null;
       document.removeEventListener("visibilitychange", resume);
     };
-  }, [uid, targetKey, key, isOnline, syncNow, attempt]);
+  }, [uid, targetKey, key, isOnline, syncNow, attempt, generation, viewKey]);
 
   useEffect(() => { actions.current?.apply(); }, [dateFrom, dateTo]);
 
   return {
-    ...view,
+    ...view, reopen,
     loadMore: () => actions.current?.load(),
     replaceEntry: (row: Row) => actions.current?.replace(row),
   };

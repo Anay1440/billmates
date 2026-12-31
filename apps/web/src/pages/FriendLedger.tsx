@@ -232,7 +232,7 @@ export function FriendLedger({
           </div>
         ) : null}
 
-        {loading && ledger.groups.length === 0 ? (
+        {ledgerModel.reopen ? null : loading && ledger.groups.length === 0 ? (
           <p className="py-5 text-sm text-[var(--bm-text-muted)]">
             {ledgerModel.isDateFiltered && ledgerModel.period
               ? `Loading entries for ${formatLoadedRange(ledgerModel.period)}…`

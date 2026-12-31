@@ -48,6 +48,9 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await sheet.getByRole("button", { name: "Close add expense" }).click();
   await expect(sheet).toBeHidden();
   await waitForOverlayDismissal(page);
+  // Save a separate Activity snapshot before testing cleanup with a pending expense.
+  await page.goto("/app/activity");
+  await expect(page.getByRole("heading", { name: "No activity in this range" })).toBeVisible();
   // 2. Ensure service worker & Dexie snapshots are ready, then go offline and save an expense.
   await page.goto("/app/home");
   await expect(page.getByText("Overall balance")).toBeVisible();
@@ -86,6 +89,14 @@ test("Phase 5 offline queue, dropped-response retry deduplication, schedules, co
   await page.getByRole("button", { name: "Save expense" }).click();
 
   await expect(page.getByText(/Pending sync/i).first()).toBeVisible();
+  await expect(page.getByText("Offline Ferry", { exact: true })).toBeVisible();
+
+  await page.goto("/app/settings?section=device&storage=1");
+  await page.getByRole("button", { name: /Manage Activity/ }).click();
+  await page.getByRole("button", { name: /Clear approximately/ }).click();
+  await page.getByRole("button", { name: "Clear local history" }).click();
+  await expect(page.getByText(/Cleared approximately/)).toBeVisible();
+  await page.getByRole("link", { name: "View pending changes" }).click();
   await expect(page.getByText("Offline Ferry", { exact: true })).toBeVisible();
 
   // Simulate closing the browser after a worker claimed the draft.

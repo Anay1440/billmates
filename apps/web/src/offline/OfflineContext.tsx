@@ -51,7 +51,7 @@ interface OfflineContextValue {
   readonly syncing: boolean;
   readonly storageWarning: string | null;
   readonly refreshDrafts: () => Promise<void>;
-  readonly recordSnapshot: (key: string, data: unknown) => Promise<void>;
+  readonly recordSnapshot: (key: string, data: unknown, generation?: string) => Promise<void>;
   readonly queueOfflineExpense: (input: QueueOfflineExpenseInput) => Promise<PendingExpenseDraft>;
   readonly retryNeedsReviewDraft: (localId: string) => Promise<void>;
   readonly discardDraft: (localId: string) => Promise<void>;
@@ -177,10 +177,10 @@ export function OfflineProvider({ children }: { children: ReactNode }) {
   }, [currentUid, isOnline, pendingDrafts, syncNow]);
 
   const recordSnapshot = useCallback(
-    async (key: string, data: unknown) => {
+    async (key: string, data: unknown, generation?: string) => {
       if (!currentUid || getServices().auth.currentUser?.uid !== currentUid) return;
       try {
-        const ts = await saveUserSnapshot(currentUid, key, data);
+        const ts = await saveUserSnapshot(currentUid, key, data, generation);
         setLastSyncAt(ts);
       } catch (err) {
         if (err instanceof Error && err.name === "QuotaExceededError") {

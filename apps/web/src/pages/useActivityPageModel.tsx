@@ -157,6 +157,7 @@ export function useActivityPageModel() {
     loading: history.loading,
     loadingMore: history.loadingMore,
     loadError: history.loadError,
+    reopen: history.reopen,
     period: history.period,
     canLoadMore: history.canLoadMore,
     truncated: history.truncated,

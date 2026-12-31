@@ -183,7 +183,7 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
             </button>
           </div>
         )}
-        {model.loading && ledger.groups.length === 0 ? (
+        {model.reopen ? null : model.loading && ledger.groups.length === 0 ? (
           <p className="py-5 text-sm text-[var(--bm-text-muted)]">
             {model.isDateFiltered && model.period
               ? `Loading entries for ${formatLoadedRange(model.period)}…`

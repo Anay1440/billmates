@@ -47,6 +47,8 @@ export interface StoredHistory {
   revision: string;
   token?: string;
   rowCount?: number;
+  usage?: import("../common/storageUsage").Usage;
+  needsLookAhead?: boolean;
   range: import("../common/dateWindow").DateWindow;
   previous: import("../common/dateWindow").DateWindow[];
   extra: import("../common/dateWindow").DateWindow[];
@@ -63,7 +65,7 @@ export interface StoredEntry {
 
 class BillMatesOfflineDb extends Dexie {
   unfinished!: Table<{ key: string; uid: string; data: unknown }, string>;
-  historyEpochs!: Table<{ uid: string; epoch: string }, string>;
+  historyEpochs!: Table<{ uid: string; epoch: string; cleared?: Record<string, string> }, string>;
   histories!: Table<StoredHistory, string>;
   entries!: Table<StoredEntry, string>;
   snapshots!: Table<CachedSnapshotRecord, string>;
@@ -87,7 +89,13 @@ class BillMatesOfflineDb extends Dexie {
 
 export const offlineDb = new BillMatesOfflineDb();
 
-export async function saveUserSnapshot(uid: string, key: string, data: unknown): Promise<string> {
+export async function saveUserSnapshot(uid: string, key: string, data: unknown, generation?: string): Promise<string> {
+  if (generation !== undefined) {
+    return offlineDb.transaction("rw", offlineDb.historyEpochs, offlineDb.snapshots, async () => {
+      if (await cacheGeneration(uid, "activity") !== generation) throw new Error("Activity cleared");
+      return saveUserSnapshot(uid, key, data);
+    });
+  }
   const updatedAt = new Date().toISOString();
   await offlineDb.snapshots.put({
     id: `${uid}::${key}`,
@@ -97,6 +105,11 @@ export async function saveUserSnapshot(uid: string, key: string, data: unknown):
     updatedAt,
   });
   return updatedAt;
+}
+
+export async function cacheGeneration(uid: string, scope: string) {
+  const state = await offlineDb.historyEpochs.get(uid);
+  return state?.cleared?.[scope] ?? state?.epoch ?? "";
 }
 
 export async function loadUserSnapshot<T>(
