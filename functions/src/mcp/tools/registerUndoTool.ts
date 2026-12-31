@@ -27,7 +27,7 @@ export function registerUndoTool(ctx: McpToolContext) {
       }
 
       const opSnap = await db.collection("operations").doc(args.operationId).get();
-      if (!opSnap.exists) return errResult("Operation not found.");
+      if (!opSnap.exists || opSnap.get("status") === "expired") return errResult("Operation not found.");
       const opData = opSnap.data() as Record<string, unknown>;
       if (opData.actorUid !== grant.uid) {
         return errResult("You can only undo your own operations.");

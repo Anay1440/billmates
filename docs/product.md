@@ -15,7 +15,7 @@
 | --- | --- |
 | People | Registered users and guests can participate from day one. To claim a guest's history, sign in with a verified email matching the invitation. |
 | Balances | Maintain precomputed balances in the same transaction as each financial change. |
-| Expense deletion | Soft-delete an expense, reverse its financial impact once and preserve its revision history. |
+| Expense deletion | Soft-delete an expense, reverse its financial impact once and retain its revision history for 90 days unless the whole group is purged. |
 | Group history | Current members can view the complete group history, including entries from before they joined. |
 | Archiving | Archived groups are read-only until unarchived. Keep balances and history visible. Freeze repayments, edits, comments, membership changes and scheduled activity as well as new expenses. |
 | Group permissions | All current members have equal permissions to manage membership, invitations and settings. There are no admins or creator privileges. |
@@ -69,7 +69,7 @@
 | Activity | Attribute changes to both the user and originating app, for example “Added by Anay via ChatGPT”. |
 | Rate limits | Configure short-term limits per user and per MCP connection. Allow unlimited daily expense creation while preventing bursts of 20 or more in under a minute. |
 | Names | Resolve a name automatically when exactly one person matches in the relevant group. Otherwise ask for clarification. |
-| Undo | Users can undo their own individual actions, including older ones, subject to subsequent changes. Editing another person's group expense does not grant permission to undo their actions. |
+| Undo | Users can undo their own individual actions while the operation receipt and target are retained, subject to subsequent changes. Cleanup removes the undo details after 91 days. Editing another person's group expense does not grant permission to undo their actions. |
 | Bulk entry | Process each item independently with its own outcome, receipt and undo. |
 | AI | Users bring their own assistant through MCP. BillMates has no built-in AI chat. |
 | Analytics cost constraint | Keep costs low. Drop analytics if they require expensive reads. The earlier request for dedicated MCP summaries is conditional on this constraint. |
@@ -139,8 +139,8 @@ Open a group and verify Obligations appears first. Switch to Balances. Only one 
 
 - **Guest removal** — Add a guest from Add friend, then select Guests in the Friends directory. Choose Remove beside the guest and confirm. Removing the last guest shows “No guests yet.” Shared expenses and balances stay intact.
 - **History** — A new Goa trip member sees the earlier lunch without acquiring a share. Priya’s standalone taxi remains private.
-- **Soft deletion** — Delete the ₹400 taxi before any repayment. Priya’s standalone debt falls by ₹200. A retry leaves the balance unchanged. The expense remains visible in history as deleted.
-- **Delete a group** — In Group settings, the only active member can choose Delete group alongside Archive. Count active guests. Hide deletion for Personal, archived groups and former members. Cancel without changes or confirm and return to Groups. Verify the group stays absent under All after reload. Reject a stale confirmation if another member joined. Preserve historical transactions, balances and former members’ access through departure.
+- **Soft deletion** — Delete the ₹400 taxi before any repayment. Priya’s standalone debt falls by ₹200. A retry leaves the balance unchanged. The expense remains visible as deleted for 90 days. After cleanup, verify it disappears from saved history. A concurrent restore must retain the expense and its receipts.
+- **Delete a group** — In Group settings, the only active member can choose Delete group alongside Archive. Count active guests. Hide deletion for Personal, archived groups and former members. Cancel without changes or confirm and return to Groups. Verify the group stays absent under All after reload. Reject a stale confirmation if another member joined. Keep former members’ access through departure until they choose Remove from list. After the last removal, verify the daily sweep deletes the group and its history. A retry must not affect another group.
 - **Archive** — Archive Goa trip with ₹300 outstanding. Keep that balance and the lunch history. Reject all group changes except unarchiving through the app, MCP, imports, offline replay and scheduled jobs. A ₹100 repayment fails while archived and succeeds after unarchiving, leaving ₹200 outstanding.
 - **CSV validation** — Try a file with a duplicate header, an extra cell or a broken quote. Show the error and create no job. Correct the file and preview again. Reject malformed BillMates JSON cells and repeated source IDs. Mark impossible dates and malformed amounts such as USD `12,50` as invalid or held. Preserve an expense named “Total Wine” and skip an undated “Total balance” summary.
 - **Group export formats** — Download BillMates JSON, BillMates CSV and Splitwise CSV from group settings. For Splitwise, verify separate participant columns even for duplicate names, positive payment sender amounts, and totals matching active records in each currency. Preview the file and skip the totals. Exclude undone entries. Reject requests from outsiders and account-wide Splitwise exports.

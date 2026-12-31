@@ -234,6 +234,8 @@ export const setPictureInputSchema = z.strictObject({
 export type SetPictureInput = z.infer<typeof setPictureInputSchema>;
 
 export const groupSummarySchema = z.object({
+  avatarStoragePath: z.string().nullable().optional(),
+  dismissedMemberUids: z.array(z.string()).optional(),
   avatarUrl: z.string().nullable().optional(),
   groupId: z.string().min(1),
   name: z.string().min(1),

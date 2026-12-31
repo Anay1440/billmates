@@ -48,6 +48,8 @@ export async function executeCreateAttachmentUpload(args: {
     if (existingAttSnap.exists) {
       const existing = expenseAttachmentSchema.parse(existingAttSnap.data());
       if (existing.status === "pending") {
+        // Refresh abandonment time without changing the session identity.
+        tx.update(attRef, { lastUploadSessionAt: nowIso });
         tx.set(tokenRef, {
           uid: args.actorUid,
           expenseId: expense.expenseId,

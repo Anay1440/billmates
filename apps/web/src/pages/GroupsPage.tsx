@@ -201,34 +201,41 @@ function GroupRoute(props: Parameters<typeof useGroupsPageModel>[0]) {
       <ConfirmDialog
         open={
           confirmState !== null &&
-          (confirmState.kind !== "delete" || confirmState.groupId === selectedGroup?.groupId)
+          ((confirmState.kind !== "delete" && confirmState.kind !== "dismiss") ||
+            confirmState.groupId === selectedGroup?.groupId)
         }
         title={
           confirmState?.kind === "delete"
             ? `Delete ${selectedGroup?.name}?`
-            : confirmState?.kind === "archive"
-              ? `Archive ${selectedGroup?.name}?`
-              : confirmState?.kind === "leave"
-                ? `Leave ${selectedGroup?.name}?`
-                : `Remove ${confirmState?.member.displayName} from ${selectedGroup?.name}?`
+            : confirmState?.kind === "dismiss"
+              ? `Remove ${selectedGroup?.name} from your list?`
+              : confirmState?.kind === "archive"
+                ? `Archive ${selectedGroup?.name}?`
+                : confirmState?.kind === "leave"
+                  ? `Leave ${selectedGroup?.name}?`
+                  : `Remove ${confirmState?.member.displayName} from ${selectedGroup?.name}?`
         }
         description={
           confirmState?.kind === "delete"
-            ? "This permanently removes the group from your list and deletes its recurring schedules. Past transactions and balances are preserved. You can’t undo this."
-            : confirmState?.kind === "archive"
-              ? "Archiving makes this group read-only. History and balances stay visible, while expenses, edits, repayments and membership changes are blocked until unarchived."
-              : confirmState?.kind === "leave"
-                ? "Your existing balances remain preserved. After leaving, you can still view history up to departure and repayments involving you."
-                : "Their existing balances stay preserved and they will no longer see future group expenses or edits."
+            ? "This permanently removes the group from your list and deletes its recurring schedules. Former members keep access until they remove the group. Once nobody remains, all group records and pictures are permanently deleted. You can’t undo this."
+            : confirmState?.kind === "dismiss"
+              ? "You will no longer see this group or its history in your Former groups list. If everyone removes the group, its records and picture are permanently deleted."
+              : confirmState?.kind === "archive"
+                ? "Archiving makes this group read-only. History and balances stay visible, while expenses, edits, repayments and membership changes are blocked until unarchived."
+                : confirmState?.kind === "leave"
+                  ? "Your existing balances remain preserved. After leaving, you can still view history up to departure and repayments involving you."
+                  : "Their existing balances stay preserved and they will no longer see future group expenses or edits."
         }
         confirmLabel={
           confirmState?.kind === "delete"
             ? "Delete group"
-            : confirmState?.kind === "archive"
-              ? "Archive group"
-              : confirmState?.kind === "leave"
-                ? "Leave group"
-                : "Remove member"
+            : confirmState?.kind === "dismiss"
+              ? "Remove from list"
+              : confirmState?.kind === "archive"
+                ? "Archive group"
+                : confirmState?.kind === "leave"
+                  ? "Leave group"
+                  : "Remove member"
         }
         busy={confirmBusy}
         error={confirmError}

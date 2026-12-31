@@ -63,7 +63,7 @@ export async function executeUndoOperation(args: {
       });
     }
 
-    if (!targetOpSnap.exists) {
+    if (!targetOpSnap.exists || targetOpSnap.get("status") === "expired") {
       throw new HttpsError("not-found", "Operation not found.");
     }
     const targetOp = targetOpSnap.data() as Record<string, unknown>;

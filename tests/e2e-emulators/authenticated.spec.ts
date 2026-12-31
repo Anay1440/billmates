@@ -1,3 +1,5 @@
+import { initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { doc, updateDoc } from "firebase/firestore";
 import { checkAmount } from "./common/checkAmount";
 import { connectAssistant } from "./common/mcp";
 import { test, expect, type Page } from "@playwright/test";
@@ -698,12 +700,52 @@ test("cancels and confirms deleting a solo group", async ({ page }, testInfo) =>
   await expect(dialog).toBeHidden();
   await waitForOverlayDismissal(page);
   await remove.click();
+  await expect(dialog).toContainText("all group records and pictures are permanently deleted");
   await dialog.getByRole("button", { name: "Delete group" }).click();
   await expect(page).toHaveURL(/\/app\/groups$/);
   await page.reload();
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(page.getByText("Personal", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Temporary trip")).toHaveCount(0);
+});
+
+test("a former member can cancel then confirm removing a group", async ({ page }, testInfo) => {
+  const user = "past_" + testInfo.project.name + "_" + Date.now().toString(36);
+  await registerAndOnboard(page, user + "@example.com", "Former Test", user);
+  await page.goto("/app/groups?create=1");
+  await page.getByLabel("Group name").fill("Finished trip");
+  const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/createGroup"));
+  await page.getByRole("button", { name: "Create group", exact: true }).click();
+  const { group } = (await (await created).json()).result;
+  await expect(page.getByRole("heading", { name: "Finished trip" })).toBeVisible();
+  const env = await initializeTestEnvironment({
+    projectId: "demo-billmates", firestore: { host: "127.0.0.1", port: 8080 },
+  });
+  try {
+    await env.withSecurityRulesDisabled(async (ctx) => {
+      const db = ctx.firestore();
+      await updateDoc(doc(db, "groups", group.groupId, "members", group.createdBy), {
+        status: "former", leftAt: new Date().toISOString(),
+      });
+      await updateDoc(doc(db, "groups", group.groupId), {
+        archived: true, activeMemberUids: [], memberCount: 0,
+      });
+    });
+  } finally {
+    await env.cleanup();
+  }
+  const remove = page.getByRole("button", { name: "Remove from list" });
+  await remove.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Remove Finished trip from your list?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await waitForOverlayDismissal(page);
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove from list" }).click();
+  await expect(page).toHaveURL(/\/app\/groups$/);
+  await page.reload();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(page.getByText("Personal", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Finished trip")).toHaveCount(0);
 });
 
 test("adds and removes the last guest from the Friends directory", async ({ page }, testInfo) => {

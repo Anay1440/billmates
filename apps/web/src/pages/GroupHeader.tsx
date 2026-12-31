@@ -105,6 +105,17 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
                 size={16}
                 onClick={() => navigate("/app/groups/" + groupId + "/settings")}
               />
+            ) : !isPersonalGroup ? (
+              <IconButton
+                label="Remove from list"
+                showLabelOnDesktop
+                icon={Trash2}
+                size={16}
+                onClick={() => {
+                  setConfirmError(null);
+                  setConfirmState({ kind: "dismiss", groupId: selectedGroup.groupId });
+                }}
+              />
             ) : null}
           </div>
         )}

@@ -62,6 +62,9 @@ pnpm exec firebase target:apply hosting primary "$PROJECT_ID" --project "$PROJEC
 pnpm release:validate
 pnpm build
 pnpm exec firebase deploy --only firestore,storage --project "$PROJECT_ID"
+# Optional for a new bucket. Merge existing lifecycle rules before updating an existing bucket.
+BUCKET=$(node -p 'JSON.parse(process.env.VITE_FIREBASE_CONFIG).storageBucket')
+gcloud storage buckets update "gs://$BUCKET" --lifecycle-file=storage.lifecycle.json
 ```
 
 5. Wait for composite indexes to finish building in Firestore. In the same shell deploy the backend and frontend. Keep the runtime variable set through the Functions predeploy rebuild.

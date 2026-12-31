@@ -6,6 +6,7 @@ import { db } from "../admin";
 import { assertAccountNotClosing, parseInput, requireVerifiedUser } from "../common/auth";
 import * as logger from "firebase-functions/logger";
 import { verifyLedgers } from "../scheduled/verifyLedgers";
+import { maybeRunDailyCleanup } from "../scheduled/cleanup";
 import { feedKey } from "../common/ledgerChanges";
 
 const DAY = 86400;
@@ -77,7 +78,8 @@ export async function pruneChanges(now = Timestamp.now()) {
   await batch.commit();
   return expired.size;
 }
-export const pruneLedgerChanges = onSchedule("every 60 minutes", async () => {
+export const pruneLedgerChanges = onSchedule({ schedule: "every 60 minutes", timeoutSeconds: 540 }, async () => {
   for (let i = 0; i < 10; i++) if (await pruneChanges() < 500) break;
   await verifyLedgers();
+  await maybeRunDailyCleanup();
 });

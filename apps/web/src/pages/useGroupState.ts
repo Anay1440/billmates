@@ -41,6 +41,7 @@ export function useGroupState({
     removeGroupMember,
     leaveGroup,
     deleteGroup,
+    dismissFormerGroup,
     archiveGroup,
     unarchiveGroup,
     createInvitation,
@@ -125,7 +126,12 @@ export function useGroupState({
   const [inspectedExpense, setInspectedExpense] = useState<ExpenseRecord | null>(null);
   const [inspectedSettlement, setInspectedSettlement] = useState<SettlementRecord | null>(null);
   const [confirmState, setConfirmState] = useState<
-    { kind: "delete"; groupId: string } | { kind: "archive" } | { kind: "leave" } | { kind: "remove"; member: GroupMember } | null
+    | { kind: "delete"; groupId: string }
+    | { kind: "dismiss"; groupId: string }
+    | { kind: "archive" }
+    | { kind: "leave" }
+    | { kind: "remove"; member: GroupMember }
+    | null
   >(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -148,6 +154,7 @@ export function useGroupState({
     removeGroupMember,
     leaveGroup,
     deleteGroup,
+    dismissFormerGroup,
     archiveGroup,
     unarchiveGroup,
     createInvitation,

@@ -1,0 +1,17 @@
+{
+  "rule": [
+    {
+      "action": { "type": "Delete" },
+      "condition": {
+        "age": 3,
+        "matchesPrefix": ["stagedReceipts/"]
+      }
+    },
+    {
+      "action": { "type": "AbortIncompleteMultipartUpload" },
+      "condition": {
+        "age": 1
+      }
+    }
+  ]
+}

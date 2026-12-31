@@ -162,7 +162,7 @@ export async function executeClaimInvitation(args: {
           `Group "${group.name}" is archived and cannot be updated until unarchived.`,
         );
       }
-      if (group.memberUids.includes(args.actorUid)) {
+      if (group.memberUids.includes(args.actorUid) || group.dismissedMemberUids?.includes(args.actorUid)) {
         throw new HttpsError("already-exists", `Your account is already a member of "${group.name}".`);
       }
       if (mSnap.exists) {

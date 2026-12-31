@@ -52,8 +52,9 @@ export const deleteGroup = onCall({ invoker: "public" }, async (request) => {
       db.collection("recurringExpenses").where("groupId", "==", groupId),
     );
     const now = new Date().toISOString();
-    // Keep revisions and former members' departure cutoffs. No active member
-    // remains who could restore the group or post another transaction.
+    const hasOtherMembers = group.memberUids.some((memberUid) => memberUid !== uid);
+    // Keep revisions and former members' departure cutoffs while any former
+    // member still keeps the group in their list. Once none remain, schedule purge.
     tx.update(ref, {
       deletedBy: uid,
       deletedAt: now,
@@ -62,6 +63,7 @@ export const deleteGroup = onCall({ invoker: "public" }, async (request) => {
       activeMemberUids: [],
       memberUids: FieldValue.arrayRemove(uid),
       memberCount: 0,
+      ...(hasOtherMembers ? {} : { purgeRequestedAt: now }),
     });
     tx.update(member.ref, { status: "former", leftAt: now });
     for (const schedule of schedules.docs) tx.delete(schedule.ref);

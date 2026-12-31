@@ -15,6 +15,7 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     removeGroupMember,
     leaveGroup,
     deleteGroup,
+    dismissFormerGroup,
     archiveGroup,
     unarchiveGroup,
     createInvitation,
@@ -201,6 +202,9 @@ export function useGroupActions(state: ReturnType<typeof useGroupSubscriptions>)
     try {
       if (confirmState.kind === "delete") {
         await deleteGroup({ groupId: confirmState.groupId });
+        navigate("/app/groups", { replace: true });
+      } else if (confirmState.kind === "dismiss") {
+        await dismissFormerGroup({ groupId: confirmState.groupId });
         navigate("/app/groups", { replace: true });
       } else if (confirmState.kind === "archive") {
         await archiveGroup({ groupId: selectedGroup.groupId });

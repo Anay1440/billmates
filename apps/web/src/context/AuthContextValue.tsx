@@ -100,6 +100,7 @@ export interface AuthContextValue {
   removeGroupMember: (input: RemoveGroupMemberInput) => Promise<{ group: GroupSummary; member: GroupMember }>;
   leaveGroup: (input: GroupActionInput) => Promise<{ group: GroupSummary; member: GroupMember }>;
   deleteGroup: (input: GroupActionInput) => Promise<GroupActionInput>;
+  dismissFormerGroup: (input: GroupActionInput) => Promise<{ groupId: string; purgeScheduled: boolean }>;
   archiveGroup: (input: GroupActionInput) => Promise<GroupSummary>;
   unarchiveGroup: (input: GroupActionInput) => Promise<GroupSummary>;
   createExpense: (input: CreateExpenseInput) => Promise<ExpenseCommandResult>;

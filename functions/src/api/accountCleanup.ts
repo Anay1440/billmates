@@ -1,6 +1,7 @@
 import { logLedgerChange } from "../common/ledgerChanges";
 import { canonicalPairKey, normalizeUsername } from "@billmates/core";
-import { FieldValue, Filter } from "firebase-admin/firestore";
+import { anonymizeGroupMemberships } from "./anonymizeGroupMemberships";
+import { FieldValue } from "firebase-admin/firestore";
 import { adminAuth, db } from "../admin";
 import {
   buildDeletedParticipantId,
@@ -174,43 +175,7 @@ export async function cleanupDeletedAccount(
   }
 
   // 4. Anonymize group membership records and pause affected recurring schedules.
-  const groupsSnap = await db.collection("groups").where(Filter.or(
-    Filter.where("memberUids", "array-contains", uid),
-    Filter.where("deletedBy", "==", uid),
-  )).get();
-  for (const gDoc of groupsSnap.docs) {
-    const memberRef = gDoc.ref.collection("members").doc(uid);
-    const memberSnap = await memberRef.get();
-    if (memberSnap.exists) {
-      const mData = memberSnap.data() as Record<string, unknown>;
-      await gDoc.ref
-        .collection("members")
-        .doc(anonId)
-        .set({
-          personId: anonId,
-          kind: "guest",
-          uid: null,
-          displayName: DELETED_DISPLAY_NAME,
-          username: null,
-          status: "former",
-          joinedAt: String(mData.joinedAt ?? nowIso),
-          leftAt: String(mData.leftAt ?? nowIso),
-          addedBy: mData.addedBy === uid ? anonId : String(mData.addedBy ?? anonId),
-        });
-      await memberRef.delete();
-    }
-    const allMembers = await gDoc.ref.collection("members").get();
-    const activeCount = allMembers.docs.filter((d) => d.data().status === "active").length;
-    await gDoc.ref.update({
-      memberUids: FieldValue.arrayRemove(uid),
-      activeMemberUids: FieldValue.arrayRemove(uid),
-      memberCount: gDoc.get("deletedAt") ? 0 : Math.max(1, activeCount),
-      ...(gDoc.get("deletedBy") === uid ? { deletedBy: anonId } : {}),
-      ...(gDoc.get("createdBy") === uid ? { createdBy: anonId } : {}),
-      updatedAt: nowIso,
-    });
-    anonymizedSharedRecords += 1;
-  }
+  anonymizedSharedRecords += await anonymizeGroupMemberships(uid, anonId, nowIso);
 
   const [schedAuthSnap, schedCreatorSnap] = await Promise.all([
     db.collection("recurringExpenses").where("authorizedUids", "array-contains", uid).get(),
