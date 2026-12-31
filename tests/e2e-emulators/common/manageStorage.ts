@@ -6,8 +6,22 @@ export async function verifyStorage(ledger: Page) {
   try {
     await settings.goto("/app/settings?section=device");
     await settings.getByRole("link", { name: /Manage storage/ }).click();
+    const appFiles = settings.getByRole("heading", { name: "Offline app files" }).locator("../..");
+    await expect(appFiles).toContainText(/\d+\.\d+ MB/);
+    const appSize = await appFiles.textContent();
     await settings.getByRole("button", { name: /Sam Test/ }).press("Enter");
-    await expect(settings.getByRole("radio", { name: /Older than 2 weeks/ })).toBeChecked();
+    const fortnight = settings.getByRole("radio", { name: /Older than 2 weeks/ });
+    await expect(fortnight).toBeChecked();
+    await expect(fortnight).toHaveClass(/bm-choice/);
+    // Radix moves focus asynchronously and selects while the arrow is down.
+    await fortnight.focus();
+    await settings.keyboard.down("ArrowDown");
+    const month = settings.getByRole("radio", { name: /Older than 30 days/ });
+    await expect(month).toBeChecked();
+    await settings.keyboard.up("ArrowDown");
+    await settings.keyboard.down("ArrowUp");
+    await expect(fortnight).toBeChecked();
+    await settings.keyboard.up("ArrowUp");
     const clear = settings.getByRole("button", { name: /Clear approximately/ });
     for (const { id } of THEME_LIST) for (const dark of [false, true]) {
       const styles = await settings.addStyleTag({
@@ -30,6 +44,7 @@ export async function verifyStorage(ledger: Page) {
     };
     await ledger.context().setOffline(true);
     await confirm();
+    await expect(appFiles).toHaveText(appSize!);
     await expect(settings.getByRole("button", { name: /Sam Test.*1 entry/ })).toBeVisible();
     await ledger.getByRole("button", { name: "Reload history" }).click();
     await expect(ledger.getByText("Coffee", { exact: true })).toBeVisible();
@@ -40,7 +55,9 @@ export async function verifyStorage(ledger: Page) {
     await settings.getByRole("button", { name: "Refresh storage" }).click();
     await settings.getByRole("button", { name: "Clear older history" }).click();
     await settings.getByRole("radio", { name: /All saved history/ }).check();
-    await settings.getByRole("checkbox", { name: "Select all" }).uncheck();
+    const all = settings.getByRole("checkbox", { name: "Select all" });
+    await expect(all).toHaveClass(/bm-choice/);
+    await all.press("Space");
     await expect(settings.getByRole("button", { name: "Nothing to clear" })).toBeDisabled();
     await settings.getByRole("checkbox", { name: /Sam Test/ }).check();
     await confirm();

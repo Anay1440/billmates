@@ -2,6 +2,7 @@ import { ArrowLeft, ChevronRight, HardDrive, RefreshCw } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { ConfirmDialog } from "../common/ConfirmDialog";
+import { Checkbox, Radio, RadioGroup } from "../common/Controls";
 import { useBackDismiss } from "../common/useBackDismiss";
 import { byteSize, choices, cutoff, formatSize, sumUsage } from "../common/storageUsage";
 import { useAppShell } from "../components/AppShell";
@@ -128,9 +129,17 @@ export function ManageStorage() {
     {report && !mode && <>
       <section className={card}>
         <div className="flex items-center gap-2"><HardDrive size={20} />
-          <strong className="text-2xl">{formatSize(report.site ?? total)}</strong>
+          <strong className="text-2xl">{formatSize(report.site ?? (total + (report.appFiles ?? 0)))}</strong>
         </div>
-        <p className={muted}>{report.site === undefined ? "Estimated saved account data" : "Estimated site storage on this device, including shared app files"}</p>
+        <p className={muted}>{report.site !== undefined ? "Estimated site storage on this device" :
+          report.appFiles === undefined ? "Estimated saved account data" : "Estimated app files and account data"}</p>
+        <div className={line + " mt-4 border-b border-[var(--bm-border)] pb-4"}>
+          <div>
+            <h2 className="font-semibold">Offline app files</h2>
+            <p className={muted}>PWA code, styles and icons shared across accounts</p>
+          </div>
+          <span className="shrink-0 tabular-nums">{report.appFiles === undefined ? "Unavailable" : formatSize(report.appFiles)}</span>
+        </div>
         <h2 className="mt-5 font-semibold">Your saved data · {formatSize(total)}</h2>
         <div aria-hidden className="my-3 flex h-2 overflow-hidden rounded-full bg-[var(--bm-border)]">
           {parts.map(([name, size, color]) => <span key={name} style={{ width: size / (total || 1) * 100 + "%", background: color }} />)}
@@ -140,7 +149,7 @@ export function ManageStorage() {
           <span className="shrink-0 tabular-nums">{formatSize(size)}</span>
         </div>)}
         {pending > 0 && <Link className="bm-back underline" to="/app/home">View pending changes</Link>}
-        <p className={muted + " mt-2"}>Sizes are estimates. Drafts, uploads and balances are always kept.</p>
+        <p className={muted + " mt-2"}>File and data sizes may differ from browser storage estimates. Cleanup keeps app files, drafts, uploads and balances.</p>
       </section>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">Ledgers</h2>
@@ -169,19 +178,23 @@ export function ManageStorage() {
       {activity ? <p className={card}>Clear all saved Activity on this device. Ledger history is kept.</p> :
         <fieldset className={card}>
           <legend className="px-1 font-semibold">Remove local entries</legend>
-          {choices.map(d => <label key={d} className={line + " min-h-11 cursor-pointer"}>
-            <input type="radio" name="age" checked={days === d} onChange={() => setDays(d)} />
-            <span className="flex-1">{label(d)}</span>
-            {formatSize(sumUsage(scopes.map(s => s.usage), cutoff(d, report.now)).bytes)}
-          </label>)}
+          <RadioGroup aria-label="History to clear" value={String(days)} onValueChange={value => setDays(Number(value))}>
+            {choices.map(d => <label key={d} className={line + " min-h-11 cursor-pointer"}>
+              <Radio value={String(d)} />
+              <span className="flex-1">{label(d)}</span>
+              {formatSize(sumUsage(scopes.map(s => s.usage), cutoff(d, report.now)).bytes)}
+            </label>)}
+          </RadioGroup>
         </fieldset>}
       {bulk && <fieldset className={card}>
         <legend className="px-1 font-semibold">Choose ledgers</legend>
-        <label className={line + " min-h-11 justify-start"}><input type="checkbox" checked={!excluded.length}
-          onChange={e => exclude(e.target.checked ? [] : ledgers.map(l => l.id))} />Select all</label>
-        {ledgers.map(l => <label className={line + " min-h-11"} key={l.id}>
-          <input type="checkbox" checked={!excluded.includes(l.id)}
-            onChange={e => exclude(e.target.checked ? excluded.filter(id => id !== l.id) : [...excluded, l.id])} />
+        <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm">
+          <Checkbox checked={!excluded.length} onCheckedChange={checked => exclude(checked ? [] : ledgers.map(l => l.id))} />
+          Select all
+        </label>
+        {ledgers.map(l => <label className={line + " min-h-11 cursor-pointer"} key={l.id}>
+          <Checkbox checked={!excluded.includes(l.id)}
+            onCheckedChange={checked => exclude(checked ? excluded.filter(id => id !== l.id) : [...excluded, l.id])} />
           <span className="min-w-0 flex-1 truncate">{l.name}</span>{formatSize(sumUsage(l.usages, before).bytes)}
         </label>)}
       </fieldset>}

@@ -3,6 +3,7 @@ import { accountFor, byteSize, newUsage, sumUsage, trimHistory, type Usage } fro
 import { rowDate } from "../common/historyStore";
 import type { LedgerTarget } from "../common/ledgerQuery";
 import { clearCachedHistory } from "../common/ledgerHistoryCache";
+import { measureAppFiles } from "./appStorage";
 
 export type SavedLedger = { key: string; target: LedgerTarget; usage: Usage };
 const activityKeys = ["activity_expenses", "activity_settlements", "activity_importActivity"];
@@ -46,8 +47,11 @@ export async function inspectStorage(uid: string) {
     else other += byteSize(snapshot.data);
   });
   await db.unfinished.where("uid").equals(uid).each(form => { other += byteSize(form.data); });
-  const site = await navigator.storage?.estimate?.().then(r => r.usage).catch(() => undefined);
-  return { ledgers, activity, other, site, now: new Date() };
+  const [site, appFiles] = await Promise.all([
+    navigator.storage?.estimate?.().then(r => r.usage).catch(() => undefined),
+    measureAppFiles(window, location.origin + "/"),
+  ]);
+  return { ledgers, activity, other, site, appFiles, now: new Date() };
 }
 
 export async function clearStorage(uid: string, selection:
