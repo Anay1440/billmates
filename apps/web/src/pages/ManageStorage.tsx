@@ -129,10 +129,9 @@ export function ManageStorage() {
     {report && !mode && <>
       <section className={card}>
         <div className="flex items-center gap-2"><HardDrive size={20} />
-          <strong className="text-2xl">{formatSize(report.site ?? (total + (report.appFiles ?? 0)))}</strong>
+          <strong className="text-2xl">{formatSize(total + (report.appFiles ?? 0))}</strong>
         </div>
-        <p className={muted}>{report.site !== undefined ? "Estimated site storage on this device" :
-          report.appFiles === undefined ? "Estimated saved account data" : "Estimated app files and account data"}</p>
+        <p className={muted}>{report.appFiles === undefined ? "Your saved data only" : "Offline app files and your saved data"}</p>
         <div className={line + " mt-4 border-b border-[var(--bm-border)] pb-4"}>
           <div>
             <h2 className="font-semibold">Offline app files</h2>
@@ -149,7 +148,11 @@ export function ManageStorage() {
           <span className="shrink-0 tabular-nums">{formatSize(size)}</span>
         </div>)}
         {pending > 0 && <Link className="bm-back underline" to="/app/home">View pending changes</Link>}
-        <p className={muted + " mt-2"}>File and data sizes may differ from browser storage estimates. Cleanup keeps app files, drafts, uploads and balances.</p>
+        <p className={muted + " mt-2"}>Sizes are rounded estimates. Cleanup keeps app files, drafts, uploads and balances.</p>
+        {report.site !== undefined && <details className={muted + " mt-4 border-t border-[var(--bm-border)] pt-3"}>
+          <summary className="cursor-pointer font-medium">Browser storage estimate</summary>
+          <p className="mt-2">Your browser estimates {formatSize(report.site)} for the whole site. This can include database indexes, other accounts and browser overhead. It overlaps with the figures above.</p>
+        </details>}
       </section>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="font-bold">Ledgers</h2>

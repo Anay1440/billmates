@@ -4,10 +4,27 @@ import { expect, type Page } from "@playwright/test";
 export async function verifyStorage(ledger: Page) {
   const settings = await ledger.context().newPage();
   try {
+    await settings.addInitScript(() => {
+      Object.defineProperty(Object.getPrototypeOf(navigator.storage), "estimate", {
+        configurable: true, value: async () => ({ usage: 50 * 1024 ** 2 }),
+      });
+    });
     await settings.goto("/app/settings?section=device");
     await settings.getByRole("link", { name: /Manage storage/ }).click();
     const appFiles = settings.getByRole("heading", { name: "Offline app files" }).locator("../..");
     await expect(appFiles).toContainText(/\d+\.\d+ MB/);
+    const overview = appFiles.locator("..");
+    await expect(overview.getByText("Offline app files and your saved data")).toBeVisible();
+    const displayedMB = (text: string) => {
+      const [, amount, unit] = text.match(/([\d.]+) (MB|KB|B)/)!;
+      return Number(amount) / (unit === "MB" ? 1 : unit === "KB" ? 1024 : 1024 ** 2);
+    };
+    const files = displayedMB(await appFiles.innerText());
+    const saved = displayedMB(await overview.getByRole("heading", { name: /Your saved data/ }).innerText());
+    // Each MB value is independently rounded to one decimal place.
+    expect(Math.abs(displayedMB(await overview.locator("strong").innerText()) - files - saved)).toBeLessThan(0.151);
+    await overview.getByText("Browser storage estimate").click();
+    await expect(overview.getByText(/Your browser estimates 50\.0 MB/)).toBeVisible();
     const appSize = await appFiles.textContent();
     await settings.getByRole("button", { name: /Sam Test/ }).press("Enter");
     const fortnight = settings.getByRole("radio", { name: /Older than 2 weeks/ });
