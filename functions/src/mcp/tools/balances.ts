@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { formatMinorUnits, simplifyBalances } from "@billmates/core";
 import {
   balanceRecordSchema,
@@ -26,12 +27,12 @@ export function registerBalanceTools(ctx: McpToolContext): void {
     {
       title: "Get balances",
       description:
-        "Return precomputed net balances, pair obligations, and simplified suggestions by currency.",
+        "Check who owes whom by ledger and currency. Positive netMinor means the person is owed money. Negative means they owe. A positive pair amountMinor means personHigh owes personLow, and a negative value reverses that direction. Group suggestions settle the same debts.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        scopeType: z.enum(["group", "standalone", "all"]).default("all"),
+        groupId: fields.groupId,
+        scopeType: z.enum(["group", "standalone", "all"]).default("all").describe("Filter by ledger type. Use groupId for one group."),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:read")) {
@@ -202,13 +203,13 @@ export function registerBalanceTools(ctx: McpToolContext): void {
     {
       title: "List recent expenses",
       description:
-        "Return a bounded page of recent expenses for an authorized group or across allowed scopes.",
+        "Find recent expenses by groupId or scope, newest created first. Use expenseId and version for edits. Check status for deleted entries. Limited to 50, without pagination.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        scopeType: z.enum(["group", "standalone", "personal", "all"]).default("all"),
-        limit: z.number().int().min(1).max(50).default(20),
+        groupId: fields.groupId,
+        scopeType: z.enum(["group", "standalone", "personal", "all"]).default("all").describe("Filter by ledger type. Use groupId for one group."),
+        limit: z.number().int().min(1).max(50).default(20).describe("Maximum records to request before access filtering."),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     listExpensesHandler,
   );
@@ -217,12 +218,13 @@ export function registerBalanceTools(ctx: McpToolContext): void {
     "list_recent",
     {
       title: "List recent activity",
-      description: "Return a bounded page of recent expenses and repayments across authorized scopes.",
+      description:
+        "Review recent expenses and repayments in separate lists, optionally for one group. The limit applies to each list. Check entry status before summarizing.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        limit: z.number().int().min(1).max(50).default(20),
+        groupId: fields.groupId,
+        limit: z.number().int().min(1).max(50).default(20).describe("Maximum records to request before access filtering."),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:read")) {
@@ -276,7 +278,7 @@ export function registerBalanceTools(ctx: McpToolContext): void {
         ...expenses.map(formatExpenseSummaryLine),
         ...settlements.map(
           (s) =>
-            `Repayment: ${s.fromName} paid ${s.toName} ${formatMinorUnits(s.amountMinor, s.currency)} (${s.groupName ?? "Standalone"})`,
+            `Repayment${s.status === "deleted" ? " [deleted]" : ""}: ${s.fromName} paid ${s.toName} ${formatMinorUnits(s.amountMinor, s.currency)} (${s.groupName ?? "Standalone"})`,
         ),
       ];
 

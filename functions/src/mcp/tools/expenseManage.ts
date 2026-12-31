@@ -1,11 +1,11 @@
+import * as fields from "../../common/mcpFields";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { formatMinorUnits } from "@billmates/core";
 import {
-  currencyCodeSchema,
+  editExpenseInputSchema,
   expenseRevisionSchema,
   expenseSchema,
-  splitMethodSchema,
 } from "@billmates/schemas";
 import { db } from "../../admin";
 import {
@@ -17,10 +17,12 @@ import {
   loadAuthorizedGroup,
   requestDestructiveApprovalResponse,
 } from "../../common/mcpHelpers";
-import { itemizedToolInput, resolveUpdateItemized } from "./resolveExpenseSplit";
+import { expenseDate, itemized as itemizedInput, splitHelp } from "./expenseInput";
+import { resolveUpdateItemized } from "./resolveExpenseSplit";
 
 import {
   errResult,
+  ledgerReceipt,
   type McpToolContext,
 } from "../../common/mcpTools";
 
@@ -33,37 +35,25 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
     {
       title: "Edit an expense",
       description:
-        "Edit an expense (requires expectedVersion). Supports equal, exact, percentage, weighted shares, and itemized bills. For expenses involving former group members, only descriptive fields (description, category, tags, expenseDate) may be changed.",
-      inputSchema: z.object({
-        expenseId: z.string().min(1),
-        expectedVersion: z.number().int().min(1),
-        description: z.string().min(1).max(160).optional(),
-        amountMinor: z.number().int().min(1).optional(),
-        currency: currencyCodeSchema.optional(),
-        splitMethod: splitMethodSchema.optional(),
-        payerId: z.string().optional(),
-        participantIds: z.array(z.string().min(1)).optional(),
-        exactShares: z
-          .array(
-            z.object({
-              personId: z.string(),
-              shareMinor: z.number().int().min(0),
-            }),
-          )
-          .optional(),
-        percentageShares: z
-          .array(z.object({ personId: z.string(), percent: z.number() }))
-          .optional(),
-        weightedShares: z
-          .array(z.object({ personId: z.string(), weight: z.number() }))
-          .optional(),
-        itemized: itemizedToolInput.optional(),
-        category: z.string().min(1).max(40).optional(),
-        tags: z.array(z.string().min(1).max(30)).max(10).optional(),
-        expenseDate: z.string().optional(),
-        retryKey: z.string().min(1).max(128).optional(),
+        "Edit an expense using its current version as expectedVersion. Send changed fields and the full affected split or payer breakdown. For former-member or imported net entries, only description, category, tags and expenseDate can change.",
+      inputSchema: editExpenseInputSchema.extend({
+        expenseId: fields.expenseId,
+        expectedVersion: fields.expectedVersion,
+        ...fields.expenseChanges,
+        payerId: editExpenseInputSchema.shape.payerId.describe("Person ID of the new sole payer."),
+        participantIds: editExpenseInputSchema.shape.participantIds.describe("Full list of people sharing an equal split."),
+        splitMethod: editExpenseInputSchema.shape.splitMethod.describe(splitHelp),
+        contributions: editExpenseInputSchema.shape.contributions.describe(
+          "For multiple payers provide every payment in minor units, summing to the new total.",
+        ),
+        exactShares: editExpenseInputSchema.shape.exactShares.describe("Shares in minor units summing to the total."),
+        percentageShares: editExpenseInputSchema.shape.percentageShares.describe("Percentages summing to 100."),
+        weightedShares: editExpenseInputSchema.shape.weightedShares.describe("Relative weights, e.g. 2 and 1."),
+        itemized: itemizedInput,
+        expenseDate,
+        retryKey: fields.retryKey,
       }),
-      annotations: { readOnlyHint: false, idempotentHint: true },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -107,7 +97,7 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
           source: mcpSource,
         });
         return {
-          content: [{ type: "text", text: result.receiptText }],
+          content: [{ type: "text", text: ledgerReceipt(result) }],
           structuredContent: result,
         };
       } catch (err) {
@@ -123,14 +113,14 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
     {
       title: "Delete an expense",
       description:
-        "Soft-delete an expense and reverse its balance impact (requires single-use BillMates approval).",
+        "Soft-delete an expense at its current version after BillMates approval. This reverses its balance effects and keeps revision history. Expenses involving former members cannot be deleted.",
       inputSchema: z.object({
-        expenseId: z.string().min(1),
-        expectedVersion: z.number().int().min(1),
-        approvalId: z.string().optional(),
-        retryKey: z.string().min(1).max(128).optional(),
+        expenseId: fields.expenseId,
+        expectedVersion: fields.expectedVersion,
+        approvalId: fields.approvalId,
+        retryKey: fields.retryKey,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -208,7 +198,7 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
           approvalId: args.approvalId,
         });
         return {
-          content: [{ type: "text", text: result.receiptText }],
+          content: [{ type: "text", text: ledgerReceipt(result) }],
           structuredContent: result,
         };
       } catch (err) {
@@ -224,12 +214,12 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
     {
       title: "Get expense revision history",
       description:
-        "Read up to 25 revisions. Continue with nextAfterVersion until null, even when a page has no visible entries.",
+        "Read the current expense and up to 25 revisions, oldest first. Pass nextAfterVersion as afterVersion until null, even after an empty page.",
       inputSchema: z.object({
-        expenseId: z.string().min(1),
-        afterVersion: z.number().int().nonnegative().optional(),
+        expenseId: fields.expenseId,
+        afterVersion: z.number().int().nonnegative().optional().describe("Use nextAfterVersion from the preceding page. Omit for the first page."),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:read")) {
@@ -287,12 +277,14 @@ export function registerExpenseManageTools(ctx: McpToolContext): void {
         content: [
           {
             type: "text",
-            text: revisions
-              .map(
+            text: [
+              `expenseId=${expense.expenseId} version=${expense.version} status=${expense.status}`,
+              ...revisions.map(
                 (r) =>
                   `v${r.version} (${r.action}) · ${r.summary} · ${formatMinorUnits(r.after.totalMinor, r.after.currency)}`,
-              )
-              .join("\n"),
+              ),
+              `nextAfterVersion=${nextAfterVersion}`,
+            ].join("\n"),
           },
         ],
         structuredContent: { expense, revisions, nextAfterVersion },

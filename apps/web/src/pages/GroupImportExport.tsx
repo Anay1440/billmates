@@ -135,36 +135,29 @@ export function GroupImportExport(props: Parameters<typeof useGroupMigrationModa
           </section>
           {/* Export section */}
           <section className="rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface)] p-4 space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h3 className="text-sm font-bold">Export group ledger</h3>
-                <p className="text-xs text-[var(--bm-text-muted)]">
-                  Preserves exact minor-unit amounts, split rules and source IDs. Excludes credentials and
-                  private attachments.
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
+            <h3 className="text-sm font-bold">Export group ledger</h3>
+            <p className="text-xs leading-relaxed text-[var(--bm-text-muted)]">
+              Choose BillMates to keep split rules and source IDs. Splitwise CSV shows each
+              person’s net amount for each active expense and repayment, with totals by currency.
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {([
+                ["json", "BillMates JSON", Download],
+                ["csv", "BillMates CSV", FileSpreadsheet],
+                ["splitwise_csv", "Splitwise CSV", FileSpreadsheet],
+              ] as const).map(([format, label, icon]) => (
                 <button
+                  key={format}
                   type="button"
                   disabled={exportBusy !== null}
-                  aria-busy={exportBusy === "json" || undefined}
-                  onClick={() => void handleExport("json")}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-3.5 text-xs font-semibold hover:bg-[var(--bm-surface-subtle)] disabled:opacity-50 cursor-pointer"
+                  aria-busy={exportBusy === format || undefined}
+                  onClick={() => void handleExport(format)}
+                  className="inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-2 text-xs font-semibold hover:bg-[var(--bm-surface-subtle)] disabled:opacity-50"
                 >
-                  <ActionIcon icon={Download} loading={exportBusy === "json"} size={14} />
-                  <span>{exportBusy === "json" ? "Exporting…" : "Export JSON"}</span>
+                  <ActionIcon icon={icon} loading={exportBusy === format} size={14} />
+                  <span>{exportBusy === format ? "Exporting…" : label}</span>
                 </button>
-                <button
-                  type="button"
-                  disabled={exportBusy !== null}
-                  aria-busy={exportBusy === "csv" || undefined}
-                  onClick={() => void handleExport("csv")}
-                  className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-[var(--bm-border)] bg-[var(--bm-surface-elevated)] px-3.5 text-xs font-semibold hover:bg-[var(--bm-surface-subtle)] disabled:opacity-50 cursor-pointer"
-                >
-                  <ActionIcon icon={FileSpreadsheet} loading={exportBusy === "csv"} size={14} />
-                  <span>{exportBusy === "csv" ? "Exporting…" : "Export CSV"}</span>
-                </button>
-              </div>
+              ))}
             </div>
             {exportStatus ? (
               <p role="status" className="text-xs text-[var(--bm-positive)]">

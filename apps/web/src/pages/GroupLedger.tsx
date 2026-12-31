@@ -1,9 +1,11 @@
-import { Search, SlidersHorizontal, X } from "lucide-react";
+import { Search, SlidersHorizontal, Upload, X } from "lucide-react";
+import { Link } from "react-router";
 import { formatLoadedRange } from "../common/dateWindow";
 import { LedgerPaging } from "../common/LedgerPaging";
 import { PendingDraftsList } from "../components/PendingDraftsList";
 import { DEFAULT_LEDGER_FILTERS } from "../common/ledgerEntries";
 import { GroupHistory } from "./GroupHistory";
+import { isEmptyGroupLedger } from "./isEmptyGroupLedger";
 import type { GroupsPageModel } from "./useGroupsPageModel";
 
 export function GroupLedger({ model }: { model: GroupsPageModel }) {
@@ -187,6 +189,20 @@ export function GroupLedger({ model }: { model: GroupsPageModel }) {
               ? `Loading entries for ${formatLoadedRange(model.period)}…`
               : "Loading ledger…"}
           </p>
+        ) : !isPersonalGroup && model.isActiveMember && !selectedGroup.archived &&
+          !model.resumableImportJob && isEmptyGroupLedger(model) ? (
+          <div className="mt-4 space-y-3">
+            <p className="text-sm text-[var(--bm-text-muted)]">
+              No entries yet. Add an expense or import existing records.
+            </p>
+            <Link
+              to={`/app/groups/${selectedGroup.groupId}/settings/import-export`}
+              className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-[var(--bm-accent-soft)] px-4 text-sm font-semibold text-[var(--bm-accent)] hover:underline"
+            >
+              <Upload size={16} aria-hidden="true" />
+              Import expenses
+            </Link>
+          </div>
         ) : ledger.groups.length === 0 ? (
           <p className="py-5 text-sm text-[var(--bm-text-muted)]">
             {model.offlineFilterGap && model.period

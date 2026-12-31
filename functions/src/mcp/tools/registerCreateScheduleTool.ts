@@ -1,15 +1,10 @@
-import { currencyCodeSchema, recurrenceFrequencySchema, splitMethodSchema } from "@billmates/schemas";
-import { randomUUID } from "node:crypto";
+import * as fields from "../../common/mcpFields";
+import { recurrenceFrequencySchema } from "@billmates/schemas";
 import { z } from "zod";
-import { db } from "../../admin";
 import { executeCreateSchedule } from "../../api/recurring";
-import {
-  loadAuthorizedGroup,
-  loadStandaloneContacts,
-  resolvePersonReference,
-  type NamedEntity,
-} from "../../common/mcpHelpers";
-import { errResult, parseAmountField, type McpToolContext } from "../../common/mcpTools";
+import { expenseToolInput } from "./expenseInput";
+import { prepareExpense } from "./prepareExpense";
+import { errResult, type McpToolContext } from "../../common/mcpTools";
 
 export function registerCreateScheduleTool(ctx: McpToolContext) {
   const { server, grant, mcpSource } = ctx;
@@ -18,32 +13,17 @@ export function registerCreateScheduleTool(ctx: McpToolContext) {
     {
       title: "Create recurring expense schedule",
       description:
-        "Create a recurring expense schedule (daily, weekly, monthly, yearly). If firstDate is today, saves the first occurrence immediately and schedules future occurrences.",
-      inputSchema: z.object({
-        scopeType: z.enum(["group", "standalone", "personal"]).default("group"),
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
-        description: z.string().min(1).max(160),
-        amountMinor: z.number().int().min(1).optional(),
-        amount: z.union([z.number().positive(), z.string().min(1)]).optional(),
-        currency: currencyCodeSchema.optional(),
-        splitMethod: splitMethodSchema.default("equal"),
-        payerId: z.string().optional(),
-        payerName: z.string().optional(),
-        participantIds: z.array(z.string().min(1)).optional(),
-        participantNames: z.array(z.string().min(1)).optional(),
-        frequency: recurrenceFrequencySchema,
-        firstDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        "Schedule a daily, weekly, monthly or yearly expense with the same split options as create_expense. If firstDate is today or earlier in timeZone, the first expense posts immediately. Check initialExpense before logging anything separately.",
+      inputSchema: expenseToolInput.extend({
+        frequency: recurrenceFrequencySchema.describe("How often the expense repeats from firstDate."),
+        firstDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).describe("First local posting date (YYYY-MM-DD)."),
         endDate: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
-          .optional(),
-        timeZone: z.string().min(1).max(80).default("UTC"),
-        category: z.string().min(1).max(40).default("General"),
-        tags: z.array(z.string().min(1).max(30)).max(10).default([]),
-        retryKey: z.string().min(1).max(128).optional(),
+          .optional().describe("Last allowed local posting date (YYYY-MM-DD), inclusive."),
+        timeZone: fields.timeZone.default("UTC").describe("IANA time zone for local dates, e.g. Asia/Kolkata. Defaults to UTC."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.append,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -53,90 +33,23 @@ export function registerCreateScheduleTool(ctx: McpToolContext) {
         return errResult("Group-restricted connections can only create schedules inside authorized groups.");
       }
 
-      const userSnap = await db.collection("users").doc(grant.uid).get();
-      const userCurrency = userSnap.data()?.defaultCurrency as string | undefined;
-      let groupId: string | undefined;
-      let groupCurrency: string | undefined;
-      let peoplePool: NamedEntity[] = [];
-
-      if (args.scopeType === "group") {
-        const resolved = await loadAuthorizedGroup(grant, {
-          groupId: args.groupId,
-          groupName: args.groupName,
-        });
-        if (!resolved.ok) return errResult(resolved.message);
-        if (!resolved.isActiveMember) {
-          return errResult("Only active group members can create schedules.");
-        }
-        groupId = resolved.group.groupId;
-        groupCurrency = resolved.group.defaultCurrency;
-        peoplePool = resolved.activeMembers.map((m) => ({
-          personId: m.personId,
-          uid: m.uid,
-          displayName: m.displayName,
-          username: m.username,
-        }));
-      } else if (args.scopeType === "standalone") {
-        const contacts = await loadStandaloneContacts(grant.uid);
-        peoplePool = contacts.people;
-      }
-
-      const effectiveCurrency = args.currency ?? groupCurrency ?? userCurrency;
-      if (!effectiveCurrency) {
-        return errResult("Specify a currency.");
-      }
-
-      const amountMinor = parseAmountField(args.amountMinor, args.amount, effectiveCurrency);
-      if (!amountMinor) {
-        return errResult(`Provide a valid positive amount in ${effectiveCurrency}.`);
-      }
-
-      let payerId = args.payerId;
-      if (!payerId && args.payerName) {
-        const r = resolvePersonReference(args.payerName, grant.uid, peoplePool);
-        if (!r.ok) return errResult(r.message);
-        payerId = r.person.personId;
-      }
-
-      let participantIds = args.participantIds;
-      if (!participantIds && args.participantNames) {
-        participantIds = [];
-        for (const name of args.participantNames) {
-          const r = resolvePersonReference(name, grant.uid, peoplePool);
-          if (!r.ok) return errResult(r.message);
-          if (!participantIds.includes(r.person.personId)) {
-            participantIds.push(r.person.personId);
-          }
-        }
-      }
-      if (args.scopeType === "group" && args.splitMethod === "equal" && !participantIds) {
-        participantIds = peoplePool.map((p) => p.personId);
-      }
+      const prepared = await prepareExpense(grant, args);
+      if (!("input" in prepared)) return prepared;
 
       try {
         const res = await executeCreateSchedule({
           actorUid: grant.uid,
           rawInput: {
-            scopeType: args.scopeType,
-            groupId,
-            description: args.description,
-            amountMinor,
-            currency: effectiveCurrency,
-            splitMethod: args.splitMethod,
-            payerId,
-            participantIds,
+            ...prepared.input,
             frequency: args.frequency,
             firstDate: args.firstDate,
             endDate: args.endDate,
             timeZone: args.timeZone,
-            category: args.category,
-            tags: args.tags,
-            retryKey: args.retryKey ?? randomUUID(),
           },
           source: mcpSource,
         });
         return {
-          content: [{ type: "text", text: res.summaryText }],
+          content: [{ type: "text", text: `${res.summaryText}\nscheduleId=${res.schedule.scheduleId}` }],
           structuredContent: res,
         };
       } catch (err) {

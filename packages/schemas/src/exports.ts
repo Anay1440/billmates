@@ -99,16 +99,21 @@ export const billMatesExportSchema = z.object({
 });
 export type BillMatesExport = z.infer<typeof billMatesExportSchema>;
 
+const exportFormatSchema = z.enum(["json", "csv", "splitwise_csv"]);
+
 export const exportAccountDataInputSchema = z.object({
   groupId: z.string().trim().min(1).optional(),
-  format: z.enum(["json", "csv"]).default("json"),
+  format: exportFormatSchema.default("json"),
+}).refine(input => input.format !== "splitwise_csv" || !!input.groupId, {
+  path: ["groupId"],
+  message: "Choose one group to export as Splitwise CSV.",
 });
 export type ExportAccountDataInput = z.infer<
   typeof exportAccountDataInputSchema
 >;
 
 export const exportAccountDataResultSchema = z.object({
-  format: z.enum(["json", "csv"]),
+  format: exportFormatSchema,
   fileName: z.string().min(1),
   contentType: z.string().min(1),
   content: z.string(),

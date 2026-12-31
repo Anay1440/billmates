@@ -113,15 +113,15 @@ export const stagedReceiptSchema = z.object({
 export type StagedReceiptRecord = z.infer<typeof stagedReceiptSchema>;
 
 export const assistantFileSchema = z.object({
-  download_url: z.string().url(),
-  file_id: z.string().min(1),
-  mime_type: z.string().optional(),
-  file_name: z.string().optional(),
+  download_url: z.string().url().describe("Original HTTPS download URL supplied by the client."),
+  file_id: z.string().min(1).describe("Original file ID supplied by the client."),
+  mime_type: z.string().optional().describe("Declared MIME type, if provided by the client."),
+  file_name: z.string().optional().describe("Original file name, if available."),
 });
 
 export const receiptTargetSchema = z.object({
-  expenseId: z.string().regex(/^[^/]+$/),
-  attachmentId: z.string().regex(/^[^/]+$/),
+  expenseId: z.string().regex(/^[^/]+$/).describe("Expense ID from list_expenses or the saved expense."),
+  attachmentId: z.string().regex(/^[^/]+$/).describe("Attachment ID from list_attachments, distinct from a staged receiptId."),
 });
 
 export const mcpAttachmentInputSchema = z.object({
@@ -133,9 +133,9 @@ export const mcpAttachmentInputSchema = z.object({
     .describe(
       "Receipt reference ID returned by upload_receipt. Use this to attach a previously uploaded image or PDF.",
     ),
-  fileName: z.string().min(1).max(180).optional(),
-  contentType: attachmentContentTypeSchema.optional(),
-  sizeBytes: z.number().int().min(1).optional(),
+  fileName: z.string().min(1).max(180).optional().describe("Required unless attaching by receiptId."),
+  contentType: attachmentContentTypeSchema.optional().describe("Required for raw Base64, fileUrl or an upload link."),
+  sizeBytes: z.number().int().min(1).optional().describe("Exact file size in bytes. Omit if unknown."),
   dataBase64: z
     .string()
     .min(1)
@@ -150,7 +150,7 @@ export const mcpAttachmentInputSchema = z.object({
     .describe(
       "Trusted assistant HTTPS file reference URL (if supported by the client).",
     ),
-  uploadId: z.string().min(1).max(128).optional(),
+  uploadId: z.string().min(1).max(128).optional().describe("Reuse only when retrying the same upload."),
 });
 export type McpAttachmentInput = z.infer<typeof mcpAttachmentInputSchema>;
 

@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { z } from "zod";
 import { executeCreateGuest, executeRespondFriendRequest, executeSendFriendRequest } from "../../api/friends";
 import { isGroupAllowed, loadStandaloneContacts } from "../../common/mcpHelpers";
@@ -17,9 +18,10 @@ export function registerProfileAndFriendTools(ctx: McpToolContext): void {
     "list_friends",
     {
       title: "List friends and guests",
-      description: "List accepted friends, pending friend requests, and created guests.",
+      description:
+        "Find accepted friends, pending requests and guests created by the user. Use friend UIDs or unclaimed guest IDs for standalone expenses and pairId for requests.",
       inputSchema: z.object({}),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async () => {
       if (!grant.scopes.includes("mcp:read")) {
@@ -37,7 +39,7 @@ export function registerProfileAndFriendTools(ctx: McpToolContext): void {
           `Friends: ${accepted
             .map((f) => {
               const other = f.senderUid === grant.uid ? f.recipientProfile : f.senderProfile;
-              return `${other.displayName} (@${other.username})`;
+              return `${other.displayName} (@${other.username}, uid=${other.uid})`;
             })
             .join(", ")}`,
         );
@@ -77,12 +79,13 @@ export function registerProfileAndFriendTools(ctx: McpToolContext): void {
     "add_friend",
     {
       title: "Send friend request",
-      description: "Send a friend request by @username or exact email. Recipient must accept.",
+      description:
+        "Send a friend request using query (@username or exact email) or targetUid. A new friendship requires the recipient to accept.",
       inputSchema: z.object({
-        query: z.string().trim().min(1).max(160).optional(),
-        targetUid: z.string().trim().min(1).optional(),
+        query: z.string().trim().min(1).max(160).optional().describe("Exact email or @username of the intended recipient."),
+        targetUid: z.string().trim().min(1).optional().describe("Known account UID instead of query."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.append,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -118,12 +121,13 @@ export function registerProfileAndFriendTools(ctx: McpToolContext): void {
     "respond_to_friend_request",
     {
       title: "Accept or decline a friend request",
-      description: "Accept or decline an incoming pending friend request.",
+      description:
+        "Accept or decline an incoming pending request using its pairId from list_friends. Check the signed-in user is the recipient.",
       inputSchema: z.object({
-        pairId: z.string().trim().min(1),
-        decision: z.enum(["accept", "decline"]),
+        pairId: z.string().trim().min(1).describe("ID of an incoming request from list_friends."),
+        decision: z.enum(["accept", "decline"]).describe("The recipient's choice for this request."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -153,16 +157,16 @@ export function registerProfileAndFriendTools(ctx: McpToolContext): void {
   );
 
   server.registerTool(
-    "create_ghost",
+    "create_guest",
     {
       title: "Create a guest participant",
       description:
-        "Create a guest (ghost) participant without an account, optionally adding them to a group.",
+        "Create a guest without an account and return guestId. Supplying groupId also adds them to that group. Ask before creating anyone to resolve a missing name.",
       inputSchema: z.object({
-        displayName: z.string().trim().min(1).max(60),
-        groupId: z.string().trim().min(1).optional(),
+        displayName: z.string().trim().min(1).max(60).describe("Name of the new guest."),
+        groupId: z.string().trim().min(1).optional().describe("Optional group to join immediately. Required for group-restricted access."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.append,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {

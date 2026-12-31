@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import {
   appearanceModeSchema,
   currencyCodeSchema,
@@ -15,9 +16,10 @@ export function registerProfileTools(ctx: McpToolContext) {
     "get_profile",
     {
       title: "Get current profile",
-      description: "Read the signed-in user's BillMates display name, username and currency preferences.",
+      description:
+        "Identify the signed-in user by UID and username. Read their display name, default currency, custom categories and appearance settings.",
       inputSchema: z.object({}),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async () => {
       if (!grant.scopes.includes("mcp:read")) {
@@ -52,14 +54,15 @@ export function registerProfileTools(ctx: McpToolContext) {
     "set_profile",
     {
       title: "Update profile preferences",
-      description: "Update ordinary preferences (displayName, defaultCurrency, themeAccent, appearanceMode).",
+      description:
+        "Change only the requested account preferences (display name, default currency, theme accent or appearance mode). Requires account-wide write access.",
       inputSchema: z.object({
-        displayName: z.string().trim().min(1).max(60).optional(),
-        defaultCurrency: currencyCodeSchema.optional(),
-        themeAccent: themeAccentSchema.optional(),
-        appearanceMode: appearanceModeSchema.optional(),
+        displayName: z.string().trim().min(1).max(60).optional().describe("New display name. The unique username stays unchanged."),
+        defaultCurrency: currencyCodeSchema.optional().describe("Default for new expenses when no group currency applies."),
+        themeAccent: themeAccentSchema.optional().describe("Accent color for the app."),
+        appearanceMode: appearanceModeSchema.optional().describe("Use the light, dark or device theme."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {

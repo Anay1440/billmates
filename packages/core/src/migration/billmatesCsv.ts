@@ -296,5 +296,3 @@ export function parseBillMatesCsv(content: string): {
   }
   return { records: errors.length ? [] : records, errors };
 }
-
-// --- Splitwise preview / reconciliation -------------------------------------------

@@ -228,7 +228,7 @@ export function GroupPreferences({ model }: { model: GroupsPageModel }) {
               <span className="block truncate text-xs text-[var(--bm-text-muted)]">
                 {selectedGroup.archived
                   ? "Export group history"
-                  : "Import from Splitwise CSV or export group data"}
+                  : "Import and export expenses"}
               </span>
             </span>
             <ChevronRight size={18} aria-hidden="true" />

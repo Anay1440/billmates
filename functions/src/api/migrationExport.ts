@@ -1,3 +1,4 @@
+import { isPersonalGroupId, serializeSplitwiseCsv } from "@billmates/core";
 import type {
   BillMatesExportExpense,
   BillMatesExportGroup,
@@ -26,6 +27,9 @@ import { exportLedgerCsv } from "./exportLedgerCsv";
 
 export async function executeExportAccountData(args: { actorUid: string; rawInput: unknown }) {
   const input = parseInput(exportAccountDataInputSchema, args.rawInput);
+  if (input.format === "splitwise_csv" && isPersonalGroupId(input.groupId)) {
+    throw new HttpsError("invalid-argument", "Choose a shared group for Splitwise CSV.");
+  }
   const userSnap = await db.collection("users").doc(args.actorUid).get();
   if (!userSnap.exists || userSnap.data()?.onboardingCompleted !== true) {
     throw new HttpsError("failed-precondition", "Complete onboarding before exporting data.");
@@ -108,14 +112,36 @@ export async function executeExportAccountData(args: { actorUid: string; rawInpu
 
       for (const docSnap of expSnap.docs) {
         const parsed = expenseSchema.safeParse(docSnap.data());
+        if (!parsed.success && input.format === "splitwise_csv") {
+          throw new HttpsError("failed-precondition", "An expense could not be exported.");
+        }
         if (parsed.success) expenseById.set(parsed.data.expenseId, parsed.data);
       }
       for (const docSnap of setSnap.docs) {
         const parsed = settlementSchema.safeParse(docSnap.data());
+        if (!parsed.success && input.format === "splitwise_csv") {
+          throw new HttpsError("failed-precondition", "A repayment could not be exported.");
+        }
         if (parsed.success) settlementById.set(parsed.data.settlementId, parsed.data);
       }
     }),
   );
+
+  if (input.format === "splitwise_csv") {
+    const expenses = [...expenseById.values()].filter(e => e.status === "active");
+    const settlements = [...settlementById.values()].filter(s => s.status === "active");
+    // Former members can only export participants from their visible records.
+    const members = getActiveMemberUids(groupSummaries[0]!).includes(args.actorUid)
+      ? exportGroups[0]!.members
+      : [];
+    return exportAccountDataResultSchema.parse({
+      format: input.format,
+      fileName: `billmates-group-${input.groupId}-splitwise.csv`,
+      contentType: "text/csv;charset=utf-8",
+      content: serializeSplitwiseCsv(members, expenses, settlements),
+      counts: { groups: 1, expenses: expenses.length, settlements: settlements.length },
+    });
+  }
 
   if (!input.groupId) {
     const [personalOrStandaloneExpSnap, standaloneSetSnap] = await Promise.all([

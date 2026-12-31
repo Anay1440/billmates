@@ -44,26 +44,26 @@ export const expenseSplitMethodSchema = z.enum([
 export type ExpenseSplitMethod = z.infer<typeof expenseSplitMethodSchema>;
 
 export const expenseContributionSchema = z.object({
-  personId: z.string().trim().min(1),
-  paidMinor: z.number().int().min(0),
+  personId: z.string().trim().min(1).describe("Participant ID from the selected ledger."),
+  paidMinor: z.number().int().min(0).describe("Amount paid in minor units."),
 });
 export type ExpenseContribution = z.infer<typeof expenseContributionSchema>;
 
 export const expenseExactShareInputSchema = z.object({
-  personId: z.string().trim().min(1),
-  shareMinor: z.number().int().min(0),
+  personId: z.string().trim().min(1).describe("Participant ID from the selected ledger."),
+  shareMinor: z.number().int().min(0).describe("Share owed in minor units."),
 });
 export type ExpenseExactShareInput = z.infer<typeof expenseExactShareInputSchema>;
 
 export const expensePercentageShareInputSchema = z.object({
-  personId: z.string().trim().min(1),
-  percent: z.number().min(0).max(100),
+  personId: z.string().trim().min(1).describe("Participant ID from the selected ledger."),
+  percent: z.number().min(0).max(100).describe("Percentage of the total, e.g. 25 for a quarter."),
 });
 export type ExpensePercentageShareInput = z.infer<typeof expensePercentageShareInputSchema>;
 
 export const expenseWeightedShareInputSchema = z.object({
-  personId: z.string().trim().min(1),
-  weight: z.number().min(0),
+  personId: z.string().trim().min(1).describe("Participant ID from the selected ledger."),
+  weight: z.number().min(0).describe("Relative share of the cost, e.g. 2 for two parts."),
 });
 export type ExpenseWeightedShareInput = z.infer<typeof expenseWeightedShareInputSchema>;
 

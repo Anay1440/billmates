@@ -8,6 +8,7 @@ import type {
 } from "../common/oauthHelpers";
 import type { McpToolContext } from "../common/mcpTools";
 import { errorInfo, logger } from "../common/logger";
+import { serverInstructions } from "./instructions";
 import { registerProfileAndFriendTools } from "./tools/profileAndFriends";
 import { registerGroupManageTools } from "./tools/groupsManage";
 import { registerGroupMemberTools } from "./tools/groupsMembers";
@@ -67,10 +68,10 @@ function createBillMatesMcpServer(
   origin: string,
   onRateLimit: (err: RateLimitError) => void,
 ): McpServer {
-  const server = new McpServer({
-    name: "billmates",
-    version: "0.5.0",
-  });
+  const server = new McpServer(
+    { name: "billmates", title: "BillMates", version: "0.5.0" },
+    { instructions: serverInstructions },
+  );
   instrumentMcpServerTools(server);
 
   const mcpSource: ExpenseSource = {

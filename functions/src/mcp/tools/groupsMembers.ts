@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { z } from "zod";
 import {
   executeArchiveGroup,
@@ -26,15 +27,14 @@ export function registerGroupMemberTools(ctx: McpToolContext): void {
     {
       title: "Remove member from group",
       description:
-        "Remove a member from a group (requires single-use BillMates approval).",
+        "Remove an active member by personId or unique memberName after BillMates approval. Existing balances remain. Use leave_group for yourself.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
-        personId: z.string().optional(),
-        memberName: z.string().optional(),
-        approvalId: z.string().optional(),
+        ...fields.groupTarget,
+        personId: z.string().optional().describe("Active member ID from get_group."),
+        memberName: z.string().optional().describe("Unique active member name or @username instead of personId."),
+        approvalId: fields.approvalId,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -110,13 +110,12 @@ export function registerGroupMemberTools(ctx: McpToolContext): void {
     {
       title: "Leave group",
       description:
-        "Leave a group while preserving existing balances (requires single-use BillMates approval).",
+        "Leave the specified group after BillMates approval. Outstanding balances, history through departure and later repayments involving you remain visible.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
-        approvalId: z.string().optional(),
+        ...fields.groupTarget,
+        approvalId: fields.approvalId,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -177,13 +176,12 @@ export function registerGroupMemberTools(ctx: McpToolContext): void {
     {
       title: "Archive group",
       description:
-        "Make a group read-only until unarchived (requires single-use BillMates approval).",
+        "Make a group read-only after BillMates approval. This freezes changes and pauses active schedules while preserving history and balances.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
-        approvalId: z.string().optional(),
+        ...fields.groupTarget,
+        approvalId: fields.approvalId,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -243,12 +241,12 @@ export function registerGroupMemberTools(ctx: McpToolContext): void {
     "unarchive_group",
     {
       title: "Unarchive group",
-      description: "Restore an archived group to active read-write status.",
+      description:
+        "Restore writes to an archived group. Schedules paused by archiving resume on future dates. Manually paused schedules stay paused.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
+        ...fields.groupTarget,
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {

@@ -106,6 +106,10 @@ Push links select an expense with `?expense=` or a repayment with `?settlement=`
 
 ## Imports and exports
 
+Active members of an unarchived shared group can open Import & export directly from an empty ledger. Describe the action in the ledger and group settings. List supported formats on the Import & export page. Use the online, unfiltered history and its older-entry indicator to confirm emptiness without additional reads. An interrupted import keeps its existing Resume import action.
+
+Group downloads offer BillMates JSON, BillMates CSV and Splitwise CSV. Account downloads remain BillMates JSON or CSV. The Splitwise option uses the [group CSV layout](https://github.com/spliit-app/spliit/issues/22) with Date, Description, Category, Cost, Currency and a column for each person. It includes only active records visible to the requester. Distinguish duplicate names and reserved headers with numeric suffixes. Use paid minus share for expenses, stored allocations for imported net entries and a positive amount for the sender of a Payment. Each currency has its own Total balance footer. Use BillMates for backups because net amounts alone cannot recover original contributions, split rules or source IDs.
+
 CSV imports require distinct (case-insensitive), nonempty headers and consistent row widths. Structural errors block the file. BillMates CSV validates decoded JSON fields, safe integer amounts, unique source IDs and version 1 when the version column is present. BillMates JSON requires unique source IDs and validates its cells, including real calendar dates. If the split method cannot reproduce the exported amounts, the planner uses exact shares and warns in the preview. Conflicting payer or exact share amounts invalidate the row.
 
 Splitwise amounts use a decimal point. Commas must follow thousands grouping or Indian grouping for INR. A currency marker must match the row currency. Hold rows whose credits exceed the cost. Dates accept ISO dates and timestamps, year-first slash or dot dates, and numeric month-first dates with day-first fallback when unambiguous.

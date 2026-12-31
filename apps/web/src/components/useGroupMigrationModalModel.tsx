@@ -1,4 +1,5 @@
 import type {
+  ExportAccountDataInput,
   GroupMember,
   GroupSummary,
   ImportJobSummary,
@@ -38,7 +39,7 @@ export function useGroupMigrationModalModel({
   const [assumeSinglePayer, setAssumeSinglePayer] = useState(true);
   const [success, setSuccess] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [exportBusy, setExportBusy] = useState<"json" | "csv" | null>(null);
+  const [exportBusy, setExportBusy] = useState<ExportAccountDataInput["format"] | null>(null);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -179,7 +180,7 @@ export function useGroupMigrationModalModel({
     }
   }
 
-  async function handleExport(format: "json" | "csv") {
+  async function handleExport(format: ExportAccountDataInput["format"]) {
     if (!group) return;
     setExportBusy(format);
     setExportStatus(null);

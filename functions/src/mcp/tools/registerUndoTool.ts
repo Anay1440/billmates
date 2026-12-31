@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { expenseSchema, settlementSchema } from "@billmates/schemas";
 import { z } from "zod";
 import { db } from "../../admin";
@@ -12,13 +13,13 @@ export function registerUndoTool(ctx: McpToolContext) {
     {
       title: "Undo an operation",
       description:
-        "Undo one of your own prior operations by operationId. Destructive undos (removing a created expense or settlement) require single-use BillMates approval.",
+        "Reverse one of the signed-in user's expense or repayment operations using its operationId. Reversing a creation or repayment requires BillMates approval. Later edits can block undo.",
       inputSchema: z.object({
-        operationId: z.string().min(1),
-        approvalId: z.string().optional(),
-        retryKey: z.string().min(1).max(128).optional(),
+        operationId: z.string().min(1).describe("Original operationId from the write result, distinct from expenseId or settlementId."),
+        approvalId: fields.approvalId,
+        retryKey: fields.retryKey,
       }),
-      annotations: { readOnlyHint: false, destructiveHint: true },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {

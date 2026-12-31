@@ -1,5 +1,5 @@
+import * as fields from "../../common/mcpFields";
 import {
-  currencyCodeSchema,
   recurrenceFrequencySchema,
   recurringExpenseSchema,
   type RecurringExpenseRecord,
@@ -65,23 +65,19 @@ export function registerRecurringTools(ctx: McpToolContext): void {
     {
       title: "Update future occurrences of a recurring schedule",
       description:
-        "Modify future occurrences of a recurring expense schedule without changing previously posted expenses.",
+        "Change future occurrences of an existing schedule. Send scheduleId and the changed fields. Set endDate to null to remove the cutoff. Posted expenses stay unchanged.",
       inputSchema: z.object({
-        scheduleId: z.string().min(1),
-        description: z.string().min(1).max(160).optional(),
-        amountMinor: z.number().int().min(1).optional(),
-        currency: currencyCodeSchema.optional(),
-        frequency: recurrenceFrequencySchema.optional(),
+        scheduleId: fields.scheduleId,
+        ...fields.expenseChanges,
+        frequency: recurrenceFrequencySchema.optional().describe("New interval anchored to the original first date."),
         endDate: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .nullable()
-          .optional(),
-        timeZone: z.string().min(1).max(80).optional(),
-        category: z.string().min(1).max(40).optional(),
-        tags: z.array(z.string().min(1).max(30)).max(10).optional(),
+          .optional().describe("Inclusive last local date (YYYY-MM-DD). Send null to clear."),
+        timeZone: fields.timeZone.optional().describe("IANA time zone, e.g. Asia/Kolkata."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -113,9 +109,10 @@ export function registerRecurringTools(ctx: McpToolContext): void {
     "pause_schedule",
     {
       title: "Pause a recurring schedule",
-      description: "Pause future runs of a recurring schedule while keeping previously posted expenses.",
-      inputSchema: z.object({ scheduleId: z.string().min(1) }),
-      annotations: { readOnlyHint: false },
+      description:
+        "Temporarily stop future postings for a schedule from list_schedules. Already posted expenses stay unchanged.",
+      inputSchema: z.object({ scheduleId: fields.scheduleId }),
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -142,9 +139,10 @@ export function registerRecurringTools(ctx: McpToolContext): void {
     "resume_schedule",
     {
       title: "Resume a paused recurring schedule",
-      description: "Resume a paused recurring schedule at its next future date.",
-      inputSchema: z.object({ scheduleId: z.string().min(1) }),
-      annotations: { readOnlyHint: false },
+      description:
+        "Restart a paused schedule on its next future date. Missed occurrences are skipped.",
+      inputSchema: z.object({ scheduleId: fields.scheduleId }),
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -176,9 +174,10 @@ export function registerRecurringTools(ctx: McpToolContext): void {
     "end_schedule",
     {
       title: "End a recurring schedule",
-      description: "Permanently end a recurring schedule while keeping previously posted expenses.",
-      inputSchema: z.object({ scheduleId: z.string().min(1) }),
-      annotations: { readOnlyHint: false },
+      description:
+        "Permanently stop future postings while keeping past expenses. Use pause_schedule for a temporary stop.",
+      inputSchema: z.object({ scheduleId: fields.scheduleId }),
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {

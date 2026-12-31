@@ -4,6 +4,8 @@ process.env.FIREBASE_STORAGE_EMULATOR_HOST ??= "127.0.0.1:9199";
 process.env.GCLOUD_PROJECT ??= "demo-billmates";
 
 import { beforeAll, describe, expect, it } from "vitest";
+import { parseCsv } from "../../packages/core/src";
+import type { ExportAccountDataResult } from "../../packages/schemas/src";
 import {
   assertFails,
   assertSucceeds,
@@ -200,6 +202,13 @@ describe("Phase 6 migration, bounded imports, exports, exchange rates & rules", 
     expect(grpRes.ok).toBe(true);
     if (!grpRes.ok) return;
     const groupId = grpRes.result.group.groupId;
+    const exportSplitwise = (user: SyntheticUser) =>
+      callFunction<unknown, ExportAccountDataResult>("exportAccountData", user.idToken, {
+        groupId, format: "splitwise_csv",
+      });
+    expect(await exportSplitwise(outsider)).toMatchObject({ ok: false, code: "PERMISSION_DENIED" });
+    expect(await callFunction("exportAccountData", anay.idToken, { format: "splitwise_csv" }))
+      .toMatchObject({ ok: false, code: "INVALID_ARGUMENT" });
 
     const splitwiseCsv = [
       "Date,Description,Category,Cost,Currency,Anay,Priya,Dev",
@@ -400,6 +409,26 @@ describe("Phase 6 migration, bounded imports, exports, exchange rates & rules", 
     expect(usdPriya?.netMinor).toBe(-3000);
     expect(inrAnay?.netMinor).toBe(40000);
 
+    const exported = await exportSplitwise(priya);
+    expect(exported).toMatchObject({
+      ok: true,
+      result: {
+        format: "splitwise_csv",
+        counts: { groups: 1, expenses: 2, settlements: 1 },
+      },
+    });
+    if (!exported.ok) return;
+    const { content } = exported.result;
+    expect(content).not.toContain(anay.uid);
+    expect(content).not.toContain(priya.email);
+    const { headers, rows } = parseCsv(content);
+    const net = (name: string, currency: string) =>
+      rows.find(r => r.cells[1] === "Total balance" && r.cells[4] === currency)?.cells[headers.indexOf(name)];
+    expect(net("Anay", "USD")).toBe("30.00");
+    expect(net("Priya", "USD")).toBe("-30.00");
+    expect(net("Anay", "INR")).toBe("400.00");
+    expect(net("Dev", "INR")).toBe("-200.00");
+
     // Verify imported_net expense keeps payer/share unknown and allows descriptive edit only.
     const expSnap = await adminDb
       .collection("expenses")
@@ -530,6 +559,9 @@ describe("Phase 6 migration, bounded imports, exports, exchange rates & rules", 
           .get()
       ).data()?.netMinor,
     ).toBe(0);
+    expect(await exportSplitwise(anay)).toMatchObject({
+      ok: true, result: { counts: { groups: 1, expenses: 1, settlements: 0 } },
+    });
     // Exercise a full-size file in bounded batches with existing unrelated debt.
     const bulkId = "bulk_" + suffix;
     const bulk = await callFunction("createImportJob", anay.idToken, {

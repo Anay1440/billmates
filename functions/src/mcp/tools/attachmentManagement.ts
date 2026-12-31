@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { z } from "zod";
 import { FieldPath } from "firebase-admin/firestore";
 import {
@@ -54,12 +55,12 @@ export function registerAttachmentTools(
     {
       title: "List expense receipts",
       description:
-        "List pending and ready receipt metadata. Pass nextCursor as cursor for more.",
+        "List pending and ready receipt metadata and attachment IDs for an expense. Pass nextCursor as cursor for more. File contents are excluded.",
       inputSchema: receiptTargetSchema.pick({ expenseId: true }).extend({
-        limit: z.number().int().min(1).max(25).default(20),
-        cursor: receiptTargetSchema.shape.attachmentId.optional(),
+        limit: z.number().int().min(1).max(25).default(20).describe("Maximum records to request before access filtering."),
+        cursor: receiptTargetSchema.shape.attachmentId.optional().describe("nextCursor from the previous page."),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async ({ expenseId, limit, cursor }) => {
       if (!grant.scopes.includes("mcp:read"))
@@ -77,18 +78,10 @@ export function registerAttachmentTools(
         .map((doc) => summary(expenseAttachmentSchema.parse(doc.data())));
       const nextCursor =
         page.size > limit ? attachments.at(-1)?.attachmentId : null;
+      const lines = attachments.map(a => a.fileName + " (" + a.attachmentId + "): " + a.status);
+      if (nextCursor) lines.push("nextCursor=" + nextCursor);
       return {
-        content: [
-          {
-            type: "text",
-            text:
-              attachments
-                .map(
-                  (a) => a.fileName + " (" + a.attachmentId + "): " + a.status,
-                )
-                .join("\n") || "No receipts.",
-          },
-        ],
+        content: [{ type: "text", text: lines.join("\n") || "No receipts." }],
         structuredContent: { attachments, nextCursor },
       };
     },
@@ -104,20 +97,21 @@ export function registerAttachmentTools(
     server.registerTool(
       action,
       {
+        title: read ? "Check receipt status" : cancel ? "Cancel pending upload" : "Delete receipt",
         description: read
-          ? "Check whether a receipt is pending or ready on an expense."
+          ? "Check one receipt by expenseId and attachmentId. Report it as attached only when its status is ready."
           : cancel
-            ? "Cancel your own pending upload. Cannot remove a ready receipt."
-            : "Permanently delete a ready receipt after single-use BillMates approval. Keeps the expense.",
-        inputSchema: receiptTargetSchema.extend({
-          approvalId: z
-            .string()
-            .regex(/^[^/]+$/)
-            .optional(),
+            ? "Cancel the signed-in user's own pending upload. Use delete_attachment for a ready receipt."
+            : "Permanently remove a ready receipt for everyone after BillMates approval. The expense and balances stay unchanged.",
+        inputSchema: read || cancel ? receiptTargetSchema : receiptTargetSchema.extend({
+          approvalId: fields.approvalId,
         }),
-        annotations: { readOnlyHint: read, destructiveHint: !read },
+        annotations: read ? fields.read : fields.change,
       },
-      async ({ expenseId, attachmentId, approvalId }) => {
+      async (args) => {
+        const { expenseId, attachmentId } = args;
+        const approvalId = "approvalId" in args && typeof args.approvalId === "string"
+          ? args.approvalId : undefined;
         if (!grant.scopes.includes(read ? "mcp:read" : "mcp:write"))
           return errResult("Insufficient connection permissions.");
         const auth = await authorize(expenseId);

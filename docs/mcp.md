@@ -1,6 +1,16 @@
 # MCP integration
 
-See [confirmed assistant behavior](product.md#assistant-experience). The implementation details and tool names below are implemented through Phase 5 and verified against local Firebase Emulators; live external ChatGPT/Gemini client compatibility remains to be recorded after production deployment.
+See [confirmed assistant behavior](product.md#assistant-experience) and the [complete tool reference](mcp-tools.md). Local tests use synthetic accounts. Live external client compatibility remains to be recorded after deployment.
+
+## What assistants receive
+
+The server returns public [instructions](../functions/src/mcp/instructions.ts) in `initialize`. The [MCP initialization contract](https://modelcontextprotocol.io/specification/2025-11-25/schema#initializeresult) lets clients include that guidance in a system prompt. Each client decides how to use it. [Prompt templates](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts) are generally selected by users. BillMates exposes tools and startup guidance without requiring a template.
+
+The catalog carries titles, descriptions, argument help and [tool annotations](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations). The annotations distinguish reads, additions, changes to existing data and tools that can fetch external files. They are advisory. Authorization and single-use approvals remain server checks. A write with an optional retry key cannot promise safe repetition when the key is missing.
+
+Tool results include structured data and a text summary. Clients that forward only text can recover the expense ID and version for edits, the operation ID for undo and cursors for revision and receipt pages. Keep internal IDs out of ordinary user-facing receipts.
+
+Regenerate the reference with `pnpm --dir functions exec node documentTools.mjs` after changing a definition. Verify public discovery and the SDK response, then refresh the connected client's catalog after deployment. Check that a client which ignores startup guidance can still use individual tool descriptions and argument schemas.
 
 ## First request after idle
 
@@ -59,7 +69,7 @@ Phase 5 adds receipt attachments through `upload_receipt` (accepts a native Chat
 ## Authorization and audit tests
 
 - Keep credential changes, account deletion, security settings and connection management outside the MCP tool surface. Allowlist ordinary preference fields in `set_profile` so generic updates cannot bypass these restrictions.
-- Before deleting an expense, removing a member, archiving a group or performing an equivalent destructive undo, show the exact target and consequences. Proposed fallback for clients without trusted confirmation is a signed-in BillMates approval page. Bind a single-use approval to the user, grant, action, target, version and parameters. Reject stale or altered requests. A model-supplied boolean alone cannot authorize the action.
+- Expense deletion, ready receipt deletion, member removal, leaving, archiving and destructive undo use a signed-in BillMates approval page. Call without `approvalId` first. When `requiresApproval` is true, show the target, consequences and `approvalUrl`. After approval repeat the same call with the returned `approvalId`. Check the final result. Approvals bind the user, grant, action, target, applicable version and parameters.
 - Record the verified actor and originating application on each operation and revision. Derive the source from the authenticated connection, never a free-text tool argument. Use “via MCP” for an unverified client name. Keep token values and grant identifiers out of shared activity.
 
 ## Short-term rate limits
@@ -81,16 +91,16 @@ There is **no daily expense quota**. Proposed initial configuration interprets �
 - **Undo** — Undo breakfast by operation ID even after dinner was added. Leave lunch and dinner intact. Check authorship, current access and dependent changes in a transaction. If someone revised breakfast, explain the conflict and preserve their edit. Record a reversal in history. Repeating the undo returns the same result.
 - **Conditional spending summary** — For the ₹900 lunch, distinguish ₹900 paid from ₹300 personal share. Exclude repayments from spending, account for revisions and reversals, and return separate totals by currency. Show the applied date range, time zone and authorized scope.
 
-## Candidate MCP tools
+## Registered MCP tools
 
-These names adapt the Settl reference supplied during discovery. All tools below except the optional `get_spending_summary` and `log` wrapper are registered in [transport.ts](../functions/src/mcp/transport.ts).
+The [server](../functions/src/mcp/transport.ts) registers 38 tools. The proposed `get_spending_summary` and `log` wrapper are unavailable. Record multiple expenses with separate calls and retry keys.
 
-| User intent | Proposed tools | Behavior |
+| User intent | Tools | Behavior |
 | --- | --- | --- |
 | Identify the account | `get_profile`, `set_profile` | Read or update the current user's preferences |
-| Find people | `list_friends`, `add_friend`, `respond_to_friend_request`, `create_ghost` | Send a request, then require recipient acceptance. A ghost is a guest without an account |
+| Friends and guests | `list_friends`, `add_friend`, `respond_to_friend_request`, `create_guest` | Friend requests require recipient acceptance. Create a guest without an account only when requested. Supplying a group ID adds the guest to that group |
 | Manage groups | `list_groups`, `get_group`, `create_group`, `update_group`, `invite_member`, `remove_member`, `leave_group`, `archive_group`, `unarchive_group` | Keep archived groups read-only until unarchived, including for repayments and undo |
-| Review activity | `get_balances`, `list_recent`, `list_expenses` | Return scoped balances by currency and paginated history |
+| Review activity | `get_balances`, `list_recent`, `list_expenses` | Return balances by currency or bounded recent lists. Recent lists have no pagination and cannot establish complete spending totals |
 | Correct an expense | `update_expense`, `delete_expense`, `get_expense_history` | History reads 25 rows per page. Pass a non-null `nextAfterVersion` back as `afterVersion` even if filtering hides all rows on a page. Soft-delete with a reversal. Enforce descriptive-only corrections for expenses involving former members, including on undo |
 | Change the ledger | `create_expense`, `record_settlement`, `undo` | Return operation IDs, amounts and affected balances |
 | Check receipts | `list_attachments`, `get_attachment_status` | Read authorized metadata and verify completion |
@@ -98,8 +108,6 @@ These names adapt the Settl reference supplied during discovery. All tools below
 | Attach receipts | `upload_receipt`, `create_expense` with attachments, `add_attachment` | Pass a native file or upload images/PDFs from chat as base64 (or data URL) to get a `receiptId` for `create_expense`/`add_attachment`, pass `dataBase64` inline in one call, or fall back to a trusted URL / signed-in upload link |
 | Manage recurring expenses | `list_schedules`, `create_schedule`, `update_schedule`, `pause_schedule`, `resume_schedule`, `end_schedule` | Show next occurrence and distinguish future changes from edits to posted expenses |
 | Discuss an expense | `list_comments`, `add_comment` | Read and post in an authorized expense thread |
-| Optional spending summary | `get_spending_summary` | Enable only after cost testing. Keep ledger balances available independently |
-| Bulk entry | Repeated `create_expense` calls or an optional `log` wrapper | Report a result per item and preserve successful writes on partial failure |
 
 Return structured results and a short human-readable summary. Distinguish ambiguous input, validation errors, denied access and successful writes. Never silently create a person to resolve a name mismatch.
 

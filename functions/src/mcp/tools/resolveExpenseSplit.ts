@@ -1,4 +1,4 @@
-import { z } from "zod";
+import type { z } from "zod";
 import {
   loadAuthorizedGroup,
   loadStandaloneContacts,
@@ -6,21 +6,7 @@ import {
   type NamedEntity,
 } from "../../common/mcpHelpers";
 import { errResult, parseAmountField, type McpToolContext } from "../../common/mcpTools";
-
-export const itemizedToolInput = z.object({
-  items: z.array(
-    z.object({
-      description: z.string().optional(),
-      amountMinor: z.number().int().min(0).optional(),
-      amount: z.union([z.number().min(0), z.string().min(1)]).optional(),
-      participantIds: z.array(z.string()).optional(),
-      participantNames: z.array(z.string()).optional(),
-    }),
-  ),
-  discountMinor: z.number().int().min(0).default(0),
-  taxMinor: z.number().int().min(0).default(0),
-  tipMinor: z.number().int().min(0).default(0),
-});
+import type { expenseToolInput, itemizedToolInput } from "./expenseInput";
 
 export function resolveItemizedInput({
   itemized,
@@ -111,7 +97,7 @@ export function resolveExpenseSplit({
 }: {
   grant: McpToolContext["grant"];
   peoplePool: NamedEntity[];
-  args: z.infer<typeof import("./expenseCreate").expenseToolInput>;
+  args: z.infer<typeof expenseToolInput>;
   effectiveCurrency: string;
 }) {
   const resolveOne = (

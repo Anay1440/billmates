@@ -313,7 +313,7 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
     });
     expect(repeatAccept.ok).toBe(true);
 
-    // 2. Create Goa trip with Priya and guest Dev, plus a second distinct guest named Dev.
+    // 2. Create Goa trip with Priya and guest Dev.
     const goaRes = await callFunction<
       Record<string, unknown>,
       {
@@ -334,14 +334,6 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
     const devGuestId = goaRes.result.members.find(
       (m) => m.displayName === "Dev",
     )!.personId;
-
-    const secondDevGuest = await callFunction<
-      Record<string, unknown>,
-      { guestId: string }
-    >("createGuest", anay.idToken, { displayName: "Dev" });
-    expect(secondDevGuest.ok).toBe(true);
-    if (!secondDevGuest.ok) return;
-    const secondDevId = secondDevGuest.result.guestId;
 
     // 3. Standalone ₹400 taxi shared equally with Priya.
     const taxiRes = await callFunction<
@@ -369,7 +361,19 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       groupAccessMode: "all",
     });
 
-    await withMcpClient(mcpTokens.accessToken, async (client) => {
+    const secondDevId = await withMcpClient(mcpTokens.accessToken, async (client) => {
+      // A standalone guest with the same name must stay separate from the group member.
+      const secondDev = await client.callTool({
+        name: "create_guest",
+        arguments: { displayName: "Dev" },
+      });
+      expect(secondDev.isError).not.toBe(true);
+      expect(secondDev.structuredContent).toMatchObject({
+        guest: { displayName: "Dev", guestId: expect.any(String), groupIds: [] },
+      });
+      const { guest } = secondDev.structuredContent as { guest: { guestId: string } };
+      expect(guest.guestId).not.toBe(devGuestId);
+
       const lunchOut = await client.callTool({
         name: "create_expense",
         arguments: {
@@ -384,6 +388,15 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       expect(
         (lunchOut.content as Array<{ text: string }>)[0]!.text,
       ).toContain("Saved Lunch");
+
+      const lunch = lunchOut.structuredContent as {
+        expense: { expenseId: string; version: number };
+        operationId: string;
+      };
+      const lunchText = (lunchOut.content as Array<{ text: string }>)[0]!.text;
+      expect(lunchText).toContain("expenseId=" + lunch.expense.expenseId);
+      expect(lunchText).toContain("version=" + lunch.expense.version);
+      expect(lunchText).toContain("operationId=" + lunch.operationId);
 
       // 5. Dev pays Anay ₹100 toward Goa trip via MCP.
       const repayOut = await client.callTool({
@@ -404,6 +417,9 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       expect(
         repayStruct.balances.find((b) => b.personId === devGuestId)?.netMinor,
       ).toBe(-20000);
+
+      expect((repayOut.content as Array<{ text: string }>)[0]!.text)
+        .toContain("operationId=" + repayStruct.operationId);
 
       // 6. Undo that repayment by operationId: first without approvalId -> returns approvalUrl.
       const needApproval = await client.callTool({
@@ -452,6 +468,7 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       expect(
         (undoRepeat.structuredContent as { replayed: boolean }).replayed,
       ).toBe(true);
+      return guest.guestId;
     });
 
     // 7. Guest claim invitation for Dev (dev.email).
@@ -1377,7 +1394,7 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
     }
   }, 30000);
 
-  it("supports itemized splits on update_expense via MCP", async () => {
+  it("supports itemized edits, multiple payers and recurring splits via MCP", async () => {
     const runId = randomBytes(3).toString("hex");
     const [maya, rohan] = await Promise.all([
       createUser(`p4.maya.${runId}@example.com`, true),
@@ -1519,6 +1536,41 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
       expect(exp3.participants).toContainEqual(expect.objectContaining({ personId: maya.uid, paidMinor: 50000 }));
       expect(exp3.participants.find((p) => p.personId === maya.uid)?.shareMinor).toBe(40000);
       expect(exp3.participants.find((p) => p.personId === rohan.uid)?.shareMinor).toBe(10000);
+
+      const contributions = [
+        { personId: maya.uid, paidMinor: 30000 },
+        { personId: rohan.uid, paidMinor: 20000 },
+      ];
+      const edit = await client.callTool({
+        name: "update_expense",
+        arguments: {
+          expenseId: exp2.expenseId, expectedVersion: exp3.version, contributions,
+          splitMethod: "equal", participantIds: [maya.uid, rohan.uid], retryKey: "multiple-payers",
+        },
+      });
+      expect(edit.structuredContent).toMatchObject({
+        expense: { version: 4, participants: expect.arrayContaining(contributions.map(p => expect.objectContaining(p))) },
+      });
+
+      const schedule = {
+        name: "create_schedule",
+        arguments: {
+          groupId, description: "Monthly groceries", amount: "500", frequency: "monthly",
+          timeZone: "Asia/Kolkata", firstDate: "2099-03-01", retryKey: "recurring-exact",
+          splitMethod: "exact", contributions,
+          exactShares: [{ name: "me", amount: "150" }, { name: "Rohan", shareMinor: 35000 }],
+        },
+      };
+      const first = await client.callTool(schedule);
+      expect(first.structuredContent).toMatchObject({
+        replayed: false, initialExpense: null,
+        schedule: {
+          amountMinor: 50000, contributions, splitMethod: "exact",
+          exactShares: [{ personId: maya.uid, shareMinor: 15000 }, { personId: rohan.uid, shareMinor: 35000 }],
+        },
+      });
+      const retry = await client.callTool(schedule);
+      expect(retry.structuredContent).toEqual({ ...(first.structuredContent as object), replayed: true });
     });
   }, 30000);
 

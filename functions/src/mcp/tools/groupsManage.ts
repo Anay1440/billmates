@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { z } from "zod";
 import {
   balanceRecordSchema,
@@ -31,9 +32,9 @@ export function registerGroupManageTools(ctx: McpToolContext): void {
     {
       title: "List groups",
       description:
-        "List BillMates groups authorized for this assistant connection.",
+        "Find accessible groups among the 50 most recently updated memberships. Returns group IDs, default currencies, member counts and archive status.",
       inputSchema: z.object({}),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async () => {
       if (!grant.scopes.includes("mcp:read")) {
@@ -61,12 +62,11 @@ export function registerGroupManageTools(ctx: McpToolContext): void {
     {
       title: "Get group details",
       description:
-        "Look up a group by groupId or groupName, returning members and current balances.",
+        "Look up one group by groupId or unique groupName. Use members for active participant IDs, allMembers for former members, and balances for current nets.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
+        ...fields.groupTarget,
       }),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:read")) {
@@ -95,7 +95,7 @@ export function registerGroupManageTools(ctx: McpToolContext): void {
         content: [
           {
             type: "text",
-            text: `${group.name} (${group.groupId}) · ${group.defaultCurrency}${group.archived ? " [archived]" : ""} · ${activeMembers.length} active members: ${activeMembers.map((m) => m.displayName).join(", ")}.`,
+            text: `${group.name} (${group.groupId}) · ${group.defaultCurrency}${group.archived ? " [archived]" : ""} · ${activeMembers.length} active members: ${activeMembers.map((m) => `${m.displayName} (personId=${m.personId})`).join(", ")}.`,
           },
         ],
         structuredContent: {
@@ -112,15 +112,16 @@ export function registerGroupManageTools(ctx: McpToolContext): void {
     "create_group",
     {
       title: "Create a group",
-      description: "Create a new shared group with friends or guest members.",
+      description:
+        "Create a shared group including the signed-in user and up to 20 others in total. Use accepted friends' UIDs and names of new guests.",
       inputSchema: z.object({
-        name: z.string().trim().min(1).max(80),
-        defaultCurrency: currencyCodeSchema.optional(),
-        simplifyDebts: z.boolean().default(true),
-        guestNames: z.array(z.string().trim().min(1)).max(20).optional(),
-        memberUids: z.array(z.string().trim().min(1)).max(20).optional(),
+        name: z.string().trim().min(1).max(80).describe("New group name."),
+        defaultCurrency: currencyCodeSchema.optional().describe("Default currency for new group expenses."),
+        simplifyDebts: z.boolean().default(true).describe("Show fewer suggested transfers while preserving the original splits."),
+        guestNames: z.array(z.string().trim().min(1)).max(20).optional().describe("Names of new guests without accounts."),
+        memberUids: z.array(z.string().trim().min(1)).max(20).optional().describe("Accepted friends' UIDs from list_friends. The creator is included automatically."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.append,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -173,15 +174,14 @@ export function registerGroupManageTools(ctx: McpToolContext): void {
     {
       title: "Update group settings",
       description:
-        "Update group name, defaultCurrency, or simplifyDebts setting.",
+        "Change a group's name, default currency or debt simplification. Identify it by groupId or current groupName. Existing amounts keep their currencies.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
-        name: z.string().trim().min(1).max(80).optional(),
-        defaultCurrency: currencyCodeSchema.optional(),
-        simplifyDebts: z.boolean().optional(),
+        ...fields.groupTarget,
+        name: z.string().trim().min(1).max(80).optional().describe("New group name."),
+        defaultCurrency: currencyCodeSchema.optional().describe("Default currency for new group expenses."),
+        simplifyDebts: z.boolean().optional().describe("Show fewer suggested transfers while preserving the original splits."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.change,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -223,14 +223,14 @@ export function registerGroupManageTools(ctx: McpToolContext): void {
     "invite_member",
     {
       title: "Add member to group",
-      description: "Add a registered user or a guest member to a group.",
+      description:
+        "Add one member directly to a group by groupId or groupName. Supply an accepted friend's userUid or a new guestDisplayName. Members can see group history.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
-        userUid: z.string().optional(),
-        guestDisplayName: z.string().optional(),
+        ...fields.groupTarget,
+        userUid: z.string().optional().describe("Accepted friend's UID from list_friends. Omit guestDisplayName."),
+        guestDisplayName: z.string().optional().describe("Creates a new guest. Omit userUid."),
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.append,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { expect, it } from "vitest";
 import { verifyMcpAccessTokenValue } from "../../functions/src/mcp/oauthVerify";
+import { serverInstructions } from "../../functions/src/mcp/instructions";
 
 it("allows anonymous discovery but challenges tool calls and mixed batches", async () => {
   const post = (body: unknown, authorization?: string) =>
@@ -20,7 +21,10 @@ it("allows anonymous discovery but challenges tool calls and mixed batches", asy
     },
   });
   expect(init.status).toBe(200);
-  expect(await init.json()).toMatchObject({ id: 0, result: { protocolVersion: "2025-03-26" } });
+  expect(await init.json()).toMatchObject({
+    id: 0,
+    result: { protocolVersion: "2025-03-26", instructions: serverInstructions },
+  });
   const ready = await post({ jsonrpc: "2.0", method: "notifications/initialized" });
   expect(ready.status).toBe(202);
   const list = { jsonrpc: "2.0", method: "tools/list", id: 1 };

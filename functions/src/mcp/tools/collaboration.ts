@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { z } from "zod";
 import { formatMinorUnits } from "@billmates/core";
 import {
@@ -5,6 +6,7 @@ import {
   expenseSchema,
   mcpAttachmentInputSchema,
   recurringExpenseSchema,
+  receiptTargetSchema,
   type ExpenseCommentRecord,
   type ExpenseRecord,
 } from "@billmates/schemas";
@@ -71,11 +73,11 @@ export function registerCollaborationTools(ctx: McpToolContext): void {
     {
       title: "Attach a receipt to an expense",
       description:
-        "Attach an image or PDF receipt to an existing expense using a receiptId from upload_receipt, inline dataBase64 (base64 bytes or data URL), a supported client fileUrl, or generate a signed-in BillMates upload link (Attachment pending until upload completes).",
+        "Attach one receipt to an existing expense using receiptId, inline dataBase64 or a trusted fileUrl. Send fileName and contentType alone for a signed-in upload link. A pending link still requires upload.",
       inputSchema: mcpAttachmentInputSchema.extend({
-        expenseId: z.string().regex(/^[^/]+$/),
+        expenseId: receiptTargetSchema.shape.expenseId,
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.fileWrite,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -134,12 +136,12 @@ export function registerCollaborationTools(ctx: McpToolContext): void {
     {
       title: "List comments on an expense",
       description:
-        "List comments on an authorized expense, filtered by departure cutoff for former members.",
+        "Read the first visible comments on an expense, oldest first, up to 50. Former members see only comments through departure.",
       inputSchema: z.object({
-        expenseId: z.string().min(1),
-        limit: z.number().int().min(1).max(50).default(30),
+        expenseId: fields.expenseId,
+        limit: z.number().int().min(1).max(50).default(30).describe("Maximum records to request before access filtering."),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:read")) {
@@ -189,13 +191,14 @@ export function registerCollaborationTools(ctx: McpToolContext): void {
     "add_comment",
     {
       title: "Comment on an expense",
-      description: "Add a comment to an authorized expense thread.",
+      description:
+        "Post a comment as the signed-in user on an existing expense. The message is visible to people with access to the thread.",
       inputSchema: z.object({
-        expenseId: z.string().min(1),
-        body: z.string().trim().min(1).max(2000),
-        retryKey: z.string().min(1).max(128).optional(),
+        expenseId: fields.expenseId,
+        body: z.string().trim().min(1).max(2000).describe("Text to publish to the expense thread."),
+        retryKey: fields.retryKey,
       }),
-      annotations: { readOnlyHint: false },
+      annotations: fields.append,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -230,12 +233,12 @@ export function registerCollaborationTools(ctx: McpToolContext): void {
     {
       title: "List recurring expense schedules",
       description:
-        "List recurring expense schedules in authorized groups or across allowed scopes.",
+        "Find recurring expenses by group or across allowed scopes. Returns schedule IDs, status and next occurrence dates, newest schedules first.",
       inputSchema: z.object({
-        groupId: z.string().optional(),
-        limit: z.number().int().min(1).max(50).default(25),
+        groupId: fields.groupId,
+        limit: z.number().int().min(1).max(50).default(25).describe("Maximum records to request before access filtering."),
       }),
-      annotations: { readOnlyHint: true },
+      annotations: fields.read,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:read")) {

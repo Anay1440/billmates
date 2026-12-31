@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { canonicalPairKey } from "@billmates/core";
 import { currencyCodeSchema, pairBalanceRecordSchema } from "@billmates/schemas";
 import { randomUUID } from "node:crypto";
@@ -11,7 +12,7 @@ import {
   type NamedEntity,
 } from "../../common/mcpHelpers";
 import { registerUndoTool } from "./registerUndoTool";
-import { errResult, parseAmountField, type McpToolContext } from "../../common/mcpTools";
+import { errResult, ledgerReceipt, parseAmountField, type McpToolContext } from "../../common/mcpTools";
 
 export function registerSettlementAndUndoTools(ctx: McpToolContext): void {
   const { server, grant, origin, mcpSource, onRateLimit } = ctx;
@@ -25,22 +26,21 @@ export function registerSettlementAndUndoTools(ctx: McpToolContext): void {
     {
       title: "Record a repayment",
       description:
-        "Record a repayment between two people in a group or standalone. Asks if multiple currencies have open balances.",
+        "Record a repayment already made by or to the signed-in user. Supply the recipient and amount or amountMinor. Ask which currency if several are open. This changes ledger balances without moving money.",
       inputSchema: z.object({
-        scopeType: z.enum(["group", "standalone"]).default("group"),
-        groupId: z.string().optional(),
-        groupName: z.string().optional(),
-        fromPersonId: z.string().optional(),
-        fromName: z.string().optional(),
-        toPersonId: z.string().optional(),
-        toName: z.string().optional(),
-        amountMinor: z.number().int().min(1).optional(),
-        amount: z.union([z.number().positive(), z.string().min(1)]).optional(),
-        currency: currencyCodeSchema.optional(),
-        note: z.string().max(160).optional(),
-        retryKey: z.string().min(1).max(128).optional(),
+        scopeType: z.enum(["group", "standalone"]).default("group").describe("Choose group with groupId or groupName, or standalone for a direct repayment."),
+        ...fields.groupTarget,
+        fromPersonId: z.string().optional().describe("Person who paid. Defaults to the signed-in user."),
+        fromName: z.string().optional().describe("Payer name or @username instead of fromPersonId."),
+        toPersonId: z.string().optional().describe("Who received the repayment. Supply this or toName."),
+        toName: z.string().optional().describe("Recipient name, @username or 'me' instead of toPersonId."),
+        amountMinor: fields.amountMinor,
+        amount: fields.amount,
+        currency: currencyCodeSchema.optional().describe("Use the original repayment currency. Omit to infer a single open currency or use the ledger default."),
+        note: z.string().max(160).optional().describe("Optional note recorded with the repayment."),
+        retryKey: fields.retryKey,
       }),
-      annotations: { readOnlyHint: false, idempotentHint: true },
+      annotations: fields.append,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -153,7 +153,7 @@ export function registerSettlementAndUndoTools(ctx: McpToolContext): void {
           source: mcpSource,
         });
         return {
-          content: [{ type: "text", text: result.receiptText }],
+          content: [{ type: "text", text: ledgerReceipt(result) }],
           structuredContent: result,
         };
       } catch (err) {

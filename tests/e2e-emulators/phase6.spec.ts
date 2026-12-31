@@ -1,4 +1,5 @@
 import { checkAmount } from "./common/checkAmount";
+import { readFile } from "node:fs/promises";
 import { test, expect, type Page } from "@playwright/test";
 
 import { waitForOverlayDismissal } from "./common/navigation";
@@ -17,9 +18,22 @@ async function openImport(page: Page, project: string) {
   await page.getByRole("button", { name: "Create group", exact: true }).click();
   await expect(page.getByRole("heading", { name: /Migration Trip/ })).toBeVisible();
 
-  // 2. Open Import / Export page from group settings (not a dialog), preview a Splitwise CSV with an imported_net row + held repayment.
+  const groupUrl = page.url();
+  await expect(page.getByText("No entries yet. Add an expense or import existing records.", { exact: true })).toBeVisible();
+  const shortcut = page.getByRole("link", { name: "Import expenses" });
+  await expect(shortcut).toBeVisible();
+  await checkImportLayout(page);
+  await shortcut.press("Enter");
+  await expect(page).toHaveURL(groupUrl + "/settings/import-export");
+  await expect(page.getByLabel("Choose CSV / JSON")).toBeEnabled();
+  await page.goBack();
+  await expect(page).toHaveURL(groupUrl);
+
+  // The settings route remains available independently of the empty ledger.
   await page.getByRole("button", { name: "Settings" }).click();
-  await page.getByRole("link", { name: /Import \/ Export/ }).click();
+  const settingsLink = page.getByRole("link", { name: /Import \/ Export/ });
+  await expect(settingsLink).toContainText("Import and export expenses");
+  await settingsLink.click();
   await expect(page).toHaveURL(/\/app\/groups\/[^/]+\/settings\/import-export$/);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Import & export" })).toBeVisible();
@@ -55,7 +69,8 @@ test("match people locally and revisit settings before import", async ({ page },
   const sam = page.getByRole("combobox", { name: "Map participant Sam" });
   await expect(alex).toBeVisible();
   await checkImportLayout(page);
-  await expect(page.getByRole("button", { name: "Export JSON" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "BillMates JSON" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Splitwise CSV" })).toHaveCount(0);
   const requests: string[] = [];
   page.on("request", (req) => {
     if (req.method() === "POST" && req.url().includes("previewImport")) requests.push(req.url());
@@ -77,7 +92,9 @@ test("match people locally and revisit settings before import", async ({ page },
   await expect(page.getByRole("button", { name: "Import 1 ready row" })).toBeEnabled();
   expect(requests).toHaveLength(1);
   await page.getByRole("button", { name: "Cancel", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Export JSON" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "BillMates JSON" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Splitwise CSV" })).toBeVisible();
+  await checkImportLayout(page);
 });
 
 test("filter Splitwise rows without changing the import plan", async ({ page }, testInfo) => {
@@ -159,9 +176,22 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   });
 
   await expect(page.getByText(/Splitwise CSV · trip.csv/)).toHaveCount(0);
-  // Trigger group JSON export download cleanly on the page.
+  const splitwiseDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Splitwise CSV" }).press("Enter");
+  const file = await splitwiseDownload;
+  expect(file.suggestedFilename()).toMatch(/-splitwise\.csv$/);
+  const content = await readFile(await file.path(), "utf8");
+  expect(content).toMatch(/^Date,Description,Category,Cost,Currency,/);
+  expect(content).toContain(",Hotel Booking,Lodging,100.00,USD,");
+  expect(content).toContain(",Total balance,,,USD,");
+  expect(content).not.toContain("Priya settled up");
+
+  const nativeCsvDownload = page.waitForEvent("download");
+  await page.getByRole("button", { name: "BillMates CSV" }).click();
+  expect(await readFile(await (await nativeCsvDownload).path(), "utf8")).toContain("billmatesCsvVersion");
+
   const downloadPromise = page.waitForEvent("download");
-  await page.getByRole("button", { name: "Export JSON" }).click();
+  await page.getByRole("button", { name: "BillMates JSON" }).click();
   const download = await downloadPromise;
   expect(download.suggestedFilename()).toMatch(/^billmates-group-.*\.json$/);
 
@@ -171,6 +201,8 @@ test("Phase 6 Splitwise preview & import, group/settings export, and Home conver
   await page.getByRole("link", { name: "Back to group" }).click();
 
   await expect(page.getByText("Hotel Booking")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Load older", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Import expenses" })).toHaveCount(0);
   await page.getByRole("button", { name: "Load older", exact: true }).click();
   // 3. Inspect the imported_net expense in the group list and verify ExpenseDetailModal labeling.
   await expect(page.getByText("Imported net entry (payer & shares unknown)")).toBeVisible();

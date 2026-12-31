@@ -265,6 +265,7 @@ export async function requestDestructiveApprovalResponse(args: {
 
 export function formatExpenseSummaryLine(e: {
   expenseId: string;
+  version: number;
   description: string;
   groupName: string | null;
   scopeType: string;
@@ -276,5 +277,5 @@ export function formatExpenseSummaryLine(e: {
 }): string {
   const scope = e.groupName ?? (e.scopeType === "personal" ? "Personal" : "Standalone");
   const statusTag = e.status === "deleted" ? " [deleted]" : "";
-  return `${e.description}${statusTag} · ${scope} · ${formatMinorUnits(e.totalMinor, e.currency)} · Added by ${e.createdByName} via ${e.sourceLabel} (${e.expenseId})`;
+  return `${e.description}${statusTag} · ${scope} · ${formatMinorUnits(e.totalMinor, e.currency)} · Added by ${e.createdByName} via ${e.sourceLabel} (expenseId=${e.expenseId} version=${e.version})`;
 }

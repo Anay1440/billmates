@@ -1,3 +1,4 @@
+import * as fields from "../../common/mcpFields";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
@@ -174,10 +175,10 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
     {
       title: "Upload receipt image or PDF",
       description:
-        "Call first to stage a chat receipt (JPEG, PNG, WebP, GIF or PDF, max 10 MB). Prefer the original chat file in file. Otherwise use actual dataBase64 bytes with fileName. Never invent file bytes or URLs. Pass the receiptId in create_expense attachments or add_attachment.",
+        "Stage one JPEG, PNG, WebP, GIF or PDF up to 10 MB. Prefer the original chat file, or use real dataBase64 with fileName. Never invent bytes or URLs. Pass receiptId to create_expense or add_attachment to finish attaching it.",
       _meta: { "openai/fileParams": ["file"] },
       inputSchema: z.object({
-        file: assistantFileSchema.optional(),
+        file: assistantFileSchema.optional().describe("Original client-provided chat file. Use instead of dataBase64."),
         fileName: z
           .string()
           .trim()
@@ -209,7 +210,7 @@ export function registerReceiptUploadTool(ctx: McpToolContext): void {
             "Optional idempotency key so retries return the same receiptId.",
           ),
       }),
-      annotations: { readOnlyHint: false, idempotentHint: true },
+      annotations: fields.fileWrite,
     },
     async (args) => {
       const fileUrlInfo = args.file?.download_url

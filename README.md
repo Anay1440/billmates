@@ -34,7 +34,7 @@ The intended result is one expense visible on the phone and in the assistant. Ea
 - [Architecture](docs/architecture.md) records the approved stack, workspace layout and data access rules.
 - [Firestore and ledger design](docs/firestore.md) maps the proposed collections, transaction rules and balance checks.
 - [Implementation proposals](docs/implementation.md) cover ledger math, offline sync, recurring expenses, mobile design and imports.
-- [MCP integration](docs/mcp.md) describes connection permissions, example requests and candidate tools.
+- [MCP integration](docs/mcp.md) covers permissions and example requests. The [tool reference](docs/mcp-tools.md) lists server instructions, descriptions and arguments.
 - [Deployment](docs/deployment.md) covers local emulation, automatic production releases, self-hosting and service limits.
 - [Roadmap](docs/roadmap.md) lists implementation phases, acceptance checks and remaining technical choices.
 

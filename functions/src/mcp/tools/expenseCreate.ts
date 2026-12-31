@@ -1,83 +1,19 @@
+import * as fields from "../../common/mcpFields";
 import {
-  currencyCodeSchema,
   mcpAttachmentInputSchema,
-  splitMethodSchema,
   type ExpenseAttachmentRecord,
 } from "@billmates/schemas";
-import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { db } from "../../admin";
 import { executeCreateExpense, RateLimitError } from "../../ledger/operations";
-import { loadAuthorizedGroup, loadStandaloneContacts, type NamedEntity } from "../../common/mcpHelpers";
 import { receiptFailure } from "../../common/receiptErrors";
 import { sha256Hex } from "../../common/attachmentValidation";
 import { resolveMcpAttachment } from "./receipts";
-import { itemizedToolInput, resolveExpenseSplit } from "./resolveExpenseSplit";
-import { errResult, type McpToolContext } from "../../common/mcpTools";
-export const expenseToolInput = z.object({
-  scopeType: z.enum(["group", "standalone", "personal"]).default("group"),
-  groupId: z.string().optional(),
-  groupName: z.string().optional(),
-  description: z.string().min(1).max(160),
-  amountMinor: z.number().int().min(1).optional(),
-  amount: z.union([z.number().positive(), z.string().min(1)]).optional(),
-  currency: currencyCodeSchema.optional(),
-  splitMethod: splitMethodSchema.default("equal"),
-  payerId: z.string().optional(),
-  payerName: z.string().optional(),
-  contributions: z
-    .array(
-      z.object({
-        personId: z.string().optional(),
-        name: z.string().optional(),
-        paidMinor: z.number().int().min(0).optional(),
-        amount: z.union([z.number().min(0), z.string().min(1)]).optional(),
-      }),
-    )
-    .optional(),
-  participantIds: z.array(z.string().min(1)).optional(),
-  participantNames: z.array(z.string().min(1)).optional(),
-  exactShares: z
-    .array(
-      z.object({
-        personId: z.string().optional(),
-        name: z.string().optional(),
-        shareMinor: z.number().int().min(0).optional(),
-        amount: z.union([z.number().min(0), z.string().min(1)]).optional(),
-      }),
-    )
-    .optional(),
-  percentageShares: z
-    .array(
-      z.object({
-        personId: z.string().optional(),
-        name: z.string().optional(),
-        percent: z.number().min(0).max(100),
-      }),
-    )
-    .optional(),
-  weightedShares: z
-    .array(
-      z.object({
-        personId: z.string().optional(),
-        name: z.string().optional(),
-        weight: z.number().min(0),
-      }),
-    )
-    .optional(),
-  itemized: itemizedToolInput.optional(),
-  category: z.string().trim().min(1).max(40).default("General"),
-  tags: z.array(z.string().trim().min(1).max(30)).max(10).default([]),
-  expenseDate: z.string().optional(),
-  attachments: z.array(mcpAttachmentInputSchema).max(5).optional(),
-  retryKey: z.string().min(1).max(128).optional(),
-});
+import { expenseDate, expenseToolInput } from "./expenseInput";
+import { prepareExpense } from "./prepareExpense";
+import { errResult, ledgerReceipt, type McpToolContext } from "../../common/mcpTools";
 
 export function registerExpenseCreateTool(ctx: McpToolContext): void {
   const { server, grant, origin, mcpSource, onRateLimit } = ctx;
-  void origin;
-  void mcpSource;
-  void onRateLimit;
 
   // --- Expense creation, update, deletion & history ---
   server.registerTool(
@@ -85,9 +21,14 @@ export function registerExpenseCreateTool(ctx: McpToolContext): void {
     {
       title: "Create expense",
       description:
-        "Save an expense in a group, standalone with friends/guests, or as a private personal expense. Supports equal, exact, percentage, weighted shares, itemized bills, multiple payers, categories, tags, and receipt attachments (via receiptId from upload_receipt, inline dataBase64, trusted fileUrl, or pending upload link).",
-      inputSchema: expenseToolInput,
-      annotations: { readOnlyHint: false, idempotentHint: true },
+        "Save one group, standalone or private personal expense. Provide amount or amountMinor unless itemized. Equal group splits default to all active members. For exact, percentage, weighted or itemized splits, set splitMethod and its matching breakdown. Use contributions for multiple payers and a unique retryKey per expense. Check attachmentResults separately and offer undo using operationId.",
+      inputSchema: expenseToolInput.extend({
+        expenseDate,
+        attachments: z.array(mcpAttachmentInputSchema).max(5).optional().describe(
+          "Up to five receipts. Prefer a receiptId from upload_receipt per file. Retry failures with add_attachment on the saved expense.",
+        ),
+      }),
+      annotations: fields.fileWrite,
     },
     async (args) => {
       if (!grant.scopes.includes("mcp:write")) {
@@ -100,76 +41,15 @@ export function registerExpenseCreateTool(ctx: McpToolContext): void {
         );
       }
 
-      const userSnap = await db.collection("users").doc(grant.uid).get();
-      const userCurrency = userSnap.data()?.defaultCurrency as string | undefined;
-
-      let groupId: string | undefined;
-      let groupCurrency: string | undefined;
-      let peoplePool: NamedEntity[] = [];
-
-      if (args.scopeType === "group") {
-        const resolvedGroup = await loadAuthorizedGroup(grant, {
-          groupId: args.groupId,
-          groupName: args.groupName,
-        });
-        if (!resolvedGroup.ok) return errResult(resolvedGroup.message);
-        if (!resolvedGroup.isActiveMember) {
-          return errResult("Only active group members can create expenses.");
-        }
-        groupId = resolvedGroup.group.groupId;
-        groupCurrency = resolvedGroup.group.defaultCurrency;
-        peoplePool = resolvedGroup.activeMembers.map((m) => ({
-          personId: m.personId,
-          uid: m.uid,
-          displayName: m.displayName,
-          username: m.username,
-        }));
-      } else if (args.scopeType === "standalone") {
-        const contacts = await loadStandaloneContacts(grant.uid);
-        peoplePool = contacts.people;
-      }
-
-      const effectiveCurrency = args.currency ?? groupCurrency ?? userCurrency;
-      if (!effectiveCurrency) {
-        return errResult("Specify a currency for this expense.");
-      }
-
-      const split = resolveExpenseSplit({ grant, peoplePool, args, effectiveCurrency });
-      if (!("ok" in split)) return split;
-      const {
-        amountMinor,
-        payerId,
-        contributions,
-        participantIds,
-        exactShares,
-        percentageShares,
-        weightedShares,
-        itemized,
-      } = split;
-
-      const retryKey = args.retryKey ?? randomUUID();
+      const prepared = await prepareExpense(grant, args);
+      if (!("input" in prepared)) return prepared;
 
       try {
         const result = await executeCreateExpense({
           actorUid: grant.uid,
           rawInput: {
-            scopeType: args.scopeType,
-            groupId,
-            description: args.description,
-            amountMinor: amountMinor ?? undefined,
-            currency: effectiveCurrency,
-            splitMethod: args.splitMethod,
-            payerId,
-            contributions,
-            participantIds,
-            exactShares,
-            percentageShares,
-            weightedShares,
-            itemized,
-            category: args.category,
-            tags: args.tags,
+            ...prepared.input,
             expenseDate: args.expenseDate,
-            retryKey,
           },
           source: mcpSource,
         });
@@ -200,7 +80,7 @@ export function registerExpenseCreateTool(ctx: McpToolContext): void {
               origin,
               expenseId: result.expense.expenseId,
               item: att.receiptId || att.uploadId ? att : {
-                ...att, uploadId: sha256Hex(JSON.stringify([grant.grantId, retryKey, index])),
+                ...att, uploadId: sha256Hex(JSON.stringify([grant.grantId, prepared.input.retryKey, index])),
               },
               fallbackToPendingLink: true,
             });
@@ -230,10 +110,7 @@ export function registerExpenseCreateTool(ctx: McpToolContext): void {
           }
         }
 
-        const textOut =
-          attachmentNotes.length > 0
-            ? `${result.receiptText}\n${attachmentNotes.join("\n")}`
-            : result.receiptText;
+        const textOut = [ledgerReceipt(result), ...attachmentNotes].join("\n");
 
         return {
           content: [{ type: "text", text: textOut }],
