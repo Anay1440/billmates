@@ -1,6 +1,6 @@
 import { logLedgerChange } from "../common/ledgerChanges";
 import { canonicalPairKey, normalizeUsername } from "@billmates/core";
-import { FieldValue } from "firebase-admin/firestore";
+import { FieldValue, Filter } from "firebase-admin/firestore";
 import { adminAuth, db } from "../admin";
 import {
   buildDeletedParticipantId,
@@ -174,7 +174,10 @@ export async function cleanupDeletedAccount(
   }
 
   // 4. Anonymize group membership records and pause affected recurring schedules.
-  const groupsSnap = await db.collection("groups").where("memberUids", "array-contains", uid).get();
+  const groupsSnap = await db.collection("groups").where(Filter.or(
+    Filter.where("memberUids", "array-contains", uid),
+    Filter.where("deletedBy", "==", uid),
+  )).get();
   for (const gDoc of groupsSnap.docs) {
     const memberRef = gDoc.ref.collection("members").doc(uid);
     const memberSnap = await memberRef.get();
@@ -201,7 +204,9 @@ export async function cleanupDeletedAccount(
     await gDoc.ref.update({
       memberUids: FieldValue.arrayRemove(uid),
       activeMemberUids: FieldValue.arrayRemove(uid),
-      memberCount: Math.max(1, activeCount),
+      memberCount: gDoc.get("deletedAt") ? 0 : Math.max(1, activeCount),
+      ...(gDoc.get("deletedBy") === uid ? { deletedBy: anonId } : {}),
+      ...(gDoc.get("createdBy") === uid ? { createdBy: anonId } : {}),
       updatedAt: nowIso,
     });
     anonymizedSharedRecords += 1;

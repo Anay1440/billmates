@@ -23,6 +23,7 @@ import {
 import { getFirestore } from "firebase-admin/firestore";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { cleanupDeletedAccount } from "../../functions/src/api/accountCleanup";
 import { executeStageReceipt } from "../../functions/src/api/stagedReceipts";
 import { executeCreateExpense } from "../../functions/src/ledger/createExpenseCommand";
 import { adminMessaging, db as adminDb } from "../../functions/src/admin";
@@ -307,6 +308,25 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
     expect(adminDb).toBeDefined();
   });
 
+  it("anonymizes membership even after the user deleted the group", async () => {
+    const owner = await createUser(`solo.${runId}@example.com`, true);
+    await callFunction("completeOnboarding", owner.idToken, {
+      displayName: "Mira", username: "solo_" + runId, defaultCurrency: "INR",
+    });
+    const created = await callFunction<object, { group: { groupId: string } }>(
+      "createGroup", owner.idToken, { name: "Solo" },
+    );
+    if (!created.ok) throw new Error(created.message);
+    const { groupId } = created.result.group;
+    expect((await callFunction("deleteGroup", owner.idToken, { groupId })).ok).toBe(true);
+    const { anonymizedParticipantId } = await cleanupDeletedAccount(owner.uid);
+    const ref = adminDb.collection("groups").doc(groupId);
+    expect((await ref.get()).data()).toMatchObject({
+      memberCount: 0, deletedBy: anonymizedParticipantId, createdBy: anonymizedParticipantId,
+    });
+    expect((await ref.collection("members").doc(owner.uid).get()).exists).toBe(false);
+  }, 30_000);
+
   it("sends one shared expense to both devices, respects token changes and device opt-out", async () => {
     const group = await callFunction<Record<string, unknown>, { group: { groupId: string } }>(
       "createGroup", anay.idToken, {
@@ -508,6 +528,15 @@ describe("Phase 5 recurring schedules, receipts, comments, guest suppression & a
       .where("kind", "==", "recurring_paused")
       .get();
     expect(anayNotifs.size).toBeGreaterThanOrEqual(1);
+
+    expect((await callFunction("deleteGroup", priya.idToken, { groupId })).ok).toBe(false);
+    expect((await callFunction("deleteGroup", anay.idToken, { groupId })).ok).toBe(true);
+    const retained = await firestore.collection("groups").doc(groupId).get();
+    expect(retained.data()).toMatchObject({
+      archived: true, memberCount: 0, activeMemberUids: [], memberUids: [priya.uid],
+    });
+    const schedules = await firestore.collection("recurringExpenses").where("groupId", "==", groupId).get();
+    expect(schedules.empty).toBe(true);
   }, 30_000);
 
   it(

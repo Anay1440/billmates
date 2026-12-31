@@ -1,4 +1,5 @@
 import "./options";
+export { deleteGroup } from "./api/deleteGroup";
 export { setPicture } from "./api/pictures";
 export { health } from "./api/health";
 export {

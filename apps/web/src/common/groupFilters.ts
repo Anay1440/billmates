@@ -19,6 +19,17 @@ export function isGroupActive(group: GroupSummary, uid: string): boolean {
   return !group.archived && isActiveGroupMember(group, uid);
 }
 
+export function canDeleteGroup(group: GroupSummary, uid: string): boolean {
+  const active = group.activeMemberUids ?? group.memberUids;
+  return (
+    !isPersonalGroupId(group.groupId) &&
+    !group.archived &&
+    group.memberCount === 1 &&
+    active.length === 1 &&
+    active[0] === uid
+  );
+}
+
 export function filterGroupsByStatus(
   groups: readonly GroupSummary[],
   uid: string,

@@ -680,6 +680,32 @@ test("checks discovery, appearance, live friend pictures and friend removal", as
   ).toBe(true);
 });
 
+test("cancels and confirms deleting a solo group", async ({ page }, testInfo) => {
+  const user = "solo_" + testInfo.project.name + "_" + Date.now().toString(36);
+  await registerAndOnboard(page, user + "@example.com", "Solo Test", user);
+  await page.goto("/app/groups?create=1");
+  await page.getByLabel("Group name").fill("Temporary trip");
+  await page.getByRole("button", { name: "Create group", exact: true }).click();
+  await page
+    .getByRole("region", { name: "Selected group details" })
+    .getByRole("button", { name: "Settings" })
+    .click();
+  const remove = page.getByRole("button", { name: "Delete group", exact: true });
+  await expect(page.getByRole("button", { name: "Archive group", exact: true })).toBeVisible();
+  await remove.press("Enter");
+  const dialog = page.getByRole("alertdialog", { name: "Delete Temporary trip?" });
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+  await waitForOverlayDismissal(page);
+  await remove.click();
+  await dialog.getByRole("button", { name: "Delete group" }).click();
+  await expect(page).toHaveURL(/\/app\/groups$/);
+  await page.reload();
+  await page.getByRole("button", { name: "All", exact: true }).click();
+  await expect(page.getByText("Personal", { exact: true }).first()).toBeVisible();
+  await expect(page.getByText("Temporary trip")).toHaveCount(0);
+});
+
 test("adds and removes the last guest from the Friends directory", async ({ page }, testInfo) => {
   const user = "guest_" + testInfo.project.name + "_" + Date.now().toString(36);
   await registerAndOnboard(page, user + "@example.com", "Guest Test", user);
@@ -857,6 +883,7 @@ test("supports Phase 4 expense panels, personal expense, edits, soft deletion, s
     .getByRole("region", { name: "Selected group details" })
     .getByRole("button", { name: "Settings" })
     .click();
+  await expect(page.getByRole("button", { name: "Delete group" })).toHaveCount(0);
   await page
     .getByRole("button", { name: "Archive group", exact: true })
     .click();

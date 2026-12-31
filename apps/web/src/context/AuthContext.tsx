@@ -33,6 +33,7 @@ import {
 import {
   addGroupMember,
   addGroupMembers,
+  deleteGroup,
   archiveGroup,
   createExpense,
   createGroup,
@@ -73,6 +74,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     addGroupMembers,
     removeGroupMember,
     leaveGroup,
+    deleteGroup,
     archiveGroup,
     unarchiveGroup,
     createExpense,

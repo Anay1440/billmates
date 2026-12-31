@@ -3,6 +3,7 @@ import type { GroupSummary, UserAccount } from "../../packages/schemas/src";
 import type { CurrencySignedAmount } from "../../apps/web/src/common/currencyGroups";
 import {
   buildGroupDirectorySections,
+  canDeleteGroup,
   filterGroupsByQuery,
   filterGroupsByStatus,
   getGroupEmptyMessage,
@@ -75,6 +76,15 @@ describe("personal group", () => {
     createdAt: "2026-01-01T00:00:00.000Z",
     updatedAt: "2026-01-02T00:00:00.000Z",
   };
+
+  it("only offers deletion to the sole active member of a shared, unarchived group", () => {
+    const solo = { ...sharedGroup, activeMemberUids: [account.uid], memberCount: 1 };
+    expect(canDeleteGroup(solo, account.uid)).toBe(true);
+    expect(canDeleteGroup(solo, "user_2")).toBe(false);
+    expect(canDeleteGroup({ ...solo, memberCount: 2 }, account.uid)).toBe(false);
+    expect(canDeleteGroup({ ...solo, archived: true }, account.uid)).toBe(false);
+    expect(canDeleteGroup(buildPersonalGroup(account), account.uid)).toBe(false);
+  });
 
   it("identifies personal group ids accurately", () => {
     const id = personalGroupId("user_1");

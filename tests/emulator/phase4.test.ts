@@ -275,6 +275,50 @@ describe("Phase 4 complete ledger, membership, MCP tools, departure cutoff & sca
     await env?.cleanup();
   });
 
+  it("deletes only solo groups, checking live membership and accepting retries", async () => {
+    const created = await callFunction<object, { group: { groupId: string } }>(
+      "createGroup",
+      anay.idToken,
+      { name: "Temporary trip" },
+    );
+    if (!created.ok) throw new Error(created.message);
+    const { groupId } = created.result.group;
+    const remove = (token = anay.idToken) => callFunction("deleteGroup", token, { groupId });
+    const db = env.authenticatedContext(anay.uid, { email_verified: true }).firestore();
+    const ref = doc(db, "groups", groupId);
+    await assertSucceeds(getDoc(ref));
+    expect(await remove(dev.idToken)).toMatchObject({ code: "PERMISSION_DENIED" });
+    expect(
+      await callFunction("deleteGroup", anay.idToken, { groupId: "personal_" + anay.uid }),
+    ).toMatchObject({ code: "FAILED_PRECONDITION" });
+    expect(await callFunction("archiveGroup", anay.idToken, { groupId })).toMatchObject({
+      ok: true,
+    });
+    expect(await remove()).toMatchObject({ code: "FAILED_PRECONDITION" });
+    expect(await callFunction("unarchiveGroup", anay.idToken, { groupId })).toMatchObject({
+      ok: true,
+    });
+    const added = await callFunction<object, { member: { personId: string } }>(
+      "addGroupMember",
+      anay.idToken,
+      { groupId, member: { kind: "guest", displayName: "Mira" } },
+    );
+    if (!added.ok) throw new Error(added.message);
+    expect(await remove()).toMatchObject({ code: "FAILED_PRECONDITION" });
+    expect(
+      await callFunction("removeGroupMember", anay.idToken, {
+        groupId,
+        personId: added.result.member.personId,
+      }),
+    ).toMatchObject({ ok: true });
+    expect(await remove()).toMatchObject({ ok: true });
+    expect(await remove()).toMatchObject({ ok: true });
+    await assertFails(getDoc(ref));
+    expect(await callFunction("unarchiveGroup", anay.idToken, { groupId })).toMatchObject({
+      code: "PERMISSION_DENIED",
+    });
+  }, 60_000);
+
   it("executes the full walkthrough: friends, standalone, Goa trip, MCP settlements & approval undo, guest claims, multi-currency edits & notifications", async () => {
     // 1. Friend request: sender cannot accept on behalf of recipient; repeated acceptance is idempotent.
     const reqRes = await callFunction<

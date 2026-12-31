@@ -1,5 +1,6 @@
-import { Archive, ArchiveRestore, LogOut, Plus, Settings2 } from "lucide-react";
+import { Archive, ArchiveRestore, LogOut, Plus, Settings2, Trash2 } from "lucide-react";
 import { ActionIcon, IconButton } from "../common/ActionButton";
+import { canDeleteGroup } from "../common/groupFilters";
 import { formatGroupSubtitle } from "../common/personalGroup";
 import { UserAvatar } from "../common/UserAvatar";
 import { RecurringSchedulesCard } from "../components/RecurringSchedulesCard";
@@ -30,6 +31,8 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
     handleUnarchive,
   } = model;
   if (!selectedGroup) return null;
+  const canDelete = canDeleteGroup(selectedGroup, model.account.uid);
+  const DangerIcon = canDelete ? Trash2 : LogOut;
   const isSettingsView = settingsOpen && settingsSection === "settings";
   return (
     <div
@@ -48,7 +51,11 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
       >
         <div className="flex min-w-0 flex-1 items-center gap-3">
           {!settingsOpen && (
-            <UserAvatar displayName={selectedGroup.name} avatarUrl={selectedGroup.avatarUrl} size="lg" />
+            <UserAvatar
+              displayName={selectedGroup.name}
+              avatarUrl={selectedGroup.avatarUrl}
+              size="lg"
+            />
           )}
           <div className="min-w-0 flex-1">
             <h1 className="truncate text-2xl font-bold tracking-tight">{selectedGroup.name}</h1>
@@ -179,7 +186,7 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
           initialResumeJob={resumableImportJob}
         />
       ) : null}
-      {isSettingsView && !selectedGroup.archived && !isPersonalGroup && (
+      {isSettingsView && isActiveMember && !selectedGroup.archived && !isPersonalGroup && (
         <div className="space-y-2">
           <h3 className="px-1 text-xs font-semibold uppercase tracking-wide text-[var(--bm-text-muted)]">
             Danger zone
@@ -206,21 +213,29 @@ export function GroupHeader({ model }: { model: GroupsPageModel }) {
             </div>
             <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-[var(--bm-negative)]">Leave this group</p>
+                <p className="text-sm font-medium text-[var(--bm-negative)]">
+                  {canDelete ? "Delete this group" : "Leave this group"}
+                </p>
                 <p className="text-xs text-[var(--bm-text-muted)]">
-                  Remove yourself from future splits and group updates.
+                  {canDelete
+                    ? "You’re the only member. Deleting this group is permanent."
+                    : "Remove yourself from future splits and group updates."}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => {
                   setConfirmError(null);
-                  setConfirmState({ kind: "leave" });
+                  setConfirmState(
+                    canDelete
+                      ? { kind: "delete", groupId: selectedGroup.groupId }
+                      : { kind: "leave" },
+                  );
                 }}
                 className="inline-flex h-10 shrink-0 items-center gap-2 rounded-xl border border-[var(--bm-negative)] px-4 text-xs font-semibold text-[var(--bm-negative)] hover:bg-[var(--bm-surface-subtle)] cursor-pointer"
               >
-                <LogOut size={14} aria-hidden="true" />
-                <span>Leave group</span>
+                <DangerIcon size={14} aria-hidden="true" />
+                <span>{canDelete ? "Delete group" : "Leave group"}</span>
               </button>
             </div>
           </section>

@@ -242,7 +242,7 @@ export const groupSummarySchema = z.object({
   archived: z.boolean(),
   memberUids: z.array(z.string()),
   activeMemberUids: z.array(z.string()).optional(),
-  memberCount: z.number().int().min(1),
+  memberCount: z.number().int().nonnegative(),
   createdBy: z.string().min(1),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -295,6 +295,10 @@ export const removeGroupMemberInputSchema = z.object({
 export type RemoveGroupMemberInput = z.infer<
   typeof removeGroupMemberInputSchema
 >;
+
+export const deleteGroupInputSchema = z.strictObject({
+  groupId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+});
 
 export const groupActionInputSchema = z.object({
   groupId: z.string().trim().min(1),

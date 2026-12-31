@@ -79,6 +79,8 @@ export const leaveGroup = async (input: GroupActionInput) => {
     member: groupMemberSchema.parse(data.member),
   };
 };
+export const deleteGroup = (input: GroupActionInput) =>
+  callBackend<GroupActionInput, GroupActionInput>("deleteGroup", input);
 export const archiveGroup = async (input: GroupActionInput) => {
   const data = await callBackend<GroupActionInput, GroupSummary>("archiveGroup", input);
   return groupSummarySchema.parse(data);
