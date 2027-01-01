@@ -65,6 +65,9 @@ pnpm exec firebase deploy --only firestore,storage --project "$PROJECT_ID"
 # Optional for a new bucket. Merge existing lifecycle rules before updating an existing bucket.
 BUCKET=$(node -p 'JSON.parse(process.env.VITE_FIREBASE_CONFIG).storageBucket')
 gcloud storage buckets update "gs://$BUCKET" --lifecycle-file=storage.lifecycle.json
+# Allow CORS reads for avatars so Manage storage can measure exact cached image sizes.
+# Update origin in storage.cors.json if hosting on a different domain.
+gcloud storage buckets update "gs://$BUCKET" --cors-file=storage.cors.json
 ```
 
 5. Wait for composite indexes to finish building in Firestore. In the same shell deploy the backend and frontend. Keep the runtime variable set through the Functions predeploy rebuild.

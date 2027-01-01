@@ -29,21 +29,41 @@ export default defineConfig({
         runtimeCaching: [
           {
             // Immutable versioned avatar URLs can be cached safely for offline
-            // reuse. Keep this narrow rule before the broader NetworkOnly rule.
+            // reuse. Try CORS first so Manage storage can measure real byte sizes
+            // (avoiding poisoned no-cors HTTP cache entries via reload on miss),
+            // and fall back to a normal fetch if the bucket has no CORS policy yet.
             urlPattern: ({ url }) =>
               (url.hostname === "firebasestorage.googleapis.com" || url.port === "9199") &&
               (url.pathname.includes("/o/avatars%2F") || url.pathname.includes("/o/avatars/")),
-            handler: "CacheFirst",
-            options: {
-              cacheName: "billmates-avatars",
-              cacheableResponse: {
-                statuses: [0, 200],
-              },
-              expiration: {
-                maxEntries: 200,
-                maxAgeSeconds: 30 * 24 * 60 * 60,
-                purgeOnQuotaError: true,
-              },
+            handler: async ({ request }) => {
+              const cache = await caches.open("billmates-avatars");
+              const cached = await cache.match(request);
+              if (cached) return cached;
+
+              let response: Response;
+              try {
+                response = await fetch(request.url, {
+                  mode: "cors",
+                  credentials: "omit",
+                  cache: "reload",
+                });
+              } catch {
+                response = await fetch(request);
+              }
+
+              if (response.type === "opaque" || response.status === 200) {
+                try {
+                  await cache.put(request, response.clone());
+                  const keys = await cache.keys();
+                  for (let i = 0; i < keys.length - 200; i += 1) {
+                    const oldKey = keys[i];
+                    if (oldKey) await cache.delete(oldKey);
+                  }
+                } catch {
+                  // Ignore quota/storage errors so online images still render.
+                }
+              }
+              return response;
             },
           },
           {
