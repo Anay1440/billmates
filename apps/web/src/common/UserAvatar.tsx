@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { isCacheableAvatarUrl } from "./avatarCache";
 
 export function UserAvatar({
   displayName,
@@ -32,7 +31,6 @@ export function UserAvatar({
     return (
       <img
         src={avatarUrl}
-        crossOrigin={isCacheableAvatarUrl(avatarUrl) ? "anonymous" : undefined}
         referrerPolicy="no-referrer"
         onError={() => setFailed(avatarUrl)}
         alt=""

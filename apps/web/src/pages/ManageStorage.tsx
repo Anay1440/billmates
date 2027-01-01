@@ -105,6 +105,9 @@ export function ManageStorage() {
   const scopes = selected.flatMap(l => l.scopes);
   const preview = sumUsage(scopes.map(s => s.usage), before);
   const pictureInfo = report?.pictures;
+  const pictureSizeHidden =
+    !!pictureInfo &&
+    (!pictureInfo.available || (pictureInfo.hasOpaque && pictureInfo.bytes === pictureInfo.metadataBytes));
   const hasPictures = !!pictureInfo && (pictureInfo.count > 0 || pictureInfo.bytes > 0);
   const bytes = activity ? report?.activity ?? 0 : picturesMode ? pictureInfo?.bytes ?? 0 : preview.bytes;
   const canClear = picturesMode ? hasPictures : bytes > 0;
@@ -125,7 +128,13 @@ export function ManageStorage() {
     setBusy(true);
     try {
       await clearStorage(uid, activity ? { activity: bytes } : picturesMode ? { pictures: true } : { ledgers: scopes, before });
-      setNotice(bytes ? "Cleared approximately " + formatSize(bytes) + " from this device." : "Cleared cached pictures from this device.");
+      setNotice(
+        picturesMode && pictureSizeHidden
+          ? "Cleared cached pictures from this device."
+          : bytes
+            ? "Cleared approximately " + formatSize(bytes) + " from this device."
+            : "Cleared cached pictures from this device.",
+      );
       overview();
       refresh(n => n + 1);
     } catch {
@@ -170,7 +179,7 @@ export function ManageStorage() {
         </div>
         {parts.map(([name, size, color]) => <div className={line} key={name}>
           <span className="flex items-center gap-2"><span className="size-2 shrink-0 rounded-full" style={{ background: color }} />{name}</span>
-          <span className="shrink-0 tabular-nums">{name === "Profile and group pictures" && report.pictures && !report.pictures.available ? "Unavailable" : formatSize(size)}</span>
+          <span className="shrink-0 tabular-nums">{name === "Profile and group pictures" && pictureSizeHidden ? (pictureInfo?.count ? "Size unavailable" : "Unavailable") : formatSize(size)}</span>
         </div>)}
         {pending > 0 && <Link className="bm-back underline" to="/app/home">View pending changes</Link>}
         <p className={muted + " mt-2"}>Sizes are rounded estimates. Cleanup keeps app files, drafts, uploads and balances.</p>
@@ -199,7 +208,7 @@ export function ManageStorage() {
       {hasPictures && report.pictures && <button className={card + " flex w-full items-center justify-between text-left"} onClick={() => open("pictures")}>
         <span><strong>Manage pictures</strong><span className={"block " + muted}>
           {report.pictures.count > 0 ? report.pictures.count.toLocaleString() + (report.pictures.count === 1 ? " cached picture" : " cached pictures") : "Saved picture links"}
-          {report.pictures.bytes > 0 ? " · " + formatSize(report.pictures.bytes) : ""}
+          {!pictureSizeHidden && report.pictures.bytes > 0 ? " · " + formatSize(report.pictures.bytes) : ""}
         </span></span><ChevronRight size={16} />
       </button>}
     </>}
@@ -211,9 +220,9 @@ export function ManageStorage() {
         <p className={line}>Oldest saved entry <span>{new Date(single.usages.flatMap(u => Object.keys(u.days)).sort()[0]!).toLocaleDateString()}</span></p>
       </section>}
       {picturesMode && report.pictures && <section className={card}>
-        <strong className="text-2xl">{report.pictures.bytes > 0 ? formatSize(report.pictures.bytes) : "Size unavailable"}</strong>
+        <strong className="text-2xl">{!pictureSizeHidden && report.pictures.bytes > 0 ? formatSize(report.pictures.bytes) : "Size unavailable"}</strong>
         <p className={line}>Cached images <span>{report.pictures.count.toLocaleString()}</span></p>
-        {report.pictures.hasOpaque && <p className={muted}>Some older cached images cannot be measured by the browser, but clearing removes them too.</p>}
+        {report.pictures.hasOpaque && <p className={muted}>Your browser hides the byte size of cross-origin cached images, but clearing removes them too.</p>}
         <p className={muted + " mt-2"}>Clear all cached profile and group pictures on this device. Ledger history, Activity and balances are kept.</p>
       </section>}
       {activity ? <p className={card}>Clear all saved Activity on this device. Ledger history is kept.</p> :
@@ -242,11 +251,11 @@ export function ManageStorage() {
       </fieldset>}
       <p className={muted}>{picturesMode ? "Cleared pictures won’t be available offline. Open the app online to reload them." : "Cleared entries won’t be available offline. Open " + (activity ? "Activity" : "the ledger") + " online to reload recent entries or load older ones on demand."}</p>
       <button disabled={!canClear || busy} className="bm-primary w-full justify-center disabled:opacity-50" onClick={() => setConfirm(true)}>
-        {bytes ? "Clear approximately " + formatSize(bytes) : picturesMode && canClear ? "Clear cached pictures" : "Nothing to clear"}
+        {picturesMode && pictureSizeHidden && canClear ? "Clear cached pictures" : bytes ? "Clear approximately " + formatSize(bytes) : picturesMode && canClear ? "Clear cached pictures" : "Nothing to clear"}
       </button>
     </>}
     </div>
-    <ConfirmDialog open={confirm} title={bytes ? "Clear " + formatSize(bytes) + " from this device?" : "Clear cached pictures from this device?"}
+    <ConfirmDialog open={confirm} title={picturesMode && pictureSizeHidden ? "Clear cached pictures from this device?" : bytes ? "Clear " + formatSize(bytes) + " from this device?" : "Clear cached pictures from this device?"}
       description={(picturesMode ? "Remove all cached profile and group pictures from this device." : activity ? "Remove all saved Activity." :
         "Remove " + count(preview.expenses + preview.repayments) + (before ? " dated before " + new Date(before).toLocaleDateString() : "") +
         " from " + (single?.name ?? selected.length + (selected.length === 1 ? " selected ledger" : " selected ledgers")) + ".") +
