@@ -28,6 +28,25 @@ export default defineConfig({
         navigateFallbackDenylist: [/^\/api\//, /^\/oauth\//, /^\/mcp/, /^\/\.well-known\//, /^\/__\//],
         runtimeCaching: [
           {
+            // Immutable versioned avatar URLs can be cached safely for offline
+            // reuse. Keep this narrow rule before the broader NetworkOnly rule.
+            urlPattern: ({ url }) =>
+              (url.hostname === "firebasestorage.googleapis.com" || url.port === "9199") &&
+              (url.pathname.includes("/o/avatars%2F") || url.pathname.includes("/o/avatars/")),
+            handler: "CacheFirst",
+            options: {
+              cacheName: "billmates-avatars",
+              cacheableResponse: {
+                statuses: [0, 200],
+              },
+              expiration: {
+                maxEntries: 200,
+                maxAgeSeconds: 30 * 24 * 60 * 60,
+                purgeOnQuotaError: true,
+              },
+            },
+          },
+          {
             // Let the browser own Firestore's long-lived streams. Even a
             // NetworkOnly fetch can keep the old worker alive during an update.
             urlPattern: ({ url }) =>

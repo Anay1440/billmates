@@ -16,7 +16,7 @@ If you see **Still updating**, leave BillMates open while pending requests finis
 
 ## Background alerts
 
-Open **Settings → This device → Enable Web Push** on each phone and allow notifications. On iPhone or iPad, open BillMates from the Home Screen first. To test, put the app in the background and have another member add a shared expense. The alert shows the activity summary (for example, who added an expense, its description and amount) without repeating the app name. Disabling alerts here affects only this installation.
+When you sign in to an installed Home Screen app with Web Push configured and alerts undecided on this device, Home shows a **Turn on notifications** prompt. Tap **Enable notifications** to allow alerts, or **Not now** to hide it on this device. You can also open **Settings → This device → Enable Web Push** on each phone and allow notifications anytime. On iPhone or iPad, open BillMates from the Home Screen first. To test, put the app in the background and have another member add a shared expense. The alert shows the activity summary (for example, who added an expense, its description and amount) without repeating the app name. Disabling alerts here affects only this installation.
 
 ## Try offline entry
 

@@ -13,6 +13,7 @@ import { collection, limit, onSnapshot, orderBy, query, where } from "firebase/f
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useLocation } from "react-router";
 import { notificationDestination } from "../common/notificationDestination";
+import { hydratePictureCache } from "../common/usePictures";
 import { useAuth } from "../context/AuthContext";
 import { getServices } from "../firebase";
 import { useOffline } from "../offline/OfflineContext";
@@ -56,6 +57,7 @@ export function useShellSession(initialGroups?: GroupSummary[]) {
     const uid = accountUid ?? previewUid;
     if (!uid) return;
     let cancelled = false;
+    void hydratePictureCache(uid);
     // A delayed IndexedDB read must never replace a newer Firestore snapshot.
     const received = new Set<string>();
     void (async () => {

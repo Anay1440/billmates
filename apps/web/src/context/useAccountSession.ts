@@ -20,7 +20,8 @@ import { doc, onSnapshot } from "firebase/firestore";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearCachedHistory } from "../common/ledgerHistoryCache";
 import { isStandaloneDisplayMode, setSessionHint } from "../common/sessionHint";
-import { clearPictureCache, seedPictureCache } from "../common/usePictures";
+import { clearAvatarCache } from "../common/avatarCache";
+import { clearPictureCache, hydratePictureCache, seedPictureCache } from "../common/usePictures";
 import { getServices } from "../firebase";
 import { clearOfflineDataForUser, loadUserSnapshot, saveUserSnapshot } from "../offline/db";
 import { useTheme } from "./ThemeContext";
@@ -76,6 +77,12 @@ export function useAccountSession() {
       if (latestUser?.uid !== user?.uid) {
         onboardedUidRef.current = null;
         clearPictureCache();
+        if (latestUser?.uid) {
+          void clearAvatarCache();
+        }
+        if (user?.uid && user.emailVerified) {
+          void hydratePictureCache(user.uid);
+        }
       }
       latestUser = user;
       tokenSeen = true;
@@ -231,6 +238,7 @@ export function useAccountSession() {
     setRedirectHomeOnSignOut(true);
     onboardedUidRef.current = null;
     clearCachedHistory();
+    void clearAvatarCache();
     const uid = auth.currentUser?.uid;
     try {
       await signOut(auth);
@@ -274,6 +282,7 @@ export function useAccountSession() {
     setRedirectHomeOnSignOut(true);
     onboardedUidRef.current = null;
     clearCachedHistory();
+    void clearAvatarCache();
     await signOut(auth).catch(() => undefined);
     setAccount(null);
     return parsed;

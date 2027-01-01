@@ -12,6 +12,7 @@ import {
 import { readRedirectPending } from "../context/redirectPending";
 import { getServices } from "../firebase";
 import { loadUserSnapshot } from "./db";
+import { hydratePictureCache, seedPictureCache } from "../common/usePictures";
 
 // Firebase Auth reloads the user over the network before its first observer
 // callback. Read only the local identity for offline access. If the SDK changes its
@@ -87,12 +88,17 @@ async function readHome() {
       loadUserSnapshot<unknown>(uid, key),
     ),
   );
-  return parseHomeSnapshot(
+  const parsed = parseHomeSnapshot(
     uid,
     account?.data,
     groups?.data,
     balances?.data,
   );
+  if (parsed) {
+    seedPictureCache(parsed.account.uid, parsed.account.avatarUrl ?? null);
+    await hydratePictureCache(uid);
+  }
+  return parsed;
 }
 
 export function selectStartupHome(

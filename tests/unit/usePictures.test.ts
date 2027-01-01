@@ -29,14 +29,26 @@ vi.mock("firebase/firestore", () => ({
   },
 }));
 
+const loadUserSnapshot = vi.fn<() => Promise<{ data: Record<string, string>; updatedAt: string } | null>>(
+  async () => null,
+);
+const saveUserSnapshot = vi.fn(async () => "2027-01-01T00:00:00.000Z");
+
 vi.mock("../../apps/web/src/firebase", () => ({
   getServices: () => ({ db: {} }),
+}));
+
+vi.mock("../../apps/web/src/offline/db", () => ({
+  loadUserSnapshot: (...args: unknown[]) => loadUserSnapshot(...(args as [])),
+  saveUserSnapshot: (...args: unknown[]) => saveUserSnapshot(...(args as [])),
 }));
 
 import {
   clearPictureCache,
   ensurePicturesSubscribed,
+  hydratePictureCache,
   readPictures,
+  resetPictureSnapshot,
   seedPictureCache,
 } from "../../apps/web/src/common/usePictures";
 
@@ -49,7 +61,10 @@ function makeDoc(id: string, avatarUrl: string | null) {
 
 describe("usePictures cache", () => {
   beforeEach(() => {
+    vi.useRealTimers();
     subscriptions.length = 0;
+    loadUserSnapshot.mockReset().mockResolvedValue(null);
+    saveUserSnapshot.mockReset().mockResolvedValue("2027-01-01T00:00:00.000Z");
     clearPictureCache();
   });
 
@@ -129,5 +144,46 @@ describe("usePictures cache", () => {
     expect(subscriptions).toHaveLength(2);
     expect(subscriptions[0]?.batch).toHaveLength(30);
     expect(subscriptions[1]?.batch).toHaveLength(5);
+  });
+
+  it("hydrates persisted URLs for offline launch without overwriting live snapshots", async () => {
+    let resolveLoad!: (value: { data: Record<string, string>; updatedAt: string } | null) => void;
+    loadUserSnapshot.mockImplementationOnce(
+      () => new Promise((resolve) => { resolveLoad = resolve; }),
+    );
+    const hydrating = hydratePictureCache("owner");
+    ensurePicturesSubscribed(["u1"]);
+    subscriptions[0]?.onNext({ docs: [makeDoc("u1", "https://example.test/live.jpg")] });
+
+    resolveLoad({
+      data: {
+        u1: "https://example.test/stale.jpg",
+        u2: "https://example.test/cached.jpg",
+      },
+      updatedAt: "2027-01-01T00:00:00.000Z",
+    });
+    await hydrating;
+
+    expect(readPictures(["u1", "u2"]).get("u1")).toBe("https://example.test/live.jpg");
+    expect(readPictures(["u1", "u2"]).get("u2")).toBe("https://example.test/cached.jpg");
+  });
+
+  it("persists live picture updates and cancels pending writes on resetPictureSnapshot", async () => {
+    vi.useFakeTimers();
+    await hydratePictureCache("owner");
+    seedPictureCache("owner", "https://example.test/self.jpg");
+    ensurePicturesSubscribed(["u1"]);
+    subscriptions[0]?.onNext({ docs: [makeDoc("u1", "https://example.test/u1.jpg")] });
+
+    await vi.advanceTimersByTimeAsync(250);
+    expect(saveUserSnapshot).toHaveBeenCalledTimes(1);
+    expect(saveUserSnapshot).toHaveBeenCalledWith("owner", "profile_pictures", {
+      u1: "https://example.test/u1.jpg",
+    });
+
+    subscriptions[0]?.onNext({ docs: [makeDoc("u1", "https://example.test/u1-v2.jpg")] });
+    resetPictureSnapshot();
+    await vi.advanceTimersByTimeAsync(300);
+    expect(saveUserSnapshot).toHaveBeenCalledTimes(1);
   });
 });

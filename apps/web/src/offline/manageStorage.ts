@@ -3,9 +3,22 @@ import { accountFor, byteSize, newUsage, sumUsage, trimHistory, type Usage } fro
 import { rowDate } from "../common/historyStore";
 import type { LedgerTarget } from "../common/ledgerQuery";
 import { clearCachedHistory } from "../common/ledgerHistoryCache";
+import {
+  clearAvatarCache,
+  measureAvatarCache,
+  PROFILE_PICTURES_SNAPSHOT_KEY,
+} from "../common/avatarCache";
+import { resetPictureSnapshot } from "../common/usePictures";
 import { measureAppFiles } from "./appStorage";
 
 export type SavedLedger = { key: string; target: LedgerTarget; usage: Usage };
+export type PictureStorage = {
+  readonly bytes: number;
+  readonly count: number;
+  readonly metadataBytes: number;
+  readonly hasOpaque: boolean;
+  readonly available: boolean;
+};
 const activityKeys = ["activity_expenses", "activity_settlements", "activity_importActivity"];
 const changed = () => new Error("Saved history changed. Refresh storage and try again.");
 
@@ -41,22 +54,39 @@ export async function inspectStorage(uid: string) {
     if (sumUsage([usage]).bytes) ledgers.push({ key: meta.key, target: JSON.parse(serialized), usage });
   }
   let activity = 0;
+  let pictureMetadata = 0;
   let other = 0;
   await db.snapshots.where("uid").equals(uid).each(snapshot => {
     if (activityKeys.includes(snapshot.key)) activity += byteSize(snapshot.data);
+    else if (snapshot.key === PROFILE_PICTURES_SNAPSHOT_KEY) pictureMetadata += byteSize(snapshot.data);
     else other += byteSize(snapshot.data);
   });
   await db.unfinished.where("uid").equals(uid).each(form => { other += byteSize(form.data); });
-  const [site, appFiles] = await Promise.all([
+  const [site, appFiles, avatarCache] = await Promise.all([
     navigator.storage?.estimate?.().then(r => r.usage).catch(() => undefined),
     measureAppFiles(window, location.origin + "/"),
+    measureAvatarCache(window),
   ]);
-  return { ledgers, activity, other, site, appFiles, now: new Date() };
+  const pictures: PictureStorage = {
+    bytes: (avatarCache?.bytes ?? 0) + pictureMetadata,
+    count: avatarCache?.count ?? 0,
+    metadataBytes: pictureMetadata,
+    hasOpaque: avatarCache?.hasOpaque ?? false,
+    available: avatarCache !== undefined || pictureMetadata > 0,
+  };
+  return { ledgers, activity, pictures, other, site, appFiles, now: new Date() };
 }
 
 export async function clearStorage(uid: string, selection:
   | { activity: number }
+  | { pictures: true }
   | { ledgers: SavedLedger[]; before: string | null }) {
+  if ("pictures" in selection) {
+    resetPictureSnapshot();
+    await db.snapshots.delete(uid + "::" + PROFILE_PICTURES_SNAPSHOT_KEY);
+    await clearAvatarCache(window);
+    return;
+  }
   await db.transaction("rw", db.historyEpochs, db.histories, db.entries, db.snapshots, async () => {
     const state = await db.historyEpochs.get(uid) ?? { uid, epoch: "" };
     const cleared = { ...state.cleared };

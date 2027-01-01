@@ -3,6 +3,7 @@ import { AmountText, balanceColor } from "../common/BalanceText";
 import { ArrowRight, Plus, UserPlus, Users } from "lucide-react";
 import { Link } from "react-router";
 import { PendingDraftsList } from "../components/PendingDraftsList";
+import { NotificationPromptBanner } from "../pwa/NotificationPromptBanner";
 import { UpdateBanner } from "../pwa/UpdateControls";
 import { BalanceDetails } from "./BalanceDetails";
 import { useHomePageModel } from "./useHomePageModel";
@@ -36,6 +37,7 @@ export function HomePage() {
       </div>
 
       <UpdateBanner />
+      <NotificationPromptBanner />
       {/* Overall balance */}
       <section
         aria-labelledby="overall-balance-heading"

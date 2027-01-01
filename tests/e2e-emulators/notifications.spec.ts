@@ -148,3 +148,47 @@ test("notification links open details on startup and dismiss without reopening",
     "true",
   );
 });
+
+test("installed Home does not auto-prompt or ask for permission when Web Push is unconfigured", async ({
+  page,
+}) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    const win = window as Window & { __permissionRequests?: number };
+    win.__permissionRequests = 0;
+    const origMatchMedia = window.matchMedia?.bind(window);
+    window.matchMedia = (query: string) => {
+      if (query === "(display-mode: standalone)") {
+        return {
+          matches: true,
+          media: query,
+          onchange: null,
+          addListener() {},
+          removeListener() {},
+          addEventListener() {},
+          removeEventListener() {},
+          dispatchEvent: () => false,
+        } as MediaQueryList;
+      }
+      return origMatchMedia(query);
+    };
+    if ("Notification" in window) {
+      Object.defineProperty(Notification, "permission", {
+        configurable: true,
+        get: () => "default",
+      });
+      Notification.requestPermission = async () => {
+        win.__permissionRequests = (win.__permissionRequests ?? 0) + 1;
+        return "default";
+      };
+    }
+  });
+  const username = "pushhome_" + Date.now().toString(36);
+  await registerAndOnboard(page, username + "@example.com", "Push Test", username);
+  await expect(page.getByRole("heading", { name: /Hi, Push Test/ })).toBeVisible();
+  await expect(page.getByRole("complementary", { name: "Notifications" })).toHaveCount(0);
+  const requests = await page.evaluate(
+    () => (window as Window & { __permissionRequests?: number }).__permissionRequests ?? 0,
+  );
+  expect(requests).toBe(0);
+});

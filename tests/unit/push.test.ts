@@ -2,7 +2,16 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { runInNewContext } from "node:vm";
 import { afterEach, expect, it, vi } from "vitest";
-import { getPushToken } from "../../apps/web/src/pwa/push";
+import { getPushToken, isWebPushConfigured } from "../../apps/web/src/pwa/push";
+import {
+  PUSH_PROMPT_DISMISSED_KEY,
+  dismissPushPrompt,
+  getNotificationPermission,
+  isPushPromptDismissed,
+  isPushSupported,
+  shouldShowPushPrompt,
+  type PushPromptEligibility,
+} from "../../apps/web/src/pwa/pushPrompt";
 import {
   DEFAULT_PUSH_COPY,
   PUSH_COPY_BY_KIND,
@@ -30,8 +39,85 @@ it("reports a missing site key before requesting browser permission", async () =
   vi.stubEnv("PROD", true);
   vi.stubEnv("VITE_FIREBASE_CONFIG", "{}");
   vi.stubEnv("VITE_FIREBASE_VAPID_KEY", "  ");
+  expect(isWebPushConfigured()).toBe(false);
   await expect(getPushToken()).rejects.toThrow("Web Push is not configured for this site");
   expect(getToken).not.toHaveBeenCalled();
+});
+
+it("detects when Web Push is configured", () => {
+  vi.stubEnv("PROD", false);
+  vi.stubEnv("VITE_FIREBASE_CONFIG", "{}");
+  vi.stubEnv("VITE_FIREBASE_VAPID_KEY", "public-key");
+  expect(isWebPushConfigured()).toBe(false);
+
+  vi.stubEnv("PROD", true);
+  vi.stubEnv("VITE_FIREBASE_CONFIG", "");
+  expect(isWebPushConfigured()).toBe(false);
+
+  vi.stubEnv("VITE_FIREBASE_CONFIG", "{}");
+  vi.stubEnv("VITE_FIREBASE_VAPID_KEY", "public-key");
+  expect(isWebPushConfigured()).toBe(true);
+});
+
+it("shows the Home notification prompt only when every guard passes", () => {
+  const ready: PushPromptEligibility = {
+    isInstalled: true,
+    isConfirmed: true,
+    isOnline: true,
+    configured: true,
+    supported: true,
+    permission: "default",
+    hasActiveWorker: true,
+    pushEnabled: false,
+    dismissed: false,
+  };
+  expect(shouldShowPushPrompt(ready)).toBe(true);
+  expect(shouldShowPushPrompt({ ...ready, isInstalled: false })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, isConfirmed: false })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, isOnline: false })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, configured: false })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, supported: false })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, permission: null })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, permission: "granted" })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, permission: "denied" })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, hasActiveWorker: false })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, pushEnabled: true })).toBe(false);
+  expect(shouldShowPushPrompt({ ...ready, dismissed: true })).toBe(false);
+});
+
+it("persists Home notification prompt dismissal safely", () => {
+  const store = new Map<string, string>();
+  vi.stubGlobal("localStorage", {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => store.set(k, v),
+  });
+  expect(isPushPromptDismissed()).toBe(false);
+  dismissPushPrompt();
+  expect(store.get(PUSH_PROMPT_DISMISSED_KEY)).toBe("1");
+  expect(isPushPromptDismissed()).toBe(true);
+
+  vi.stubGlobal("localStorage", {
+    getItem: () => {
+      throw new Error("blocked");
+    },
+    setItem: () => {
+      throw new Error("blocked");
+    },
+  });
+  expect(isPushPromptDismissed()).toBe(false);
+  expect(() => dismissPushPrompt()).not.toThrow();
+});
+
+it("reads push support and permission safely when globals are absent or present", () => {
+  expect(isPushSupported()).toBe(false);
+  expect(getNotificationPermission()).toBeNull();
+
+  const notification = { permission: "default" as NotificationPermission };
+  vi.stubGlobal("window", { Notification: notification });
+  vi.stubGlobal("Notification", notification);
+  vi.stubGlobal("navigator", { serviceWorker: {} });
+  expect(isPushSupported()).toBe(true);
+  expect(getNotificationPermission()).toBe("default");
 });
 
 it("registers with the configured public key and active PWA worker", async () => {

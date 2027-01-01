@@ -26,7 +26,13 @@ export async function verifyStorage(ledger: Page) {
     await overview.getByText("Browser storage estimate").click();
     await expect(overview.getByText(/Your browser estimates 50\.0 MB/)).toBeVisible();
     const appSize = await appFiles.textContent();
+    const originalViewport = settings.viewportSize();
+    await settings.setViewportSize({ width: 390, height: 320 });
+    await settings.getByRole("button", { name: /Sam Test/ }).scrollIntoViewIfNeeded();
+    expect(await settings.evaluate(() => window.scrollY)).toBeGreaterThan(0);
     await settings.getByRole("button", { name: /Sam Test/ }).press("Enter");
+    await expect.poll(() => settings.evaluate(() => window.scrollY)).toBe(0);
+    if (originalViewport) await settings.setViewportSize(originalViewport);
     const fortnight = settings.getByRole("radio", { name: /Older than 2 weeks/ });
     await expect(fortnight).toBeChecked();
     await expect(fortnight).toHaveClass(/bm-choice/);

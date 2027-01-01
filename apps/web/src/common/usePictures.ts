@@ -7,20 +7,53 @@ import {
   where,
 } from "firebase/firestore";
 import { getServices } from "../firebase";
+import { loadUserSnapshot, saveUserSnapshot } from "../offline/db";
+import { PROFILE_PICTURES_SNAPSHOT_KEY } from "./avatarCache";
 
 // Module-level cache and shared listeners so profile photos are fetched at most
 // once per user per session instead of re-fetching on every tab or modal change.
 // Listeners stay open so live photo updates and removals still arrive without reload.
+// Cached URLs are also persisted in IndexedDB so avatars render on offline launches
+// alongside Workbox's CacheFirst image cache.
 const pictureCache = new Map<string, string | null>();
 const subscribedUids = new Set<string>();
 const seededUids = new Set<string>();
+const liveUids = new Set<string>();
 const unsubscribers: Array<() => void> = [];
 const listeners = new Set<() => void>();
 let version = 0;
+let activeOwnerUid: string | null = null;
+let hydratedOwnerUid: string | null = null;
+let hydrateToken = 0;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
 
 function emit() {
   version += 1;
   for (const listener of listeners) listener();
+}
+
+function cancelPendingSave() {
+  if (saveTimer !== null) {
+    clearTimeout(saveTimer);
+    saveTimer = null;
+  }
+}
+
+function schedulePersist() {
+  const ownerUid = activeOwnerUid;
+  if (!ownerUid) return;
+  cancelPendingSave();
+  saveTimer = setTimeout(() => {
+    saveTimer = null;
+    if (activeOwnerUid !== ownerUid) return;
+    const saved: Record<string, string> = {};
+    for (const [uid, url] of pictureCache) {
+      if (typeof url === "string" && !seededUids.has(uid)) {
+        saved[uid] = url;
+      }
+    }
+    void saveUserSnapshot(ownerUid, PROFILE_PICTURES_SNAPSHOT_KEY, saved).catch(() => undefined);
+  }, 250);
 }
 
 function subscribeStore(listener: () => void) {
@@ -45,11 +78,44 @@ export function seedPictureCache(uid: string, avatarUrl: string | null) {
   if (setEntry(uid, avatarUrl)) emit();
 }
 
+export async function hydratePictureCache(uid: string): Promise<void> {
+  if (!uid) return;
+  activeOwnerUid = uid;
+  if (hydratedOwnerUid === uid) return;
+  hydratedOwnerUid = uid;
+  const token = ++hydrateToken;
+  const cached = await loadUserSnapshot<Record<string, unknown>>(
+    uid,
+    PROFILE_PICTURES_SNAPSHOT_KEY,
+  ).catch(() => null);
+  if (token !== hydrateToken || activeOwnerUid !== uid) return;
+  const data = cached?.data;
+  if (!data || typeof data !== "object") return;
+  let changed = false;
+  for (const [personUid, url] of Object.entries(data)) {
+    if (typeof url === "string" && !liveUids.has(personUid) && !seededUids.has(personUid)) {
+      if (setEntry(personUid, url)) changed = true;
+    }
+  }
+  if (changed) emit();
+}
+
+export function resetPictureSnapshot() {
+  cancelPendingSave();
+  hydratedOwnerUid = null;
+  hydrateToken += 1;
+}
+
 export function clearPictureCache() {
+  cancelPendingSave();
+  activeOwnerUid = null;
+  hydratedOwnerUid = null;
+  hydrateToken += 1;
   for (const stop of unsubscribers) stop();
   unsubscribers.length = 0;
   subscribedUids.clear();
   seededUids.clear();
+  liveUids.clear();
   if (pictureCache.size > 0) {
     pictureCache.clear();
     emit();
@@ -81,17 +147,24 @@ export function ensurePicturesSubscribed(uids: readonly string[]) {
       let changed = false;
       for (const docSnap of snapshot.docs) {
         present.add(docSnap.id);
+        liveUids.add(docSnap.id);
         const url = docSnap.get("avatarUrl");
         if (setEntry(docSnap.id, typeof url === "string" ? url : null)) {
           changed = true;
         }
       }
       for (const uid of batch) {
-        if (!present.has(uid) && setEntry(uid, null)) {
-          changed = true;
+        if (!present.has(uid)) {
+          liveUids.add(uid);
+          if (setEntry(uid, null)) {
+            changed = true;
+          }
         }
       }
-      if (changed) emit();
+      if (changed) {
+        emit();
+        schedulePersist();
+      }
     };
     const onError = () => {
       if (!active) return;

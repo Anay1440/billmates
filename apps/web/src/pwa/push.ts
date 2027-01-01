@@ -1,8 +1,16 @@
 import { getServices } from "../firebase";
 
+export function isWebPushConfigured(): boolean {
+  return Boolean(
+    import.meta.env.PROD &&
+      import.meta.env.VITE_FIREBASE_CONFIG &&
+      import.meta.env.VITE_FIREBASE_VAPID_KEY?.trim(),
+  );
+}
+
 export async function getPushToken(requestPermission = true): Promise<string> {
   const vapidKey = import.meta.env.VITE_FIREBASE_VAPID_KEY?.trim();
-  if (!import.meta.env.PROD || !import.meta.env.VITE_FIREBASE_CONFIG || !vapidKey) {
+  if (!isWebPushConfigured() || !vapidKey) {
     throw new Error("Web Push is not configured for this site. Reinstalling won’t help. Your inbox still works.");
   }
   if (!("Notification" in window) || !("serviceWorker" in navigator)) {
